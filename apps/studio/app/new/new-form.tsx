@@ -3,7 +3,7 @@
 import {
   ASPECTS,
   DEFAULT_PROVIDERS,
-  KOKORO_VOICES,
+  VOICES,
   MEDIA_KINDS,
   PROVIDERS,
   WORKFLOWS,
@@ -297,7 +297,12 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
                   <Select
                     value={providers[kind]}
                     onValueChange={(v) =>
-                      setProviders((prev) => ({ ...prev, [kind]: v }))
+                      setProviders((prev) => ({
+                        ...prev,
+                        [kind]: v,
+                        // Each voice provider has its own voice ids.
+                        ...(kind === "voice" ? { voiceId: VOICES[v]?.fallback } : {}),
+                      }))
                     }
                     disabled={disabled}
                   >
@@ -315,15 +320,15 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
             })}
           </div>
 
-          {narration && providers.voice === "kokoro" && (
+          {narration && VOICES[providers.voice] && (
             <Field label="Voice" hint="Used for the whole piece.">
               <Select
-                value={providers.voiceId ?? "af_heart"}
+                value={providers.voiceId ?? VOICES[providers.voice]!.fallback}
                 onValueChange={(v) => setProviders((p) => ({ ...p, voiceId: v }))}
               >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {KOKORO_VOICES.map((v) => (
+                  {VOICES[providers.voice]!.voices.map((v) => (
                     <SelectItem key={v.id} value={v.id}>
                       {v.label}
                     </SelectItem>
@@ -369,7 +374,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
               {narration
                 ? providers.voice === "none"
                   ? "none"
-                  : `${providers.voice} · ${providers.voiceId ?? "af_heart"}`
+                  : `${providers.voice} · ${providers.voiceId ?? VOICES[providers.voice]?.fallback ?? ""}`
                 : "—"}
             </SummaryRow>
             <SummaryRow label="Music">{music ? providers.music : "—"}</SummaryRow>

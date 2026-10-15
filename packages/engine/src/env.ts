@@ -11,6 +11,7 @@ import path from "node:path";
 const LOCAL_PYTHON = [
   { variable: "HYPERFRAMES_PYTHON", venv: "kokoro" },
   { variable: "FILMWRIGHT_MUSICGEN_PYTHON", venv: "musicgen" },
+  { variable: "FILMWRIGHT_EDGE_PYTHON", venv: "edge-tts" },
 ] as const;
 
 /**

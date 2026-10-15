@@ -12,7 +12,7 @@
  * and every Creative Commons download is written to an attribution ledger, so
  * the licence obligation survives past the turn that incurred it.
  *
- *   node scripts/free-media.mjs voice   --text "..."   --out assets/voice/01.wav
+ *   node scripts/free-media.mjs voice   --text "..."   --out assets/voice/01.wav [--frame 1 --caption "..."]
  *   node scripts/free-media.mjs music   --intent "..." --out assets/bgm/track.wav --seconds 25
  *   node scripts/free-media.mjs image   --intent "..." --out assets/images/f01.jpg
  *   node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4
@@ -26,6 +26,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { alignWords } from "./lib/align-words.mjs";
 
 const run = promisify(execFile);
 
@@ -713,6 +714,17 @@ const VENVS = {
     envVar: "FILMWRIGHT_MUSICGEN_PYTHON",
     serves: "music (local generation)",
   },
+  // Opt-in. Microsoft Edge's read-aloud voices: no account or key, but an
+  // unofficial online endpoint that can change or be blocked without notice.
+  // Kept for what Kokoro cannot do — Nepali and Hindi, among 400+ voices — and
+  // because it reports word boundaries itself, so captions need no transcription.
+  edge: {
+    dir: path.join(os.homedir(), ".venvs", "edge-tts"),
+    steps: [["edge-tts==7.3.1"]],
+    imports: "import edge_tts",
+    envVar: "FILMWRIGHT_EDGE_PYTHON",
+    serves: "voice (Edge, online, opt-in)",
+  },
 };
 
 /**
@@ -781,8 +793,9 @@ async function createVenv(name) {
  *
  *   setup                    kokoro + sfx
  *   setup --with-musicgen    kokoro + sfx + musicgen
- *   setup --all              everything (same as --with-musicgen today)
- *   setup --only <name>      one component: kokoro | musicgen | sfx
+ *   setup --with-edge        kokoro + sfx + edge (online Edge voices, e.g. Nepali)
+ *   setup --all              everything
+ *   setup --only <name>      one component: kokoro | musicgen | edge | sfx
  */
 const DEFAULT_SETUP = ["kokoro", "sfx"];
 
@@ -794,9 +807,13 @@ async function cmdSetup(args) {
   }
   const plan = only
     ? [only]
-    : args.all || args["with-musicgen"]
+    : args.all
       ? known
-      : DEFAULT_SETUP;
+      : [
+          ...DEFAULT_SETUP,
+          ...(args["with-musicgen"] ? ["musicgen"] : []),
+          ...(args["with-edge"] ? ["edge"] : []),
+        ];
   for (const name of plan) {
     if (name === "sfx") {
       await ensureKenney();
@@ -815,6 +832,8 @@ async function cmdSetup(args) {
 
 
 async function cmdVoice(args) {
+  if ((args.provider ?? "kokoro") === "edge") return edgeVoice(args);
+  if (args.provider && args.provider !== "kokoro") die(`unknown voice provider "${args.provider}" (kokoro | edge)`);
   const out = args.out || die("--out is required");
   const voice = args.voice ?? "af_heart";
   const speed = String(args.speed ?? "1.0");
@@ -840,6 +859,7 @@ async function cmdVoice(args) {
     const dur = await ffprobe(out);
     await credit(out, { license: "generated", provider: "kokoro", voice, text: String(text).trim() });
     report("voice", out, `kokoro ${voice}${dur ? `, ${dur.toFixed(2)}s` : ""}, cached`);
+    await voiceWords(args, { out, key, version, voice, speed, text, dur });
     return;
   }
 
@@ -893,6 +913,176 @@ async function cmdVoice(args) {
   await fsp.copyFile(path.resolve(out), cached).catch(() => {});
   await credit(out, { license: "generated", provider: "kokoro", voice, text: String(text).trim() });
   report("voice", out, `kokoro ${voice}${dur ? `, ${dur.toFixed(2)}s` : ""}`);
+  await voiceWords(args, { out, key, version, voice, speed, text, dur });
+}
+
+/**
+ * Word timings for the captions, written into `audio_meta.json` when `--frame`
+ * is given.
+ *
+ * Kokoro's ONNX build reports no timings, so the line is transcribed locally
+ * (`hyperframes transcribe`, ~3 s a line) and the transcript is aligned to the
+ * text the captions should read — `--caption`, or `--text` when the two are the
+ * same. The TTS text is often phonetic ("M-E-C-E-E B-L", "thirty-five
+ * thousand"); the caption text is how it should look ("MECEE-BL", "35,000").
+ * The raw transcript is cached by the same key as the audio.
+ *
+ * A failure here never fails the voice line: the audio is already on disk, and
+ * captions can still be timed later by hand.
+ */
+async function voiceWords(args, { out, key, version, voice, speed, text, dur, heard: given, provider = "kokoro" }) {
+  if (args.frame === undefined) return;
+  const frame = Number(args.frame);
+  if (!Number.isInteger(frame) || frame < 1) die("--frame must be the storyboard frame number (1, 2, …)");
+  const display = String(args.caption ?? text).trim();
+
+  const cachedWords = path.join(CACHE_DIR, "voice", `${key}.words.json`);
+  let heard = given ?? null;
+  try {
+    if (heard) {
+      // The provider timed its own words (Edge's word boundaries).
+    } else if (!args["no-cache"] && fs.existsSync(cachedWords)) {
+      heard = JSON.parse(await fsp.readFile(cachedWords, "utf8"));
+    } else {
+      const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "filmwright-words-"));
+      try {
+        await run(
+          "npx",
+          ["--yes", `hyperframes@${version}`, "transcribe", path.resolve(out), "--dir", dir, "--json"],
+          { timeout: 10 * 60_000, maxBuffer: 1 << 24 },
+        );
+        const raw = JSON.parse(await fsp.readFile(path.join(dir, "transcript.json"), "utf8"));
+        heard = (Array.isArray(raw) ? raw : raw.words ?? [])
+          .filter((w) => typeof w.start === "number" && typeof w.end === "number")
+          .map((w) => ({ text: String(w.text ?? w.word ?? ""), start: w.start, end: w.end }));
+        await fsp.mkdir(path.dirname(cachedWords), { recursive: true });
+        await fsp.writeFile(cachedWords, JSON.stringify(heard));
+      } finally {
+        await fsp.rm(dir, { recursive: true, force: true });
+      }
+    }
+  } catch (err) {
+    console.warn(`words: transcription failed, no caption timings for frame ${frame} (${err.message.split("\n")[0]})`);
+    return;
+  }
+  const words = alignWords(display, heard ?? []);
+  if (!words.length) {
+    console.warn(`words: the transcript was empty, no caption timings for frame ${frame}`);
+    return;
+  }
+
+  const metaPath = path.join(process.cwd(), "audio_meta.json");
+  let meta = {};
+  try {
+    meta = JSON.parse(await fsp.readFile(metaPath, "utf8"));
+  } catch {}
+  const voices = Array.isArray(meta.voices) ? meta.voices.filter((v) => v.frame !== frame) : [];
+  voices.push({
+    frame,
+    path: path.relative(process.cwd(), path.resolve(out)),
+    ...(dur ? { duration_s: Number(dur.toFixed(3)) } : {}),
+    provider,
+    voice,
+    speed: Number(speed),
+    words,
+  });
+  voices.sort((x, y) => x.frame - y.frame);
+  await fsp.writeFile(metaPath, `${JSON.stringify({ ...meta, voices }, null, 2)}\n`);
+  const heardText = heard.map((w) => w.text).join(" ");
+  console.log(
+    `words: frame ${frame}, ${words.length} caption word(s) → audio_meta.json` +
+      (norm(heardText) !== norm(display) ? `\n  heard:   ${heardText}\n  showing: ${words.map((w) => w.text).join(" ")}` : ""),
+  );
+}
+
+const norm = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+
+/** Synthesise with edge-tts and print its word boundaries as JSON on stdout. */
+const EDGE_PY = `
+import asyncio, json, sys
+import edge_tts
+text, voice, rate, out = sys.argv[1:5]
+async def main():
+    words = []
+    c = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+    with open(out, "wb") as f:
+        async for chunk in c.stream():
+            if chunk["type"] == "audio":
+                f.write(chunk["data"])
+            elif chunk["type"] == "WordBoundary":
+                s = chunk["offset"] / 1e7
+                words.append({"text": chunk["text"], "start": s, "end": s + chunk["duration"] / 1e7})
+    print(json.dumps(words))
+asyncio.run(main())
+`;
+
+/**
+ * `voice --provider edge`: an online Edge voice, opt-in (see VENVS.edge).
+ * Writes the same WAV the rest of the pipeline expects; `--speed` maps onto
+ * Edge's percentage rate.
+ */
+async function edgeVoice(args) {
+  const out = args.out || die("--out is required");
+  const voice = args.voice ?? "en-US-AriaNeural";
+  const speed = String(args.speed ?? "1.0");
+  let text = args.text;
+  if (args["text-file"]) text = await fsp.readFile(args["text-file"], "utf8");
+  if (!text || !String(text).trim()) die("--text or --text-file is required");
+  text = String(text).trim();
+  const pct = Math.round((Number(speed) - 1) * 100);
+  const rate = `${pct >= 0 ? "+" : ""}${pct}%`;
+  await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
+
+  const key = crypto
+    .createHash("sha256")
+    .update(JSON.stringify({ provider: "edge", voice, speed, text }))
+    .digest("hex")
+    .slice(0, 32);
+  const cached = path.join(CACHE_DIR, "voice", `${key}.wav`);
+  const cachedWords = path.join(CACHE_DIR, "voice", `${key}.words.json`);
+  let heard = null;
+  let note = "";
+  if (!args["no-cache"] && fs.existsSync(cached) && fs.existsSync(cachedWords)) {
+    await fsp.copyFile(cached, path.resolve(out));
+    heard = JSON.parse(await fsp.readFile(cachedWords, "utf8"));
+    note = ", cached";
+  } else {
+    const python = await venvPython("edge");
+    if (!python) {
+      throw new Error(
+        "Edge voices need the edge-tts package, which is opt-in. " +
+          "Run `node scripts/free-media.mjs setup --only edge` once, or use the default Kokoro voice.",
+      );
+    }
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "filmwright-edge-"));
+    try {
+      const mp3 = path.join(dir, "line.mp3");
+      let stdout;
+      try {
+        ({ stdout } = await run(python, ["-I", "-c", EDGE_PY, text, voice, rate, mp3], {
+          timeout: 3 * 60_000,
+          maxBuffer: 1 << 24,
+        }));
+      } catch (err) {
+        const why = String(err.stderr ?? err.message).trim().split("\n").pop();
+        throw new Error(
+          `Edge TTS failed (${why}). It is an online service: check the network and the voice name ` +
+            "(list them with `edge-tts --list-voices` in the venv). Kokoro remains the offline default.",
+        );
+      }
+      heard = JSON.parse(stdout.trim().split("\n").pop() || "[]");
+      await run("ffmpeg", ["-y", "-v", "error", "-i", mp3, "-ar", "24000", "-ac", "1", path.resolve(out)]);
+    } finally {
+      await fsp.rm(dir, { recursive: true, force: true });
+    }
+    await fsp.mkdir(path.dirname(cached), { recursive: true });
+    await fsp.copyFile(path.resolve(out), cached).catch(() => {});
+    await fsp.writeFile(cachedWords, JSON.stringify(heard)).catch(() => {});
+  }
+  const dur = await ffprobe(out);
+  await credit(out, { license: "generated", provider: "edge-tts", voice, text });
+  report("voice", out, `edge ${voice}${dur ? `, ${dur.toFixed(2)}s` : ""}${note}`);
+  await voiceWords(args, { out, key, voice, speed, text, dur, heard, provider: "edge-tts" });
 }
 
 // ── doctor ──────────────────────────────────────────────────────────────────

@@ -1,7 +1,8 @@
 import { ROOT } from "./config";
 import {
   ASPECTS,
-  KOKORO_VOICES,
+  VOICES,
+  voiceLabel,
   MEDIA_KINDS,
   findProvider,
   resolveProviders,
@@ -117,7 +118,7 @@ function effectiveProviders(spec: VideoSpec): MediaProviders {
     music: spec.music ? p.music : "none",
     // A voice id is meaningless without a voice provider, and printing one
     // reads as though narration is still coming.
-    voiceId: voice === "kokoro" ? p.voiceId : undefined,
+    voiceId: VOICES[voice] ? p.voiceId : undefined,
   };
 }
 
@@ -138,11 +139,11 @@ function describeMedia(spec: VideoSpec): string {
     if (!provider) return "";
     const body = provider.recipe.replaceAll("<ROOT>", ROOT).replaceAll(
       "<voiceId>",
-      p.voiceId ?? "af_heart",
+      p.voiceId ?? VOICES[p.voice]?.fallback ?? "af_heart",
     );
     const voice =
       kind === "voice" && p.voiceId
-        ? ` — ${KOKORO_VOICES.find((v) => v.id === p.voiceId)?.label ?? p.voiceId}`
+        ? ` — ${voiceLabel(p.voiceId)}`
         : "";
     return `### ${kind} — ${provider.label}${voice}\n\n${body}\n${
       provider.attribution ? `\n${provider.attribution}\n` : ""

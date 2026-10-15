@@ -10,7 +10,7 @@ All commands run from the repository root.
 | `npm run dev:web` | Studio only — browse and queue, nothing gets built |
 | `npm run dev:worker` | Worker only |
 | `npm run doctor` | Preflight: Node, auth, skills, `npx`, `ffmpeg`, the `hyperframes` CLI, and every free media provider |
-| `npm run setup` | Install the voice model and the Kenney CC0 SFX library. One-off, idempotent. `-- --with-musicgen` adds local music generation (~2 GB); `-- --only <kokoro\|musicgen\|sfx>` installs one |
+| `npm run setup` | Install the voice model and the Kenney CC0 SFX library. One-off, idempotent. `-- --with-musicgen` adds local music generation (~2 GB); `-- --with-edge` adds the online Edge voices; `-- --only <kokoro\|musicgen\|edge\|sfx>` installs one |
 | `npm run seed` | Adopt existing `projects/*` into the library. Safe to re-run |
 | `npm run requeue` | List, resume or restart finished jobs |
 
@@ -29,12 +29,14 @@ handed these commands directly; you mostly need `setup` and `doctor`.
 
 ```bash
 node scripts/free-media.mjs setup                 # Kokoro voice + the Kenney SFX library
-node scripts/free-media.mjs setup --with-musicgen # also MusicGen (~2 GB of CPU torch); --all is the same today
-node scripts/free-media.mjs setup --only kokoro   # one component: kokoro | musicgen | sfx
+node scripts/free-media.mjs setup --with-musicgen # also MusicGen (~2 GB of CPU torch)
+node scripts/free-media.mjs setup --with-edge     # also the Edge voices (online, opt-in); --all installs everything
+node scripts/free-media.mjs setup --only kokoro   # one component: kokoro | musicgen | edge | sfx
 node scripts/free-media.mjs setup --only sfx      # Kenney CC0 sound packs (also fetched on first use)
 node scripts/free-media.mjs doctor                # probe every provider (--json for machine output)
 
-node scripts/free-media.mjs voice   --text "..."   --out assets/voice/01.wav --voice af_heart
+node scripts/free-media.mjs voice   --text "..."   --out assets/voice/01.wav --voice af_heart [--frame 1 --caption "..."]
+node scripts/free-media.mjs voice   --provider edge --voice ne-NP-HemkalaNeural --text "..." --out assets/voice/01.wav --frame 1
 node scripts/free-media.mjs music   --intent "..." --out assets/bgm/track.wav --seconds 25 [--provider openverse|musicgen]
 node scripts/free-media.mjs image   --intent "..." --out assets/images/f01.jpg [--provider openverse|pollinations]
 node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4 [--provider wikimedia|archive]
@@ -47,6 +49,13 @@ re-running the same brief fetches the same asset. Voice lines are also cached by
 text, voice and speed under `~/.cache/filmwright` (override with
 `FILMWRIGHT_MEDIA_CACHE`; bypass once with `--no-cache`), so an unchanged line is
 copied instead of synthesised again.
+
+`--frame N` also writes the line's caption word timings into `audio_meta.json`.
+Kokoro lines are transcribed locally (~3 s) and Edge lines carry their own word
+boundaries; either way the words are aligned to `--caption` (or `--text`), so the
+captions read the approved text even when the audio was misheard — "Nepser"
+shows as "Nepsor". Use `--caption` when the spoken text is phonetic: say
+"thirty-five thousand", show "35,000".
 
 ## `requeue` in detail
 

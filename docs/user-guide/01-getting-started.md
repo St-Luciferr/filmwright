@@ -44,12 +44,14 @@ distributions and installing into it either refuses or breaks OS packages:
 | `~/.venvs/kokoro` | Kokoro voice synthesis — the default voiceover path | small | yes |
 | `~/.cache/filmwright/sfx` | Kenney CC0 sound effects | a few MB | yes |
 | `~/.venvs/musicgen` | MusicGen local music generation | ~2 GB (CPU-only torch) | no — opt in |
+| `~/.venvs/edge-tts` | Edge voices — online, no account; Nepali and Hindi among them | small | no — opt in |
 
 Music defaults to **Openverse**, which needs nothing installed. MusicGen is
 opt-in: its weights are licensed non-commercial and it is slow on CPU.
 
 ```bash
 npm run setup -- --with-musicgen   # also build the MusicGen environment
+npm run setup -- --with-edge       # also install the Edge voices (online, unofficial endpoint)
 npm run setup -- --only musicgen   # just MusicGen
 npm run setup -- --only kokoro     # just the voice model
 ```

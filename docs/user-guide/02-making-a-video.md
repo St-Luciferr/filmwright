@@ -44,7 +44,7 @@ that exists, so it will not wander off to a paid provider.
 
 | Slot | Options |
 |---|---|
-| **Voiceover** | **Kokoro** — a speech model running on your machine. Twelve voices; pick one and it is used for the whole piece. Offline, and the first line of the first run is slow while the model downloads. |
+| **Voiceover** | **Kokoro** — a speech model running on your machine. Twelve voices; pick one and it is used for the whole piece. Offline, and the first line of the first run is slow while the model downloads. **Edge voices** (opt-in, `npm run setup -- --with-edge`) add Nepali, Hindi and Indian English voices; they need the network and use an unofficial Microsoft endpoint that can stop working without notice. |
 | **Music** | **MusicGen** writes an original bed on your CPU — minutes, not seconds, but nothing to credit. **Openverse** pulls a real Creative Commons track instead: fast, and credited automatically. |
 | **Imagery** | **Pollinations** generates images from a description — you get exactly the shot you asked for, but the people in it are not real and the images are not licensed stock. **Openverse** finds genuine Creative Commons photographs — real, credited, but you take what exists rather than what you described. |
 | **Footage** | **Animated stills** (the default) sources a still and moves the camera over it. **Wikimedia Commons** downloads real Creative Commons clips — genuinely live action, but documentary-grade and thin outside common subjects. |

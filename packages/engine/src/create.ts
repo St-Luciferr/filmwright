@@ -12,11 +12,11 @@ import {
 } from "./store";
 import {
   ASPECTS,
-  KOKORO_VOICES,
   MEDIA_KINDS,
   PROVIDERS,
   WORKFLOWS,
   findProvider,
+  knownVoice,
   resolveProviders,
   type Aspect,
   type Job,
@@ -87,7 +87,7 @@ export function parseSpec(body: unknown): VideoSpec {
     }
   }
   const voiceId = asString(raw.voiceId);
-  if (voiceId && !KOKORO_VOICES.some((v) => v.id === voiceId)) {
+  if (voiceId && !knownVoice(voiceId)) {
     throw new SpecError(`Unknown voice "${voiceId}".`);
   }
   const providers: MediaProviders = resolveProviders({

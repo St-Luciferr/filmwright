@@ -48,9 +48,15 @@ describe("resolveProviders", () => {
     expect(p.music).toBe(DEFAULT_PROVIDERS.music);
   });
 
-  it("only carries a voiceId when the voice provider is kokoro", () => {
+  it("only carries a voiceId when the voice provider has voices", () => {
     expect(resolveProviders({ voice: "none", voiceId: "am_adam" }).voiceId).toBeUndefined();
     expect(resolveProviders({ voice: "kokoro", voiceId: "am_adam" }).voiceId).toBe("am_adam");
+  });
+
+  it("keeps an Edge voice for edge and never crosses voice ids between providers", () => {
+    expect(resolveProviders({ voice: "edge", voiceId: "ne-NP-SagarNeural" }).voiceId).toBe("ne-NP-SagarNeural");
+    expect(resolveProviders({ voice: "edge", voiceId: "am_adam" }).voiceId).toBe("ne-NP-HemkalaNeural");
+    expect(resolveProviders({ voice: "kokoro", voiceId: "ne-NP-SagarNeural" }).voiceId).toBe("af_heart");
   });
 
   it("falls back to the default voice for an unknown voiceId", () => {

@@ -47,10 +47,27 @@ export const PROVIDERS: Record<MediaKind, Provider[]> = {
       label: "Kokoro (local, on-device)",
       hint: "Kokoro-82M runs on this machine. Free, offline, 12 voices. The only free TTS left standing.",
       network: false,
-      recipe: `${HELPER} voice --text "<line>" --out assets/voice/01.wav --voice <voiceId> --speed 1.0
+      recipe: `${HELPER} voice --text "<line as it should be said>" --out assets/voice/01.wav --voice <voiceId> --speed 1.0 --frame 1 --caption "<line as it should read>"
+\`--frame N\` also writes the line's caption word timings into audio_meta.json
+(transcribed locally, then aligned to the text), so do not transcribe or patch
+words yourself. Pass \`--caption\` when the spoken text is phonetic — "M-E-C-E-E B-L",
+"thirty-five thousand", "nepsor dot com" — so captions read "MECEE-BL", "35,000",
+"nepsor.com"; omit it when the two are the same.
 Voices: af_heart, af_nova, af_sky, am_adam, am_michael, bf_emma, bf_isabella,
 bm_george, ef_dora, ff_siwis, jf_alpha, zf_xiaobei. Use ONE voice for the whole
 piece. First call downloads the model (slow); later calls are fast.`,
+    },
+    {
+      id: "edge",
+      label: "Edge voices (online, opt-in)",
+      hint: "Microsoft Edge read-aloud voices: no account, Nepali and Hindi included. Unofficial online endpoint — needs `npm run setup -- --with-edge` and can break without notice.",
+      network: true,
+      recipe: `${HELPER} voice --provider edge --text "<line as it should be said>" --out assets/voice/01.wav --voice <voiceId> --speed 1.0 --frame 1 --caption "<line as it should read>"
+Edge reports its own word timings, and \`--frame N\` writes them into
+audio_meta.json aligned to \`--caption\` (or \`--text\`), so do not transcribe or patch
+words yourself. Write the lines in the voice's language — a Nepali voice reads
+Devanagari. Use ONE voice for the whole piece. If Edge fails (it is an online
+service), say so and fall back to Kokoro rather than any paid voice.`,
     },
     {
       id: "none",
@@ -172,7 +189,7 @@ export type MediaProviders = {
   music: string;
   image: string;
   video: string;
-  /** Kokoro voice id, when `voice` is kokoro. */
+  /** Voice id within the voice provider (kokoro or edge). */
   voiceId?: string;
 };
 
@@ -190,6 +207,38 @@ export const KOKORO_VOICES = [
   { id: "jf_alpha", label: "Alpha — Japanese female" },
   { id: "zf_xiaobei", label: "Xiaobei — Mandarin female" },
 ] as const;
+
+/**
+ * A short list of Edge voices, led by the ones Kokoro cannot do. Any Edge
+ * voice name works from the command line; these are what the studio offers.
+ */
+export const EDGE_VOICES = [
+  { id: "ne-NP-HemkalaNeural", label: "Hemkala — Nepali female" },
+  { id: "ne-NP-SagarNeural", label: "Sagar — Nepali male" },
+  { id: "hi-IN-SwaraNeural", label: "Swara — Hindi female" },
+  { id: "hi-IN-MadhurNeural", label: "Madhur — Hindi male" },
+  { id: "en-IN-NeerjaNeural", label: "Neerja — Indian English female" },
+  { id: "en-IN-PrabhatNeural", label: "Prabhat — Indian English male" },
+  { id: "en-US-AriaNeural", label: "Aria — US female" },
+  { id: "en-US-GuyNeural", label: "Guy — US male" },
+  { id: "en-GB-SoniaNeural", label: "Sonia — UK female" },
+] as const;
+
+/** The voices each voice provider offers, and the one it starts on. */
+export const VOICES: Record<string, { voices: readonly { id: string; label: string }[]; fallback: string }> = {
+  kokoro: { voices: KOKORO_VOICES, fallback: "af_heart" },
+  edge: { voices: EDGE_VOICES, fallback: "ne-NP-HemkalaNeural" },
+};
+
+/** Whether any provider offers this voice id. */
+export const knownVoice = (id: string): boolean =>
+  Object.values(VOICES).some((v) => v.voices.some((x) => x.id === id));
+
+/** The label of a voice id, or the id itself. */
+export const voiceLabel = (id: string): string =>
+  Object.values(VOICES)
+    .flatMap((v) => v.voices)
+    .find((x) => x.id === id)?.label ?? id;
 
 /**
  * Defaults, chosen from measurement rather than ambition.
@@ -223,10 +272,8 @@ export function resolveProviders(p?: Partial<MediaProviders>): MediaProviders {
     music: pick("music", p?.music),
     image: pick("image", p?.image),
     video: pick("video", p?.video),
-    voiceId:
-      voice === "kokoro"
-        ? (KOKORO_VOICES.find((v) => v.id === p?.voiceId)?.id ??
-          DEFAULT_PROVIDERS.voiceId)
-        : undefined,
+    voiceId: VOICES[voice]
+      ? (VOICES[voice]!.voices.find((v) => v.id === p?.voiceId)?.id ?? VOICES[voice]!.fallback)
+      : undefined,
   };
 }

@@ -72,6 +72,7 @@ in `packages/engine/src/providers.ts`.
 | Variable | Default | Notes |
 |---|---|---|
 | `HYPERFRAMES_PYTHON` | `~/.venvs/kokoro/bin/python` | Interpreter for local Kokoro voice synthesis. |
+| `FILMWRIGHT_EDGE_PYTHON` | `~/.venvs/edge-tts/bin/python` | Interpreter with `edge-tts`, for the opt-in Edge voices. |
 | `FILMWRIGHT_MUSICGEN_PYTHON` | `~/.venvs/musicgen/bin/python` | Interpreter for local MusicGen music generation. |
 
 Both environments are built by `npm run setup`. Resolution order for each is:
