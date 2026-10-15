@@ -300,3 +300,30 @@ describe("blueprint field", () => {
     expect(blueprintProblem("- blueprint: made-up-thing")).toMatch(/`made-up-thing` is not one/);
   });
 });
+
+describe("packet size", () => {
+  it("counts the blueprint, explicit rules and rules named in prose, and flags an oversize frame", async () => {
+    const { config } = await import("../src/config");
+    const anim = path.join(config.skillsDir, "hyperframes-animation");
+    fs.mkdirSync(path.join(anim, "blueprints"), { recursive: true });
+    fs.mkdirSync(path.join(anim, "rules"), { recursive: true });
+    fs.writeFileSync(path.join(anim, "blueprints", "big-bp.md"), "b".repeat(30_000));
+    fs.writeFileSync(path.join(anim, "rules", "slide-in.md"), "r".repeat(10_000));
+    fs.writeFileSync(path.join(anim, "rules", "count-up.md"), "r".repeat(10_000));
+    fs.writeFileSync(path.join(anim, "rules", "unused.md"), "r".repeat(10_000));
+    const { estimatePacket, packetProblem } = await import("../src/workflow");
+
+    const fits = "## Frame 01 — A\n- blueprint: big-bp\n- rules: slide-in\n";
+    const est = estimatePacket(fits);
+    expect(est.parts.map((p) => p.name)).toEqual(["storyboard block", "blueprint big-bp", "rule slide-in"]);
+    expect(packetProblem(fits)).toBeNull();
+
+    const over = `${fits}- scene: numbers count-up as the card lands\n`;
+    expect(estimatePacket(over).parts.map((p) => p.name)).toContain("rule count-up");
+    const problem = packetProblem(over)!;
+    expect(problem).toMatch(/48\.0 KB cap/);
+    expect(problem).toMatch(/blueprint big-bp 30\.0 KB/);
+    expect(problem).toMatch(/prose included/);
+    expect(packetProblem("## Frame 01 — A\n- blueprint: compose\n- rules: slide-in, count-up\n")).toBeNull();
+  });
+});

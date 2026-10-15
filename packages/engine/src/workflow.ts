@@ -184,6 +184,92 @@ export function blueprintProblem(block: string): string | null {
   return null;
 }
 
+/** The packet builder's per-frame cap (`maxPacketBytes` in frame-packets-core.mjs). */
+export const MAX_PACKET_BYTES = 48_000;
+
+/** Packet header and section headings the builder adds around the inlined files. */
+const PACKET_OVERHEAD_BYTES = 600;
+
+const fileBytes = (file: string): number => {
+  try {
+    return fs.statSync(file).size;
+  } catch {
+    return 0;
+  }
+};
+
+/** The motion-rule ids the installed animation skill ships. */
+function installedRules(): string[] {
+  try {
+    return fs
+      .readdirSync(path.join(config.skillsDir, "hyperframes-animation", "rules"))
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => f.replace(/\.md$/, ""));
+  } catch {
+    return [];
+  }
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export type PacketEstimate = {
+  bytes: number;
+  parts: { name: string; bytes: number }[];
+};
+
+/**
+ * What the packet builder will inline for one frame block, and roughly how big
+ * the packet comes out.
+ *
+ * Same selection as `resourceSections` in frame-packets-core.mjs: the named
+ * blueprint, every id in a `rules:` field, and every rule id *mentioned
+ * anywhere in the block* — prose included. The builder only enforces its cap
+ * when the frames stage starts, after media; the first run to hit it (a 59 KB
+ * hook frame) rewrote the storyboard and re-timed the voice from there, which
+ * cost five minutes. Estimating here moves that failure to before the gate.
+ */
+export function estimatePacket(block: string): PacketEstimate {
+  const animationDir = path.join(config.skillsDir, "hyperframes-animation");
+  const parts: { name: string; bytes: number }[] = [
+    { name: "storyboard block", bytes: Buffer.byteLength(block) },
+  ];
+  const raw = field(block, "blueprint");
+  const blueprint = raw?.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  if (blueprint && blueprint.toLowerCase() !== "compose") {
+    const bytes = fileBytes(path.join(animationDir, "blueprints", `${blueprint}.md`));
+    if (bytes) parts.push({ name: `blueprint ${blueprint}`, bytes });
+  }
+  const ruleIds = installedRules();
+  const explicit = (field(block, "rules") ?? "").split(/[,\s]+/).filter(Boolean);
+  const mentioned = ruleIds.filter((id) =>
+    new RegExp(`(?<![\\w-])${escapeRe(id)}(?![\\w-])`, "i").test(block),
+  );
+  for (const rule of new Set([...explicit, ...mentioned])) {
+    if (!ruleIds.includes(rule)) continue;
+    parts.push({ name: `rule ${rule}`, bytes: fileBytes(path.join(animationDir, "rules", `${rule}.md`)) });
+  }
+  const bytes = PACKET_OVERHEAD_BYTES + parts.reduce((sum, p) => sum + p.bytes, 0);
+  return { bytes, parts };
+}
+
+/** Why a frame's packet would exceed the builder's cap, or null when it fits. */
+export function packetProblem(block: string): string | null {
+  const { bytes, parts } = estimatePacket(block);
+  if (bytes <= MAX_PACKET_BYTES) return null;
+  const kb = (n: number) => `${(n / 1000).toFixed(1)} KB`;
+  const inlined = parts
+    .slice()
+    .sort((a, b) => b.bytes - a.bytes)
+    .map((p) => `${p.name} ${kb(p.bytes)}`)
+    .join(", ");
+  return (
+    `a smaller worker packet (about ${kb(bytes)} against the ${kb(MAX_PACKET_BYTES)} cap: ${inlined}). ` +
+    "Every rule id named anywhere in the block is inlined, prose included — cite at most the " +
+    "two or three rules the frame needs, drop rule names from the narrative, or choose a " +
+    "smaller blueprint or `compose`"
+  );
+}
+
 /** Each frame's storyboard block, keyed by its `src:`. */
 export function blocksBySrc(projectDir: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -226,6 +312,10 @@ export function storyboardProblems(projectDir: string): string | null {
     if (!duration) wants.push("`duration:`");
     const blueprint = blueprintProblem(block);
     if (blueprint) wants.push(blueprint);
+    else {
+      const packet = packetProblem(block);
+      if (packet) wants.push(packet);
+    }
     if (wants.length) missing.push(`Frame ${heading} needs ${wants.join(" and ")}`);
   }
   if (!missing.length) return null;
@@ -313,7 +403,9 @@ and give it metadata bullets — at least:
 The durations must sum to ${job.spec.seconds}s within
 ${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this before it renders.
 The platform splits this file on the \`## Frame\` headings to build one worker packet
-per frame, so a frame without \`src:\` cannot be built.
+per frame, so a frame without \`src:\` cannot be built. A packet inlines the frame's
+blueprint and every motion-rule id named anywhere in its block, and is capped at
+${MAX_PACKET_BYTES / 1000} KB — cite only the two or three rules a frame needs.
 
 Do not author frame compositions or generate media yet. When it is written,
 reply with a summary of the frame breakdown for sign-off.`,
