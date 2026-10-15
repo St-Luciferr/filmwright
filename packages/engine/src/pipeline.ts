@@ -162,6 +162,10 @@ export async function scaffold(job: Job, log: (m: string) => void, signal: Abort
       log(line);
     },
     signal,
+    // init otherwise re-clones the skills from GitHub's main branch on every
+    // run (~25 s) and overwrites ~/.claude/skills with versions newer than the
+    // pinned CLI. Skills are installed once by setup (`skills update`).
+    { HYPERFRAMES_SKIP_SKILLS: "1" },
   );
   if (code !== 0) {
     throw new Error(

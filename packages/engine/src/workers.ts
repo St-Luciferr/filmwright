@@ -38,7 +38,9 @@ packet. Work in this order:
 3. Read \`frame.md\` at the project root if it exists — the design tokens are binding.
 4. Write \`compositions/frames/<frame_id>.html\`: one bare \`<template>…</template>\`
    fragment, one paused GSAP timeline registered at \`window.__timelines["<frame_id>"]\`,
-   every id and reusable class prefixed with the frame id. Run the role file's
+   every id and reusable class prefixed with the frame id. Load GSAP from
+   \`https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js\` — the version
+   \`index.html\` and the captions use; a second version is inlined into the render. Run the role file's
    self-check before you finish, and rewrite the file if it fails.
 
 Do not open \`STORYBOARD.md\`, the skill documents, or any other frame's file. Do not
