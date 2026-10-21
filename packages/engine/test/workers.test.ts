@@ -65,6 +65,8 @@ describe("frameWorkerDefinition", () => {
     expect(def.tools).not.toContain("Agent");
     expect(def.prompt).toContain("_role.md");
     expect(def.prompt).toContain("compositions/frames/<frame_id>.html");
+    // Frame ids start with a digit; ids must not (an invalid CSS selector).
+    expect(def.prompt).toContain('id="f04-joint-diastole-chip"');
     expect(FRAME_WORKER).toBe("frame-worker");
   });
 });

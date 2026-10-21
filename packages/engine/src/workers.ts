@@ -38,7 +38,13 @@ packet. Work in this order:
 3. Read \`frame.md\` at the project root if it exists — the design tokens are binding.
 4. Write \`compositions/frames/<frame_id>.html\`: one bare \`<template>…</template>\`
    fragment, one paused GSAP timeline registered at \`window.__timelines["<frame_id>"]\`,
-   every id and reusable class prefixed with the frame id. Load GSAP from
+   every id and reusable class prefixed with \`f\` plus the frame id —
+   \`id="f04-joint-diastole-chip"\`, not \`id="04-joint-diastole-chip"\`. Frame ids
+   start with a digit, and an id that does is not a valid CSS selector:
+   \`querySelector("#04-…")\` and GSAP's selector strings throw a SyntaxError (one
+   run's frame died of it), and check flags every such id. The timeline key stays
+   the bare frame id. This refines the role file's \`<frame_id>-\` prefix rule.
+   Load GSAP from
    \`https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js\` — the version
    \`index.html\` and the captions use; a second version is inlined into the render. Run the role file's
    self-check before you finish, and rewrite the file if it fails.
@@ -124,7 +130,8 @@ export async function buildFramePackets(
       ok: false,
       detail:
         `No frame-packets.mjs found under ${config.skillsDir} for "${workflow}" or ` +
-        "general-video. Run `npx hyperframes skills update`.",
+        "general-video. The skills are not installed; ask the person to run " +
+        "`npx hyperframes skills update` (it is refused inside a run).",
       frames: [],
     };
   }

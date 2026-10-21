@@ -5,6 +5,7 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { pinHyperframes } from "./cli-pin";
 import { config } from "./config";
 import { STUDIO_TOOL_NAMES, studioTools, type InteractContext } from "./interact";
 import { FRAME_WORKER, frameWorkerDefinition } from "./workers";
@@ -219,6 +220,29 @@ export async function runAuthoringSession(opts: {
     },
 
     hooks: {
+      // One CLI version per run (cli-pin.ts): an `npx hyperframes` call on any
+      // other version, and a mid-run skill update, are refused with the fix.
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [
+            async (hookInput: HookInput) => {
+              if (hookInput.hook_event_name !== "PreToolUse") return { continue: true };
+              const toolInput = hookInput.tool_input as { command?: unknown };
+              if (typeof toolInput?.command !== "string") return { continue: true };
+              const outcome = pinHyperframes(toolInput.command, config.hyperframesVersion);
+              if (!outcome) return { continue: true };
+              return {
+                hookSpecificOutput: {
+                  hookEventName: "PreToolUse" as const,
+                  permissionDecision: "deny" as const,
+                  permissionDecisionReason: outcome.reason,
+                },
+              };
+            },
+          ],
+        },
+      ],
       PostToolUse: [
         {
           hooks: [
