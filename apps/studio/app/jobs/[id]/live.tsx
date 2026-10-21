@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { Activity } from "./activity";
 import { Captions } from "./captions";
 import { Decision } from "./decision";
+import { HandEdit } from "./hand-edit";
 import { Review, Versions } from "./review";
 import { Storyboard } from "./storyboard";
 
@@ -144,6 +145,10 @@ export function JobLive({
 
   const finished = job.status === "succeeded" || job.status === "imported";
   const framesDone = job.stages.some((s) => s.stage === "frames" && s.status === "done");
+  // A settled run that authored a composition can be edited by hand. Re-renders
+  // and adopted projects are edited from elsewhere (the route says where).
+  const editable =
+    framesDone && job.kind !== "render" && ["succeeded", "failed", "cancelled"].includes(job.status);
 
   return (
     <div className="space-y-4">
@@ -279,6 +284,7 @@ export function JobLive({
               {captionCount > 0 && (
                 <TabsTrigger value="captions">Captions</TabsTrigger>
               )}
+              {editable && <TabsTrigger value="edit">Edit</TabsTrigger>}
               <TabsTrigger value="activity">
                 Activity
                 {isLive && <Loader2 className="animate-spin" />}
@@ -317,6 +323,12 @@ export function JobLive({
                     <Captions job={job} />
                   </CardContent>
                 </Card>
+              </TabsContent>
+            )}
+
+            {editable && (
+              <TabsContent value="edit">
+                <HandEdit job={job} atGate={false} />
               </TabsContent>
             )}
 

@@ -63,6 +63,7 @@ app/
    ├─ decision.tsx     blocking question / review gate
    ├─ storyboard.tsx   frame grid, per-frame notes, lightbox
    ├─ review.tsx       player, frame strip, pinned notes, Versions
+   ├─ hand-edit.tsx    open / close HyperFrames' Studio; recorded hand edits
    └─ activity.tsx     Story / Everything feed, steering composer
 ```
 

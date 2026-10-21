@@ -47,3 +47,12 @@ export {
   isStale,
   sampleTime,
 } from "./storyboard";
+export {
+  EditorError,
+  closeEditor,
+  editorState,
+  openEditor,
+  readLedger,
+  type EditRecord,
+  type EditorSession,
+} from "./editor";

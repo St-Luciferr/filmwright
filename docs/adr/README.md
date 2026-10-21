@@ -29,6 +29,7 @@ old one and update the status line; do not rewrite history.
 | [0015](0015-engine-driven-stage-machine.md) | The engine drives the stages, not the prompt | Accepted |
 | [0016](0016-engine-defined-frame-workers.md) | Frame workers are defined by the engine, with their own model | Accepted |
 | [0017](0017-check-findings-as-evidence.md) | Check findings are structured evidence, not log tails | Accepted |
+| [0018](0018-hand-editing-in-the-hyperframes-studio.md) | Hand editing in HyperFrames' own Studio, with a ledger the assembler re-applies | Accepted |
 
 ## Template
 

@@ -21,12 +21,16 @@
  *      earlier run, from `.hyperframes/hoisted-videos/<frame>.json`;
  *   2. saves each frame's approved clips there before running the assembler;
  *   3. after it, moves full-canvas hoisted clips to the start of the root, so
- *      they paint under the frames as they did inside them.
+ *      they paint under the frames as they did inside them;
+ *   4. re-applies what the person changed by hand in the timeline editor
+ *      (`.hyperframes/manual-edits.json`, see lib/manual-edits.mjs), which the
+ *      assembler knows nothing about and would otherwise undo.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { LEDGER, applyLedger } from "./lib/manual-edits.mjs";
 
 export const HOIST_MARK = "<!-- approved frame video hoisted by assemble-index -->";
 const VIDEO = /<video\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/video\s*>/gi;
@@ -127,11 +131,15 @@ function main(argv) {
 
   const indexFile = path.join(project, "index.html");
   if (fs.existsSync(indexFile)) {
-    const { html, moved } = videosUnderFrames(fs.readFileSync(indexFile, "utf8"));
-    if (moved) {
-      fs.writeFileSync(indexFile, html);
-      console.log(`assemble: ${moved} full-frame clip(s) placed under the frames`);
+    let { html, moved } = videosUnderFrames(fs.readFileSync(indexFile, "utf8"));
+    if (moved) console.log(`assemble: ${moved} full-frame clip(s) placed under the frames`);
+    const ledgerFile = path.join(project, LEDGER);
+    let applied = [];
+    if (fs.existsSync(ledgerFile)) {
+      ({ html, applied } = applyLedger(html, JSON.parse(fs.readFileSync(ledgerFile, "utf8"))));
+      for (const line of applied) console.log(`assemble: hand edit — ${line}`);
     }
+    if (moved || applied.length) fs.writeFileSync(indexFile, html);
   }
   return 0;
 }

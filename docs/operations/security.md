@@ -89,6 +89,14 @@ send. They still have to satisfy the first.
 This is not authentication. It stops another *site* acting as you; it does
 nothing about another *person* who can reach the port.
 
+**The hand editor's own server.** **Open the editor** starts HyperFrames' Studio
+on `127.0.0.1`, on a port from 3320 up. `proxy.ts` does not cover it. Its server
+refuses cross-site writes that lack its precondition header (`428`), but it does
+answer requests with a foreign `Host`. So while it is open, a DNS-rebinding page
+could read and write that one project's files. It runs only while someone is
+editing: **Done editing** stops it, and every run stops it before starting. The
+studio starts it with telemetry off.
+
 Request validation is centralised in `parseSpec`; note that it validates
 *shape*, not intent. There is no prompt filtering, by design — that would be
 theatre given the bypassed permissions.

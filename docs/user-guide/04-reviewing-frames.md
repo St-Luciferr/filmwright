@@ -70,6 +70,38 @@ interpret.
 **Approve & render** proceeds. **Request changes** sends the list back; the agent
 must address it and return to this gate.
 
+## Fixing it yourself
+
+Some changes are quicker to make than to describe: a clip that starts half a
+second late, music that drowns the voice, an end card a beat too long. Under the
+frames, **Edit the timeline by hand → Open the editor** opens HyperFrames' own
+editor on this project in a new tab. Every frame, clip, caption and audio track
+sits on its own layer:
+
+- drag a clip to move it, or drag its ends to trim it;
+- split a clip at the playhead, delete it, or reorder layers;
+- change a track's volume, or hide one;
+- click an element on the canvas to change its text, position or style.
+
+Changes save as you make them, and the editor has its own undo. When you are
+done, press **Done editing** on the job page, then answer the gate as usual. Your
+edits go with either answer:
+
+- **Approve & continue.** The platform checks your edits before rendering. If
+  they broke something, for example two clips now overlapping, the agent is asked
+  to fix only that and keep the rest. The gate then opens again so you can look.
+- **Request changes.** The agent gets your notes and a list of what you did by
+  hand, with the instruction to keep it.
+
+Your timing edits also survive later rebuilds. The agent re-assembles the video
+whenever it changes a frame, and the platform puts your edits back each time.
+
+The editor only opens when nothing else is working on the project. A run that
+starts closes it first, and your edits are kept. Ignore the editor's **Edit with
+Framey** and **Describe a change to the agent** buttons: they belong to HeyGen's
+desktop app and account, not to this studio. Changes you want this studio's agent
+to make go in the notes above.
+
 ## Outside the gate
 
 Any job whose frames are built shows the same grid, with a **Capture** /

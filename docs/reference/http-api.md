@@ -215,6 +215,39 @@ is repointed at that file, exactly as for a revision.
 → `201` with the new `Job`. `409` if the project directory is gone or a run in
 the project is already live.
 
+## Hand editing
+
+### `GET /api/jobs/{id}/editor`
+
+```json
+{ "open": true, "url": "http://localhost:3320/#project/my-video",
+  "openedAt": "2026-10-21T14:36:32.024Z",
+  "edits": [{ "at": "…", "files": ["index.html"],
+              "changes": ["`f02-video` starts 9.01s (was 8s)"] }] }
+```
+
+`open` is only true if the editor answers on its port, not just because a session
+file exists. When it is closed, `refused` says why it cannot be opened now, if it
+cannot. `edits` lists the latest ten recorded hand-edit sessions, newest first.
+
+### `POST /api/jobs/{id}/editor`
+
+Starts HyperFrames' Studio (`hyperframes preview`, the pinned version) on the
+project, or returns the one already open. → `{ open, url, openedAt }`.
+
+It is allowed at the pre-render gate (`pending.stage === "pre-render"`, status
+`running` or `awaiting-input`), or on a `succeeded`, `failed` or `cancelled` run
+when no other run in the project is live. Otherwise it returns `409`, as it does
+for adopted projects, re-render jobs and a Studio that fails to start.
+
+### `DELETE /api/jobs/{id}/editor`
+
+Stops the Studio and records what changed. → `{ open: false, record }`, where
+`record` is `null` if no editor was open. A file whose only change is the
+editor's own reformatting is restored byte for byte. Timeline changes to
+`index.html` go into `.hyperframes/manual-edits.json`, which
+`scripts/assemble.mjs` re-applies after every assembly.
+
 ## Revision
 
 ### `POST /api/jobs/{id}/notes`

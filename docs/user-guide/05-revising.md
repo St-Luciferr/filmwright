@@ -75,3 +75,15 @@ cue exactly where it was.
 
 The re-render appears as the next version, so the cut you had keeps playing on
 its own page.
+
+## Edit the timeline by hand
+
+The **Edit** tab opens the same timeline editor as the pre-render gate (see
+[chapter 4](04-reviewing-frames.md#fixing-it-yourself)). Move, trim and split
+clips, change layers and volume, or fix a word on screen, then press **Done
+editing**. The tab then offers **Re-render the video**, a run that only renders
+and costs nothing.
+
+Hand edits and notes combine. A revision you ask for afterwards is told what you
+changed by hand and keeps it. If a note asks for something you already set by
+hand, the note wins.

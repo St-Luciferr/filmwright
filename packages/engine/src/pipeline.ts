@@ -29,6 +29,13 @@ import { designNotes } from "./design";
 import { judgeNotes } from "./judge";
 import { runCheck } from "./check";
 import {
+  closeEditorForRun,
+  describeEdits,
+  markEditsReported,
+  readLedger,
+  unreportedEdits,
+} from "./editor";
+import {
   planFor,
   timelineSeconds,
   type StageContract,
@@ -306,6 +313,8 @@ async function runRenderJob(job: Job): Promise<void> {
       failureKind = "missing-project";
       throw new Error(`Cannot re-render: ${job.projectDir} no longer exists.`);
     }
+    await closeEditorForRun(projectDir, log);
+    markEditsReported(projectDir);
 
     timeout = setTimeout(() => {
       failureKind = "timeout";
@@ -556,10 +565,36 @@ export function createStageDriver(opts: {
       summary: text,
       artifact: ARTIFACT_FOR[contract.stage],
     });
+    // The pre-render gate is where a person may have edited the timeline by
+    // hand. Whatever they decided, the editor closes now — the run is about to
+    // render or hand the project back to the agent.
+    await closeEditorForRun(projectDir, log);
+    const edits = unreportedEdits(projectDir);
+    const edited = edits.length ? `\n\n${describeEdits(edits)}` : "";
+    if (outcome.approved && edits.length) {
+      markEditsReported(projectDir);
+      // Approving hand edits is approving files no check has seen. Check them
+      // before paying for a render; a failure goes to the agent, with the
+      // instruction to fix what broke and keep what the person did.
+      log("Checking your hand edits before rendering…");
+      const result = await runCheck(projectDir, { captions: job.spec.captions, signal, log });
+      if (result.ok) {
+        log("Your hand edits pass the platform's check.");
+        return true;
+      }
+      send(
+        "The person approved the render after editing the timeline by hand, but " +
+          `the platform's check does not pass on their edits.${edited}\n\n` +
+          `${result.detail}\n\nFix only what the check reports, keeping their ` +
+          "edits, and reply when done. Do not render.",
+      );
+      return false;
+    }
     if (outcome.approved) return true;
+    markEditsReported(projectDir);
     send(
       `The person reviewed ${contract.stage} and asked for changes:\n\n` +
-        `${outcome.notes ?? "(no detail given)"}\n\n` +
+        `${outcome.notes ?? "(no detail given)"}${edited}\n\n` +
         "Apply them and reply when done. Do not move on to any later stage.",
     );
     return false;
@@ -806,6 +841,10 @@ export async function runJob(job: Job): Promise<void> {
     await updateJob(job.id, (j) => {
       j.projectDir = rel(projectDir);
     });
+    await closeEditorForRun(projectDir, log);
+    // A revision is told about every hand edit in its prompt, so none is left
+    // for its gates to report again.
+    if (job.appliedNotes?.length) markEditsReported(projectDir);
     renderAtStart = renderStamp(findRender(projectDir));
     await syncStages(job, projectDir, checkRan);
 
@@ -911,7 +950,12 @@ export async function runJob(job: Job): Promise<void> {
               describeDecisions(job),
               job.appliedNotes?.length
                 ? {
-                    notes: buildRevision(job.appliedNotes),
+                    notes: [
+                      buildRevision(job.appliedNotes),
+                      describeEdits(readLedger(projectDir).records.filter((r) => r.files.length)),
+                    ]
+                      .filter(Boolean)
+                      .join("\n\n"),
                     version: job.version ?? 2,
                   }
                 : undefined,

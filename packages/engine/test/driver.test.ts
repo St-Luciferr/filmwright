@@ -12,9 +12,8 @@ vi.mock("../src/render", () => ({
   renderStamp: () => null,
   getRenderer: () => ({ name: "test", render: async () => ({ ok: true }) }),
 }));
-vi.mock("../src/check", () => ({
-  runCheck: async () => ({ ok: true, detail: "Check: 0 error(s), 0 warning(s)." }),
-}));
+const check = vi.fn(async () => ({ ok: true, detail: "Check: 0 error(s), 0 warning(s)." }));
+vi.mock("../src/check", () => ({ runCheck: () => check() }));
 vi.mock("../src/judge", () => ({
   runJudge: async () => ({ ok: true, frames: [], costUsd: 0.25, detail: "Visual review: every frame passed." }),
   judgeNotes: () => null,
@@ -110,7 +109,28 @@ function harness(projectDir: string, interactive = true) {
 beforeEach(() => {
   gate.mockReset();
   gate.mockResolvedValue({ approved: true });
+  check.mockClear();
 });
+
+/** What closing the editor leaves behind: a ledger with one unreported session. */
+function handEdited(dir: string) {
+  write(
+    dir,
+    ".hyperframes/manual-edits.json",
+    JSON.stringify({
+      pins: { "el-01-a": { "data-duration": "24" } },
+      removed: [],
+      added: [],
+      records: [
+        { at: "2026-10-21T00:00:00Z", jobId: "job-1", files: ["index.html"], changes: ["`el-01-a` lasts 24s (was 25s)"] },
+      ],
+    }),
+  );
+  return dir;
+}
+
+const reported = (dir: string) =>
+  JSON.parse(fs.readFileSync(path.join(dir, ".hyperframes/manual-edits.json"), "utf8")).records[0].reported;
 
 describe("the stage driver", () => {
   it("opens on the first stage and asks for only that", async () => {
@@ -233,6 +253,42 @@ describe("the stage driver", () => {
     expect(doneStages).toContain("check");
     expect(doneStages).toContain("render");
     expect(driver.done).toBe(true);
+  });
+
+  it("checks hand edits made at the render gate before rendering them", async () => {
+    const dir = handEdited(project());
+    const { driver } = harness(dir);
+    const start = await driver.begin();
+    expect(start.complete).toBe(true);
+    // Once as the check stage, once more on the files the person changed.
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(reported(dir)).toBe(true);
+  });
+
+  it("hands broken hand edits to the agent instead of rendering them", async () => {
+    const dir = handEdited(project());
+    const { driver } = harness(dir);
+    check
+      .mockResolvedValueOnce({ ok: true, detail: "ok" })
+      .mockResolvedValueOnce({ ok: false, detail: "index.html: overlapping clips on track 1" });
+    const start = await driver.begin();
+    expect(driver.done).toBe(false);
+    expect(start.opening).toMatch(/does not pass on their edits/);
+    expect(start.opening).toMatch(/`el-01-a` lasts 24s/);
+    expect(start.opening).toMatch(/overlapping clips/);
+    expect(start.opening).toMatch(/keeping their edits/);
+  });
+
+  it("tells the agent about hand edits along with the changes asked for", async () => {
+    const dir = handEdited(project());
+    const { driver } = harness(dir);
+    gate.mockResolvedValue({ approved: false, notes: "Brighter end card." });
+    const start = await driver.begin();
+    expect(start.opening).toMatch(/Brighter end card/);
+    expect(start.opening).toMatch(/edited the project by hand/);
+    expect(start.opening).toMatch(/Keep these edits/);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(reported(dir)).toBe(true);
   });
 
   it("drops the media stage when the brief wants none", () => {

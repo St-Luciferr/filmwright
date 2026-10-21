@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/field";
 import { ErrorBox } from "@/components/ui/feedback";
 import { postJson } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { HandEdit } from "./hand-edit";
 import { Storyboard, type FrameNotes } from "./storyboard";
 
 const OTHER = "__other__";
@@ -121,6 +122,8 @@ export function Decision({
               onNote={(clipId, text) => setFrameNotes((n) => ({ ...n, [clipId]: text }))}
             />
           )}
+
+          {interaction.stage === "pre-render" && <HandEdit job={{ id: jobId }} atGate />}
 
           <Textarea
             placeholder={
