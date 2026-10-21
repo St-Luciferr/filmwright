@@ -55,6 +55,13 @@ footage, or a camera move over a still. If you ask for live action and the run
 cannot find footage that fits, it falls back to a moved still and says so rather
 than pretending.
 
+**Your own clips.** Point at them in the prompt — a path such as
+`~/Videos/nepsor/part 3` or a `file://` URL — and the run uses them whatever the
+Footage setting says; that setting only covers footage the run finds itself. Each
+clip is copied into the project and re-encoded so it seeks cleanly (your
+original is never changed), and its own audio is kept, so a character's recorded
+voice can carry the narration.
+
 Creative Commons assets carry a credit condition. Anything downloaded under one
 is listed in the project's `ATTRIBUTION.md` — keep that file with the video.
 

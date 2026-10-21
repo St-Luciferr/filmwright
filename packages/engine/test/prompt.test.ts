@@ -140,3 +140,17 @@ describe("buildAgentPrompt", () => {
     expect(prompt).not.toContain("CONTINUATION");
   });
 });
+
+describe("the person's own files", () => {
+  it("lets supplied files override the footage setting, imported for seeking", () => {
+    const prompt = buildAgentPrompt(spec(), "demo");
+    expect(prompt).toContain("### The person's own files");
+    expect(prompt).toMatch(/free-media\.mjs import "<path to their clip>" --out assets\/video\/clip1\.mp4/);
+    expect(buildBrief(spec())).toContain("always take precedence over these settings");
+  });
+
+  it("tells the agent the skills are pinned, not to update them", () => {
+    expect(buildAgentPrompt(spec(), "demo")).toContain("updating them is refused");
+    expect(buildAgentPrompt(spec(), "demo")).toMatch(/npx --yes hyperframes@\d+\.\d+\.\d+ <command>/);
+  });
+});

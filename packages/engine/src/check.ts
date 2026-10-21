@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { config, hyperframes } from "./config";
 import { childEnv } from "./env";
+import { normalizeFootage } from "./render";
 
 /**
  * The check stage as structured evidence (ADR-0017).
@@ -236,6 +237,7 @@ export async function runCheck(
   },
 ): Promise<CheckRun> {
   const strict = opts.strict ?? config.checkStrict;
+  await normalizeFootage(projectDir, opts.log, opts.signal);
   const args = checkArgs({ captions: opts.captions, strict });
   opts.log(`> npx ${args.slice(1).join(" ")}`);
 

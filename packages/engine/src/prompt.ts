@@ -1,4 +1,4 @@
-import { ROOT } from "./config";
+import { ROOT, hyperframes } from "./config";
 import {
   ASPECTS,
   VOICES,
@@ -68,7 +68,9 @@ ${assets}
 - Music: ${spec.music ? "music bed required, ducked under any narration" : "no music bed"}.
 - Media sources are fixed for this run: voice \`${media.voice}\`, music
   \`${media.music}\`, imagery \`${media.image}\`, footage \`${media.video}\`.
-  All are free and need no credential. Nothing else may be used.
+  All are free and need no credential. Nothing else may be used — except
+  files the person points to in the intent (their own clips, photos, audio),
+  which always take precedence over these settings.
 
 ## Notes
 
@@ -182,6 +184,26 @@ Picks from Kenney's CC0 sound packs (no credit needed), downloaded once and
 cached; falls back to a Creative Commons search when nothing matches. Do not use
 \`media-use resolve --type sfx\` beyond its small bundled library — its catalog
 search needs the HeyGen CLI.
+
+### The person's own files
+
+When the intent points at files or a folder on this machine (a path such as
+\`~/Videos/...\`, \`/home/...\` or a \`file://\` URL), those files are the
+person's own and are the footage, stills or audio for this video. Use them
+without asking — the footage setting above applies only to what you source
+yourself, and a clip of the person's is never "footage you may not use".
+Read them where they are; never move or edit the originals.
+
+Bring each clip in with:
+
+${ROOT_HELPER} import "<path to their clip>" --out assets/video/clip1.mp4
+
+It copies and re-encodes the clip so the browser can seek it (index at the
+front, a keyframe every second; size, frame rate, length and audio kept).
+Clips as cameras and generators save them freeze frames in the render and can
+stall \`hyperframes check\`; do not \`cp\` a clip into \`assets/\`. The clip's
+own audio is kept: when it carries a character's voice, use it rather than
+synthesising one. Copy their stills and audio files into \`assets/\` as they are.
 
 If a chosen provider fails, do not reach for a paid one. Retry it, then fall
 back within the free set (Pollinations → Openverse for images; MusicGen →
@@ -300,7 +322,12 @@ checked that the stage's artifact is really there and really valid.
    routes to the owning workflow. \`BRIEF.md\` names the workflow to use:
    **${spec.workflow}**.
 2. Skip the intent-capture / brief-confirmation step. The brief is already
-   confirmed; do not re-ask its questions.
+   confirmed; do not re-ask its questions. Skip the skill's install step too
+   (\`npx hyperframes skills update\`): the skills and the CLI are installed
+   and pinned for this run, and updating them is refused. Wherever a skill
+   writes \`npx hyperframes <command>\`, run \`npx --yes ${hyperframes} <command>\`
+   — the version the platform checks and renders with. A bare
+   \`npx hyperframes\` installs the newest release, and any other version is refused.
 3. **Do the stage you are asked for, and stop.** Do not run ahead into later
    stages — work done out of order is not credited, and a stage you skip past
    will simply be asked for again.
@@ -318,7 +345,7 @@ sub-agent per frame, in parallel — the instruction for that stage spells it
 out. A check finding inside a frame file goes back to a fresh worker for that
 frame, with the finding in its dispatch context.
 
-To learn what is on the timeline, run \`npx hyperframes timeline --json\` rather
+To learn what is on the timeline, run \`npx --yes ${hyperframes} timeline --json\` rather
 than reading \`index.html\` and every frame file; it costs a fraction of the
 tokens and cannot be out of date.
 
@@ -364,8 +391,8 @@ Budget your questions — aim for at most three \`ask_user\` calls across the ru
   platform reports progress from those files.
 - Put frame compositions in \`compositions/frames/\` so each one is tracked.
 - Do not start a foreground preview server. If you need to inspect the
-  composition, use \`npx hyperframes snapshot\` or
-  \`npx hyperframes preview --background\` and stop it before you finish.
+  composition, use \`npx --yes ${hyperframes} snapshot\` or
+  \`npx --yes ${hyperframes} preview --background\` and stop it before you finish.
 - Everything must be deterministic: no \`Date.now()\`, no \`Math.random()\`, no
   network fetches at render time.
 - Stay inside this project directory.

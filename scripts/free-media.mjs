@@ -17,6 +17,8 @@
  *   node scripts/free-media.mjs image   --intent "..." --out assets/images/f01.jpg
  *   node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4
  *   node scripts/free-media.mjs sfx     --intent "..." --out assets/sfx/whoosh.wav
+ *   node scripts/free-media.mjs import  "<the person's clip>" --out assets/video/clip1.mp4
+ *   node scripts/free-media.mjs normalize [--dir assets]
  *   node scripts/free-media.mjs doctor
  */
 import { execFile } from "node:child_process";
@@ -27,6 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { alignWords } from "./lib/align-words.mjs";
+import { normalizeClip, normalizeDir, seekProblems } from "./lib/footage.mjs";
 
 const run = promisify(execFile);
 
@@ -90,14 +93,26 @@ const seedOf = (text) =>
 
 // ── io ──────────────────────────────────────────────────────────────────────
 
+// Without a deadline a request that stalls (a dropped connection after a
+// laptop wakes from sleep) holds the agent's turn until the Bash tool gives up.
+const API_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
+
 async function fetchJson(url) {
-  const res = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" } });
+  const res = await fetch(url, {
+    headers: { "user-agent": UA, accept: "application/json" },
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} from ${new URL(url).host}`);
   return res.json();
 }
 
 async function download(url, dest) {
-  const res = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow" });
+  const res = await fetch(url, {
+    headers: { "user-agent": UA },
+    redirect: "follow",
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} downloading ${url}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 1024) throw new Error(`suspiciously small download (${buf.length} bytes)`);
@@ -603,6 +618,9 @@ async function transcodeClip(raw, out, seconds) {
       "-y", "-i", raw, "-t", String(seconds), "-an",
       "-c:v", "libx264", "-preset", "medium", "-crf", "20",
       "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+      // A keyframe every 30 frames: x264's default GOP is up to 10 s, which
+      // the CLI flags as sparse (seek failures, frozen frames).
+      "-g", "30", "-keyint_min", "30",
       path.resolve(out),
     ],
     { maxBuffer: 1 << 24, timeout: 10 * 60_000 },
@@ -1149,6 +1167,36 @@ async function cmdDoctor(args) {
   process.exit(checks.some((c) => !c.ok && !optional.has(c.name)) ? 1 : 0);
 }
 
+// ── the person's own footage ────────────────────────────────────────────────
+
+/**
+ * Bring a clip the person supplied into the project, re-encoded so the browser
+ * can seek it (see lib/footage.mjs). The original is only read.
+ */
+async function cmdImport(args) {
+  const src = args._[1] || args.in || die('usage: import "<source clip>" --out assets/video/name.mp4');
+  const out = args.out || die("--out is required");
+  const file = src.startsWith("file://") ? decodeURIComponent(new URL(src).pathname) : src.replace(/^~(?=\/)/, os.homedir());
+  if (!fs.existsSync(file)) die(`no such file: ${file}`);
+  if (path.extname(out).toLowerCase() !== ".mp4") die("--out must end in .mp4");
+  const problems = await seekProblems(file).catch(() => ["unprobeable"]);
+  const started = Date.now();
+  await normalizeClip(file, out);
+  const dur = await ffprobe(out);
+  console.log(
+    `${out} — ${dur?.toFixed(2) ?? "?"}s, re-encoded in ${((Date.now() - started) / 1000).toFixed(0)}s` +
+      (problems.length ? ` (source had: ${problems.join(", ")})` : ""),
+  );
+}
+
+/** Fix, in place, every clip under a directory that is not seekable. */
+async function cmdNormalize(args) {
+  const dir = args.dir || args._[1] || "assets";
+  const { fixed, left } = await normalizeDir(dir);
+  for (const l of left) console.warn(`not fixed: ${l}`);
+  console.log(fixed.length ? `${fixed.length} clip(s) normalized` : "every clip is already seekable");
+}
+
 // ── main ────────────────────────────────────────────────────────────────────
 
 const COMMANDS = {
@@ -1157,6 +1205,8 @@ const COMMANDS = {
   footage: cmdFootage,
   voice: cmdVoice,
   sfx: cmdSfx,
+  import: cmdImport,
+  normalize: cmdNormalize,
   setup: cmdSetup,
   doctor: cmdDoctor,
 };

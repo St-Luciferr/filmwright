@@ -41,6 +41,8 @@ node scripts/free-media.mjs music   --intent "..." --out assets/bgm/track.wav --
 node scripts/free-media.mjs image   --intent "..." --out assets/images/f01.jpg [--provider openverse|pollinations]
 node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4 [--provider wikimedia|archive]
 node scripts/free-media.mjs sfx     --intent "whoosh" --out assets/sfx/whoosh.wav [--provider kenney|openverse]
+node scripts/free-media.mjs import  "~/Videos/my clip.mp4" --out assets/video/clip1.mp4   # your own clip, made seekable
+node scripts/free-media.mjs normalize [--dir assets]   # fix every clip in place that is not seekable
 ```
 
 Run from inside a project directory — `--out` paths are relative to it, and the
@@ -56,6 +58,15 @@ boundaries; either way the words are aligned to `--caption` (or `--text`), so th
 captions read the approved text even when the audio was misheard — "Nepser"
 shows as "Nepsor". Use `--caption` when the spoken text is phonetic: say
 "thirty-five thousand", show "35,000".
+
+`import` and `normalize` are for footage you supply. Clips saved by cameras and
+generators (Google Flow, phones) usually keep their index at the end of the file
+and a keyframe only every few seconds; the render freezes frames on those and
+the check can stall. Both commands re-encode to h264 with the index first and a
+keyframe every second, keeping size, frame rate, length and audio. The engine
+runs `normalize` itself before every check and render, so a clip copied in by
+hand is fixed too; an already-seekable clip is left untouched. Your original is
+only ever read.
 
 ## `requeue` in detail
 

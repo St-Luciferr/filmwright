@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import { config, hyperframes } from "./config";
+import path from "node:path";
+import { ROOT, config, hyperframes } from "./config";
 import { childEnv } from "./env";
 import { findRender } from "./stages";
 
@@ -61,6 +62,37 @@ export function renderStamp(file: string | null): string | null {
   }
 }
 
+/**
+ * Re-encode any clip under `assets/` the browser cannot seek (index at the end
+ * of the file, keyframes more than 2 s apart). The person's own clips arrive
+ * like that; left alone they freeze frames in the render and, on 0.8.153, hang
+ * the check's runtime pass. Already-seekable clips are not touched, so this
+ * costs one ffprobe per clip on every later call. A failure here is logged and
+ * never fatal: the clip is still the clip.
+ */
+export async function normalizeFootage(
+  projectDir: string,
+  onLine: (line: string) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!fs.existsSync(path.join(projectDir, "assets"))) return;
+  try {
+    const { code } = await runCommand(
+      "node",
+      [path.join(ROOT, "scripts", "free-media.mjs"), "normalize", "--dir", "assets"],
+      projectDir,
+      (line) => {
+        if (!line.startsWith("every clip")) onLine(line);
+      },
+      signal,
+    );
+    if (code !== 0) onLine(`footage normalize exited ${code}; continuing with the clips as they are`);
+  } catch (err) {
+    if (signal.aborted) throw err;
+    onLine(`footage normalize failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 /** Renders on this machine with the pinned hyperframes CLI. */
 export const localRenderer: Renderer = {
   name: "local",
@@ -70,6 +102,7 @@ export const localRenderer: Renderer = {
     // would otherwise report success and hand back the previous cut.
     const before = renderStamp(findRender(projectDir));
     try {
+      await normalizeFootage(projectDir, onLine, signal);
       const { code } = await runCommand(
         "npx",
         ["--yes", hyperframes, "render", "."],
