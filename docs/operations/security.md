@@ -90,9 +90,12 @@ This is not authentication. It stops another *site* acting as you; it does
 nothing about another *person* who can reach the port.
 
 **The hand editor's own server.** **Open the editor** starts HyperFrames' Studio
-on `127.0.0.1`, on a port from 3320 up. `proxy.ts` does not cover it. Its server
-refuses cross-site writes that lack its precondition header (`428`), but it does
-answer requests with a foreign `Host`. So while it is open, a DNS-rebinding page
+on `127.0.0.1`, on a port from 3320 up, and `scripts/editor-proxy.mjs` in front of
+it on the next free port. The editor page frames the proxy. The proxy refuses any
+request not addressed to localhost (`403`), which blocks DNS rebinding, and its
+`frame-ancestors` lets only the studio frame it. The Studio's own port is not
+covered. It refuses cross-site writes that lack its precondition header (`428`)
+but answers any `Host`, so while it is open a DNS-rebinding page aimed at that port
 could read and write that one project's files. It runs only while someone is
 editing: **Done editing** stops it, and every run stops it before starting. The
 studio starts it with telemetry off.

@@ -1,8 +1,9 @@
 "use client";
 
 import type { Job } from "@filmwright/engine/types";
-import { ExternalLink, PenLine, RotateCcw, SquareCheck } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { PenLine, RotateCcw, SquareCheck } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,8 @@ type State = {
 };
 
 /**
- * Edit the timeline by hand: HyperFrames' own editor, opened on this project.
+ * Edit the timeline by hand: the editor page (`/jobs/<id>/edit`), which frames
+ * HyperFrames' own Studio inside the studio.
  *
  * At the pre-render gate the edits go with whichever answer the person gives —
  * approving checks them and renders them, requesting changes hands them to the
@@ -33,17 +35,25 @@ export function HandEdit({ job, atGate }: { job: Pick<Job, "id">; atGate: boolea
   const toast = useToast();
   const url = `/api/jobs/${job.id}/editor`;
   const [state, setState] = React.useState<State | null>(null);
-  const [busy, setBusy] = React.useState<"open" | "close" | "render" | null>(null);
+  const [busy, setBusy] = React.useState<"close" | "render" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [last, setLast] = React.useState<EditRecord | null>(null);
+  // Back from the editor page's "Done editing": it says whether anything changed.
+  const edited = useSearchParams().get("edited");
+  const adopted = React.useRef(false);
 
   const load = React.useCallback(async () => {
     try {
-      setState(await api<State>(url));
+      const s = await api<State>(url);
+      setState(s);
+      if (edited && !adopted.current && !s.open) {
+        adopted.current = true;
+        setLast(edited === "saved" && s.edits[0] ? s.edits[0] : { at: "", files: [], changes: [] });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [url]);
+  }, [url, edited]);
 
   React.useEffect(() => {
     void load();
@@ -56,25 +66,6 @@ export function HandEdit({ job, atGate }: { job: Pick<Job, "id">; atGate: boolea
     const t = setInterval(() => void load(), 5000);
     return () => clearInterval(t);
   }, [state?.open, load]);
-
-  async function open() {
-    // Opened now, while the click still counts as a user gesture; starting the
-    // editor takes a few seconds and a window opened after that is blocked.
-    const tab = window.open("about:blank", "_blank");
-    setBusy("open");
-    setError(null);
-    try {
-      const s = await postJson<State>(url, {}, "Could not open the editor.");
-      if (tab && s.url) tab.location.href = s.url;
-      else tab?.close();
-      await load();
-    } catch (err) {
-      tab?.close();
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(null);
-    }
-  }
 
   async function close() {
     setBusy("close");
@@ -129,36 +120,40 @@ export function HandEdit({ job, atGate }: { job: Pick<Job, "id">; atGate: boolea
           <p className="text-[12.5px] leading-relaxed text-subtle">
             {state.open
               ? atGate
-                ? "Move, trim, split or mute clips, change layers and volume, nudge text. When you are done, close the editor, then approve to render your edits or request changes — the agent is told what you did and keeps it."
-                : "Your changes save as you make them. Close the editor when you are done, then re-render to see them in the video."
+                ? "The editor is still open. Finish there, or close it here, then approve to render your edits or request changes — the agent is told what you did and keeps it."
+                : "The editor is still open. Finish there, or close it here, then re-render to see your changes in the video."
               : atGate
-                ? "Fix small things yourself before it renders: clip timing, layer order, volume, wording. Opens HyperFrames' editor in a new tab."
-                : "Fix small things yourself: clip timing, layer order, volume, wording. Opens HyperFrames' editor in a new tab; re-render afterwards."}
+                ? "Fix small things yourself before it renders: move, trim or split clips, change layers and volume, fix text on screen."
+                : "Fix small things yourself: move, trim or split clips, change layers and volume, fix text on screen. Re-render afterwards."}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {state.open ? (
             <>
-              <Button size="sm" variant="ghost" onClick={() => window.open(state.url, "_blank")}>
-                <ExternalLink />
-                Show editor
+              <Button asChild size="sm" variant="secondary">
+                <Link href={`/jobs/${job.id}/edit`}>
+                  <PenLine />
+                  Back to the editor
+                </Link>
               </Button>
-              <Button size="sm" variant="primary" loading={busy === "close"} onClick={() => void close()}>
+              <Button size="sm" variant="ghost" loading={busy === "close"} onClick={() => void close()}>
                 {busy !== "close" && <SquareCheck />}
                 Done editing
               </Button>
             </>
           ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={busy === "open"}
-              disabled={!!state.refused}
-              title={state.refused}
-              onClick={() => void open()}
-            >
-              {busy !== "open" && <PenLine />}
-              {busy === "open" ? "Starting the editor…" : "Open the editor"}
+            <Button asChild={!state.refused} size="sm" variant="secondary" disabled={!!state.refused} title={state.refused}>
+              {state.refused ? (
+                <span>
+                  <PenLine />
+                  Open the editor
+                </span>
+              ) : (
+                <Link href={`/jobs/${job.id}/edit`}>
+                  <PenLine />
+                  Open the editor
+                </Link>
+              )}
             </Button>
           )}
         </div>

@@ -67,6 +67,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const state = await editorState(c.dir);
   return NextResponse.json({
     open: state.open,
+    responding: state.open ? state.responding : undefined,
     url: state.open ? state.session.url : undefined,
     openedAt: state.open ? state.session.openedAt : undefined,
     refused: state.open ? undefined : ((await refusal(c.job)) ?? undefined),
@@ -74,14 +75,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
 }
 
+/** The studio origins the editor may be framed by: this one, under either local name. */
+function embedders(request: Request): string[] {
+  const { protocol, port } = new URL(request.url);
+  const suffix = port ? `:${port}` : "";
+  return [`${protocol}//localhost${suffix}`, `${protocol}//127.0.0.1${suffix}`];
+}
+
 /** Open the editor on this project. */
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const c = await context((await params).id);
   if ("error" in c) return c.error;
   const why = await refusal(c.job);
   if (why) return NextResponse.json({ error: why }, { status: 409 });
   try {
-    const session = await openEditor(c.dir, c.job.id);
+    const session = await openEditor(c.dir, c.job.id, embedders(request));
     return NextResponse.json({ open: true, url: session.url, openedAt: session.openedAt });
   } catch (err) {
     if (err instanceof EditorError) return NextResponse.json({ error: err.message }, { status: 409 });

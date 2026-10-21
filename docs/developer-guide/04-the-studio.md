@@ -10,6 +10,7 @@
 | `/library` | Server shell → client | **Projects**, with search, filters, sort, grid/table |
 | `/new` | Server shell → client | Guided submission form with a live summary |
 | `/jobs/[id]` | Server shell → client | Live job page |
+| `/jobs/[id]/edit` | Server shell → client | Timeline editor, full width ([ADR-0018](../adr/0018-hand-editing-in-the-hyperframes-studio.md)) |
 | `/health` | Client | Worker, toolchain and media-provider checks |
 | `/settings` | Server | Effective config and the provider catalog, read-only |
 | `/api/…` | Route handlers | See [reference/http-api.md](../reference/http-api.md) |
@@ -63,7 +64,8 @@ app/
    ├─ decision.tsx     blocking question / review gate
    ├─ storyboard.tsx   frame grid, per-frame notes, lightbox
    ├─ review.tsx       player, frame strip, pinned notes, Versions
-   ├─ hand-edit.tsx    open / close HyperFrames' Studio; recorded hand edits
+   ├─ hand-edit.tsx    the "edit by hand" card: open, close, recorded hand edits
+   └─ edit/            the timeline editor page — HyperFrames' Studio, framed
    └─ activity.tsx     Story / Everything feed, steering composer
 ```
 

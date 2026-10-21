@@ -13,6 +13,7 @@ import { ToastProvider } from "@/components/ui/toast";
 /** The page title in the topbar, derived from the route rather than passed down. */
 function useSectionTitle() {
   const pathname = usePathname();
+  if (/^\/jobs\/[^/]+\/edit$/.test(pathname)) return "Editor";
   if (pathname.startsWith("/jobs/")) return "Job";
   if (pathname === "/new") return "New video";
   return NAV.find((n) => isActive(pathname, n.href, n.exact))?.label ?? "filmwright";
@@ -98,9 +99,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </header>
 
-            <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">
-              <div className="mx-auto w-full max-w-[1400px]">{children}</div>
-            </main>
+            {/^\/jobs\/[^/]+\/edit$/.test(pathname) ? (
+              // The timeline editor needs every pixel; it brings its own layout.
+              <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+            ) : (
+              <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">
+                <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+              </main>
+            )}
           </div>
         </div>
       </ToastProvider>

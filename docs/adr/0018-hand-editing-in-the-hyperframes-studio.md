@@ -30,6 +30,13 @@ off, a free port from 3320) and only when nothing else writes to it: at the pre-
 or on a settled run with no other run live in the project. Every run closes it before
 starting.
 
+It is shown inside the studio, at `/jobs/<id>/edit`: the studio's own toolbar (back,
+**Done editing**) above the Studio in a frame. The Studio has no embed mode, so
+`scripts/editor-proxy.mjs` sits in front of it on its own port. The proxy injects a
+dark-theme default and a script that hides HeyGen's header (Export, "Edit with Framey",
+the desktop-app link) and its agent prompts. It sets `frame-ancestors` to the studio's
+origins, and it refuses any request not addressed to localhost.
+
 On close (`packages/engine/src/editor.ts`):
 
 1. A file whose only change is what opening the Studio does is put back byte for byte.
@@ -54,16 +61,22 @@ carries every recorded hand edit.
   value has to update the ledger too. The prompt says so.
 - Edits inside a frame's own GSAP script, or a frame file a worker later regenerates, are
   not protected by the ledger, only described to the agent.
-- The Studio also shows HeyGen's own agent entry points ("Edit with Framey", "Describe a
-  change to the agent"). Those go to HeyGen's desktop app and account, outside this
-  platform and its free-only rule (ADR-0013). Changes for this platform's agent go
-  through the gate's notes or a revision.
-- The Studio's server has no authentication. It answers requests with a foreign `Host`
-  header, so a DNS-rebinding page could reach it while it is open. Cross-site writes
-  without its precondition header are refused (428). It runs only while someone is
-  editing.
+- HeyGen's own agent entry points ("Edit with Framey", "Describe a change to the
+  agent") go to HeyGen's desktop app and account, outside this platform and its
+  free-only rule (ADR-0013). The proxy hides them. Hiding is done by matching
+  `data-testid="header-export"` and the prompts' text, so a Studio release that
+  renames them brings them back. They would still work, just misplaced. Re-check after
+  a pin bump.
+- The Studio's own server has no authentication and answers any `Host`. The proxy, which
+  is what the page uses, refuses anything not addressed to localhost, which blocks DNS
+  rebinding through it. The Studio's own port is still open while editing. It runs only
+  while someone is editing.
 
 ## Alternatives considered
+
+**Open the Studio in its own tab.** This was the first version. It sent people into
+HeyGen's app, with its branding, export and paid-agent buttons, instead of keeping
+them in this one.
 
 **Build a timeline editor into the studio.** Weeks of work to reach a fraction of what
 the Studio does. It would also have to understand every composition the agent writes,

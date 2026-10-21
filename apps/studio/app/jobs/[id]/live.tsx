@@ -12,7 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArtifactView } from "@/components/app/artifact-view";
 import { RunStopped } from "@/components/app/retry";
@@ -147,6 +147,8 @@ export function JobLive({
   const framesDone = job.stages.some((s) => s.stage === "frames" && s.status === "done");
   // A settled run that authored a composition can be edited by hand. Re-renders
   // and adopted projects are edited from elsewhere (the route says where).
+  // Back from the editor page: land on the tab that says what happened.
+  const edited = useSearchParams().get("edited");
   const editable =
     framesDone && job.kind !== "render" && ["succeeded", "failed", "cancelled"].includes(job.status);
 
@@ -277,7 +279,7 @@ export function JobLive({
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
-          <Tabs defaultValue={finished && job.videoPath ? "preview" : "activity"}>
+          <Tabs defaultValue={edited && editable ? "edit" : finished && job.videoPath ? "preview" : "activity"}>
             <TabsList className="mb-3">
               {job.videoPath && <TabsTrigger value="preview">Preview</TabsTrigger>}
               {framesDone && <TabsTrigger value="frames">Frames</TabsTrigger>}

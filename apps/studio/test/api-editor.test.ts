@@ -42,7 +42,11 @@ describe("POST editor", () => {
   it("opens on a finished run", async () => {
     const res = await POST(post(), params);
     expect(res.status).toBe(200);
-    expect(openEditor).toHaveBeenCalledWith("/abs/projects/x", "j1");
+    // Framable only by this studio, under either local name.
+    expect(openEditor).toHaveBeenCalledWith("/abs/projects/x", "j1", [
+      "http://localhost",
+      "http://127.0.0.1",
+    ]);
   });
 
   it("opens at the pre-render gate, parked or live", async () => {

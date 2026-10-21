@@ -19,7 +19,7 @@
  *   the ledger the assemble wrapper re-applies, so a later revision does not
  *   quietly put the clips back where the storyboard had them.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -34,7 +34,7 @@ import {
   type EditRecord,
   type Ledger,
 } from "../../../scripts/lib/manual-edits.mjs";
-import { hyperframes } from "./config";
+import { ROOT, hyperframes } from "./config";
 import { childEnv } from "./env";
 
 export type { EditRecord, Ledger } from "../../../scripts/lib/manual-edits.mjs";
@@ -48,7 +48,11 @@ const PORTS = { from: 3320, to: 3399 };
 /** An open editing session, as stored beside the project. */
 export type EditorSession = {
   jobId: string;
+  /** The Studio itself. Not exposed: everything goes through the proxy. */
+  studioPort: number;
+  /** `scripts/editor-proxy.mjs`, which the studio's editor page frames. */
   port: number;
+  proxyPid?: number;
   url: string;
   openedAt: string;
   /** Every composition file as it was when the editor opened. */
@@ -101,11 +105,12 @@ function writeLedger(projectDir: string, ledger: Ledger) {
   fs.writeFileSync(path.join(projectDir, LEDGER), `${JSON.stringify(ledger, null, 2)}\n`);
 }
 
-/** Whether the Studio for this project answers on its port — not just whether a session file exists. */
+/** Whether the editor for this project answers on its port — not just whether a session file exists. */
 async function serving(projectDir: string, port: number): Promise<boolean> {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/__hyperframes_config`, {
-      signal: AbortSignal.timeout(1500),
+      // Generous: the Studio answers slowly while it decodes a project's footage.
+      signal: AbortSignal.timeout(4000),
     });
     const body = (await res.json()) as { projectDir?: string };
     return path.resolve(body.projectDir ?? "") === path.resolve(projectDir);
@@ -122,29 +127,47 @@ function portFree(port: number): Promise<boolean> {
   });
 }
 
-async function freePort(): Promise<number> {
-  for (let p = PORTS.from; p <= PORTS.to; p++) if (await portFree(p)) return p;
+async function freePort(except = -1): Promise<number> {
+  for (let p = PORTS.from; p <= PORTS.to; p++) if (p !== except && (await portFree(p))) return p;
   throw new EditorError(`No free port between ${PORTS.from} and ${PORTS.to} for the editor.`);
 }
 
-/** The open session, if the editor is actually running. A session whose server died is closed here. */
+/**
+ * The open session, and whether it answers right now.
+ *
+ * Never closes anything: one slow answer is not a dead editor, and closing a
+ * session the person is working in on the strength of a missed probe is what
+ * this used to do. A session that really is dead is replaced by the next
+ * `openEditor`, or closed by Done editing or a run starting — each of which
+ * records what was changed.
+ */
 export async function editorState(
   projectDir: string,
-): Promise<{ open: false } | { open: true; session: EditorSession }> {
+): Promise<{ open: false } | { open: true; responding: boolean; session: EditorSession }> {
   const session = readSession(projectDir);
   if (!session) return { open: false };
-  if (await serving(projectDir, session.port)) return { open: true, session };
-  await closeEditor(projectDir);
-  return { open: false };
+  return { open: true, responding: await serving(projectDir, session.port), session };
 }
 
 /**
  * Start the editor on this project, or return the one already open.
  * The caller decides whether editing is allowed now; this only starts it.
  */
-export async function openEditor(projectDir: string, jobId: string): Promise<EditorSession> {
-  const state = await editorState(projectDir);
-  if (state.open) return state.session;
+export async function openEditor(
+  projectDir: string,
+  jobId: string,
+  /** The studio origins allowed to frame the editor. */
+  embedders: string[] = ["http://localhost:3100", "http://127.0.0.1:3100"],
+): Promise<EditorSession> {
+  const existing = readSession(projectDir);
+  if (existing) {
+    for (let i = 0; i < 3; i++) {
+      if (await serving(projectDir, existing.port)) return existing;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    // Gone for good. Close it properly, which records what was changed in it, then start afresh.
+    await closeEditor(projectDir);
+  }
   if (!fs.existsSync(path.join(projectDir, "index.html"))) {
     throw new EditorError("This project has no composition yet, so there is nothing to edit.");
   }
@@ -153,11 +176,11 @@ export async function openEditor(projectDir: string, jobId: string): Promise<Edi
   for (const rel of compositionFiles(projectDir)) {
     snapshot[rel] = fs.readFileSync(path.join(projectDir, rel), "utf8");
   }
-  const port = await freePort();
+  const studioPort = await freePort();
   try {
     await run(
       "npx",
-      ["--yes", hyperframes, "preview", ".", "--background", "--no-open", "--port", String(port)],
+      ["--yes", hyperframes, "preview", ".", "--background", "--no-open", "--port", String(studioPort)],
       { cwd: projectDir, env: env(), timeout: 180_000, maxBuffer: 1 << 22 },
     );
   } catch (err) {
@@ -165,12 +188,30 @@ export async function openEditor(projectDir: string, jobId: string): Promise<Edi
       `The editor did not start: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`,
     );
   }
-  if (!(await serving(projectDir, port))) {
+  const port = await freePort(studioPort);
+  // Detached, like the Studio's own `--background`: a studio restart (every
+  // dev-server reload) must not take the open editor with it.
+  const proxy = spawn(
+    process.execPath,
+    [path.join(ROOT, "scripts", "editor-proxy.mjs"), "--upstream", String(studioPort),
+      "--port", String(port), "--embedder", embedders.join(",")],
+    { detached: true, stdio: "ignore", env: env() },
+  );
+  proxy.unref();
+  let up = false;
+  for (let i = 0; i < 20 && !up; i++) {
+    up = await serving(projectDir, port);
+    if (!up) await new Promise((r) => setTimeout(r, 250));
+  }
+  if (!up) {
+    await stopStudio(projectDir, proxy.pid);
     throw new EditorError(`The editor started but is not answering on port ${port}.`);
   }
   const session: EditorSession = {
     jobId,
+    studioPort,
     port,
+    proxyPid: proxy.pid,
     url: `http://localhost:${port}/#project/${encodeURIComponent(path.basename(projectDir))}`,
     openedAt: new Date().toISOString(),
     snapshot,
@@ -178,6 +219,21 @@ export async function openEditor(projectDir: string, jobId: string): Promise<Edi
   fs.mkdirSync(path.join(projectDir, ".hyperframes"), { recursive: true });
   fs.writeFileSync(path.join(projectDir, SESSION), JSON.stringify(session));
   return session;
+}
+
+async function stopStudio(projectDir: string, proxyPid?: number) {
+  if (proxyPid) {
+    try {
+      process.kill(proxyPid);
+    } catch {
+      // Already gone: it exits by itself once the Studio stops answering.
+    }
+  }
+  await run("npx", ["--yes", hyperframes, "preview", ".", "--stop"], {
+    cwd: projectDir,
+    env: env(),
+    timeout: 60_000,
+  }).catch(() => undefined);
 }
 
 /**
@@ -190,11 +246,7 @@ export async function openEditor(projectDir: string, jobId: string): Promise<Edi
 export async function closeEditor(projectDir: string): Promise<EditRecord | null> {
   const session = readSession(projectDir);
   if (!session) return null;
-  await run("npx", ["--yes", hyperframes, "preview", ".", "--stop"], {
-    cwd: projectDir,
-    env: env(),
-    timeout: 60_000,
-  }).catch(() => undefined);
+  await stopStudio(projectDir, session.proxyPid);
 
   const files: string[] = [];
   for (const rel of new Set([...Object.keys(session.snapshot), ...compositionFiles(projectDir)])) {

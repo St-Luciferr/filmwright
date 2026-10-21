@@ -220,15 +220,18 @@ the project is already live.
 ### `GET /api/jobs/{id}/editor`
 
 ```json
-{ "open": true, "url": "http://localhost:3320/#project/my-video",
+{ "open": true, "responding": true, "url": "http://localhost:3321/#project/my-video",
   "openedAt": "2026-10-21T14:36:32.024Z",
   "edits": [{ "at": "…", "files": ["index.html"],
               "changes": ["`f02-video` starts 9.01s (was 8s)"] }] }
 ```
 
-`open` is only true if the editor answers on its port, not just because a session
-file exists. When it is closed, `refused` says why it cannot be opened now, if it
-cannot. `edits` lists the latest ten recorded hand-edit sessions, newest first.
+`open` means a session exists. `responding` says whether its editor answered just
+now. A missed answer never closes a session: a session that is really gone is
+replaced by the next `POST`, which records whatever had been changed. `url` is
+the proxy (`scripts/editor-proxy.mjs`), which the studio's `/jobs/{id}/edit` page
+frames. When the editor is closed, `refused` says why it cannot be opened now, if
+it cannot. `edits` lists the latest ten recorded hand-edit sessions, newest first.
 
 ### `POST /api/jobs/{id}/editor`
 
