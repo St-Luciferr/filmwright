@@ -279,7 +279,11 @@ describe("dispatchInstruction", () => {
 
   it("names the workflow's assembler when it has one", () => {
     const text = dispatchInstruction(["01-a"], { ...opts, assemble: "/skills/x/scripts/assemble-index.mjs" });
-    expect(text).toContain("node /skills/x/scripts/assemble-index.mjs --storyboard STORYBOARD.md --hyperframes .");
+    // Through the wrapper that makes re-assembly keep the footage.
+    expect(text).toMatch(
+      /node \S+\/scripts\/assemble\.mjs \/skills\/x\/scripts\/assemble-index\.mjs --storyboard STORYBOARD\.md --hyperframes \./,
+    );
+    expect(text).toMatch(/npx --yes hyperframes@\S+ timeline --json/);
   });
 });
 

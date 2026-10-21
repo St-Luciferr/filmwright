@@ -27,6 +27,7 @@ import { ASPECTS, type FailureKind, type Job, type Stage } from "./types";
 import { isFrame, readTimeline } from "./timeline";
 import { designNotes } from "./design";
 import { judgeNotes } from "./judge";
+import { runCheck } from "./check";
 import {
   planFor,
   timelineSeconds,
@@ -998,6 +999,29 @@ export async function runJob(job: Job): Promise<void> {
         throw new Error(result.error ?? "render failed");
       }
       output = result.output ?? null;
+    }
+
+    // A revision runs off-plan, so the engine's check never ran on it and the
+    // job used to finish with "check" still showing active. Run it on the cut
+    // that was rendered: a pass is evidence, a failure is reported, not fatal —
+    // the person already has the video and can ask for another revision.
+    if (revising && !checkRan && !cancelled) {
+      const result = await runCheck(projectDir, {
+        captions: job.spec.captions,
+        signal: abort.signal,
+        log,
+      });
+      if (result.ok) checkRan = true;
+      else {
+        const counts = result.report
+          ? `${result.report.errors} error(s), ${result.report.warnings} warning(s)`
+          : "no readable report";
+        log(
+          `The revised cut rendered, but the platform's check does not pass on it (${counts}). ` +
+            "Ask for another revision to fix it:\n\n" +
+            result.detail.split("\n\nFix every file listed")[0],
+        );
+      }
     }
 
     restore = null;

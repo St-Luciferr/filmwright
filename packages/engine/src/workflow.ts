@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runCheck } from "./check";
-import { config } from "./config";
+import { ROOT, config, hyperframes } from "./config";
 import { designNotes, designProblems, voiceOverruns } from "./design";
 import { runJudge } from "./judge";
 import { getRenderer } from "./render";
@@ -591,13 +591,17 @@ export function dispatchInstruction(
     ? frames.map((id) => `- \`${id}\` → \`${PACKETS_DIR}/${id}.md\` → writes \`compositions/frames/${id}.html\``).join("\n")
     : "- (one per `## Frame` block in STORYBOARD.md, once the packets exist)";
   const assemble = opts.assemble
-    ? `Then assemble the timeline with the workflow's assembler:\n\n` +
-      `\`node ${opts.assemble} --storyboard STORYBOARD.md --hyperframes .\`\n\n` +
+    ? `Then assemble the timeline with the workflow's assembler, through the platform's wrapper:\n\n` +
+      `\`node ${path.join(ROOT, "scripts", "assemble.mjs")} ${opts.assemble} --storyboard STORYBOARD.md --hyperframes .\`\n\n` +
       "It writes `index.html` from STORYBOARD.md, the frame files and `audio_meta.json`. " +
-      "Read `npx hyperframes timeline --json` to confirm every frame is placed — do not " +
+      "Always assemble with this exact command, and re-run it after any frame changes: the " +
+      "wrapper puts back the clips the assembler moves out of frame files, so re-assembling " +
+      "never loses footage, and it layers full-frame clips under the frames. Do not restore " +
+      "frames from copies or hand-place clips in `index.html`. " +
+      `Read \`npx --yes ${hyperframes} timeline --json\` to confirm every frame is placed — do not ` +
       "read `index.html` and every frame file by hand, it costs far more tokens."
     : "Then place every frame on the timeline in `index.html` with its `data-start` and " +
-      "`data-duration`, and confirm with `npx hyperframes timeline --json`.";
+      `\`data-duration\`, and confirm with \`npx --yes ${hyperframes} timeline --json\`.`;
 
   return `## Dispatch
 
@@ -628,7 +632,7 @@ Run workers in the **foreground** — never with \`run_in_background\` — and r
 A worker is done when its file exists on disk — check \`compositions/frames/\`,
 not the worker's reply. If a file is missing or is not a bare \`<template>\`
 fragment, re-dispatch that one frame once with the same context. Install any
-registry block the storyboard names **before** dispatching (\`npx hyperframes add\`),
+registry block the storyboard names **before** dispatching (\`npx --yes ${hyperframes} add\`),
 because parallel workers race the registry.
 
 ## Assemble
