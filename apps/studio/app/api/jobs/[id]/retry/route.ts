@@ -28,7 +28,11 @@ export async function GET(
   return NextResponse.json(await retryAvailability(job));
 }
 
-/** Queue another attempt: `resume` continues the work on disk, `fresh` starts over. */
+/**
+ * Queue another attempt: `resume` continues the work on disk, `fresh` starts
+ * over. `settings` changes any of length, aspect (fresh only), destination,
+ * language, narration, captions, music, audience, interactive and providers.
+ */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -37,7 +41,7 @@ export async function POST(
   const job = await getJob(id);
   if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  let body: { mode?: string };
+  let body: { mode?: string; settings?: unknown };
   try {
     body = await readJson(request, 16_000);
   } catch (err) {
@@ -59,7 +63,7 @@ export async function POST(
     (body.mode as RetryMode | undefined) ?? (await retryAvailability(job)).recommended;
 
   try {
-    return NextResponse.json(await retryJob(job, mode), { status: 201 });
+    return NextResponse.json(await retryJob(job, mode, body.settings), { status: 201 });
   } catch (err) {
     // A refusal is a rule the caller broke, not a server fault.
     if (err instanceof RetryRefused) {

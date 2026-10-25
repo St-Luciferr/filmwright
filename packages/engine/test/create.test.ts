@@ -199,4 +199,18 @@ describe("createRevision", () => {
     });
     expect(revision.kind).toBeUndefined(); // an authoring run, not a render
   });
+
+  it("takes a settings change as a change request of its own", async () => {
+    const p = await createJob(makeSpec());
+    const rendered = (await updateJob(p.id, (j) => {
+      j.status = "succeeded";
+      j.videoPath = "x.mp4";
+    }))!;
+    const revision = await createRevision(rendered, [], { seconds: rendered.spec.seconds + 5 });
+    expect(revision.spec.seconds).toBe(rendered.spec.seconds + 5);
+    expect(revision.appliedNotes).toHaveLength(1);
+    expect(revision.appliedNotes?.[0].text).toMatch(/length \d+s → \d+s/);
+    await expect(createRevision(rendered, [note], { aspect: "1:1" })).rejects.toThrow(/Start over/);
+    await updateJob(revision.id, (j) => (j.status = "cancelled"));
+  });
 });

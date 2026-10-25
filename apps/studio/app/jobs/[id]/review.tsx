@@ -1,10 +1,11 @@
 "use client";
 
 import type { Clip, Job, RevisionNote } from "@filmwright/engine/types";
-import { Plus, Trash2, Wand2 } from "lucide-react";
+import { Plus, SlidersHorizontal, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { RunSettings, draftOf, settingsDiff } from "@/components/app/run-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/field";
@@ -59,8 +60,14 @@ export function Review({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(() => draftOf(job.spec));
+
   const notes = job.notes ?? [];
   const here = clipAt(clips, time);
+  const changes = editing ? settingsDiff(job.spec, draft) : {};
+  const changed = Object.keys(changes).length;
+  const total = notes.length + changed;
 
   useEffect(() => {
     api<{ clips?: Clip[] }>(`/api/jobs/${job.id}/timeline`)
@@ -101,7 +108,7 @@ export function Review({
     try {
       const data = await postJson<Job>(
         `/api/jobs/${job.id}/revise`,
-        undefined,
+        changed ? { settings: changes } : undefined,
         "Could not queue the revision.",
       );
       router.push(`/jobs/${data.id}`);
@@ -226,51 +233,71 @@ export function Review({
 
           {error && <ErrorBox title="Could not do that">{error}</ErrorBox>}
 
-          {notes.length > 0 && (
-            <>
-              <ul className="divide-y divide-line rounded-control border border-line bg-inset">
-                {notes.map((n: RevisionNote) => (
-                  <li key={n.id} className="flex items-start gap-2.5 px-3 py-2.5">
-                    <button
-                      type="button"
-                      onClick={() => n.timeSec !== undefined && seek(n.timeSec)}
-                      disabled={n.timeSec === undefined}
-                      className={cn(
-                        "tabular shrink-0 rounded bg-overlay px-1.5 py-0.5 font-mono text-[11px]",
-                        n.timeSec !== undefined
-                          ? "text-accent hover:bg-accent-dim"
-                          : "text-subtle",
-                      )}
-                    >
-                      {n.timeSec !== undefined ? fmt(n.timeSec) : "whole video"}
-                    </button>
-                    <span className="min-w-0 flex-1 text-[13px] leading-relaxed text-muted">
-                      {n.text}
-                      {n.clipId && (
-                        <span className="ml-1.5 font-mono text-[11px] text-subtle">
-                          · {n.clipId}
-                        </span>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => drop(n.id)}
-                      title="Remove note"
-                      aria-label="Remove note"
-                      className="shrink-0 rounded p-1 text-subtle transition-colors hover:bg-err-dim hover:text-err"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+          <div className="space-y-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-expanded={editing}
+              onClick={() => {
+                setEditing((e) => !e);
+                setDraft(draftOf(job.spec));
+              }}
+            >
+              <SlidersHorizontal />
+              {editing ? "Keep the settings" : `Change settings (${job.spec.seconds}s · ${job.spec.aspect})`}
+            </Button>
+            {editing && (
+              <div className="rounded-control border border-line bg-inset p-3">
+                <RunSettings value={draft} onChange={setDraft} lockAspect />
+              </div>
+            )}
+          </div>
 
-              <Button variant="primary" loading={busy} onClick={revise}>
-                <Wand2 />
-                Apply {notes.length} change{notes.length === 1 ? "" : "s"} as a new
-                version
-              </Button>
-            </>
+          {notes.length > 0 && (
+            <ul className="divide-y divide-line rounded-control border border-line bg-inset">
+              {notes.map((n: RevisionNote) => (
+                <li key={n.id} className="flex items-start gap-2.5 px-3 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => n.timeSec !== undefined && seek(n.timeSec)}
+                    disabled={n.timeSec === undefined}
+                    className={cn(
+                      "tabular shrink-0 rounded bg-overlay px-1.5 py-0.5 font-mono text-[11px]",
+                      n.timeSec !== undefined
+                        ? "text-accent hover:bg-accent-dim"
+                        : "text-subtle",
+                    )}
+                  >
+                    {n.timeSec !== undefined ? fmt(n.timeSec) : "whole video"}
+                  </button>
+                  <span className="min-w-0 flex-1 text-[13px] leading-relaxed text-muted">
+                    {n.text}
+                    {n.clipId && (
+                      <span className="ml-1.5 font-mono text-[11px] text-subtle">
+                        · {n.clipId}
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => drop(n.id)}
+                    title="Remove note"
+                    aria-label="Remove note"
+                    className="shrink-0 rounded p-1 text-subtle transition-colors hover:bg-err-dim hover:text-err"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {total > 0 && (
+            <Button variant="primary" loading={busy} onClick={revise}>
+              <Wand2 />
+              Apply {total} change{total === 1 ? "" : "s"} as a new
+              version
+            </Button>
           )}
         </CardContent>
       </Card>

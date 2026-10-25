@@ -792,6 +792,19 @@ export async function runJob(job: Job): Promise<void> {
         kind: "log",
         message: `Resuming ${job.projectDir} — reusing:\n${existing}`,
       });
+      // A revision carries its settings change as a note; a continuation has
+      // no notes, so the change goes with what is on disk.
+      if (job.settingsChanged?.length && !job.appliedNotes?.length) {
+        existing +=
+          `\n\n**The settings changed for this attempt:** ${job.settingsChanged.join("; ")}. ` +
+          "Work to the new settings above — the work on disk was made for the old " +
+          "ones, so change it where it no longer fits (frame durations to the new " +
+          "length, for one) and keep the rest.";
+        await appendEvent(job.id, {
+          kind: "log",
+          message: `Settings changed: ${job.settingsChanged.join("; ")}`,
+        });
+      }
 
       if (job.appliedNotes?.length) {
         const current = findRender(projectDir);

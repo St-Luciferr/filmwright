@@ -2,10 +2,11 @@
 
 import type { RetryAvailability, RetryMode } from "@filmwright/engine";
 import type { Job } from "@filmwright/engine/types";
-import { ArrowRight, PlayCircle, RotateCcw } from "lucide-react";
+import { ArrowRight, PlayCircle, RotateCcw, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { RunSettings, draftOf, settingsDiff, type SettingsChange } from "@/components/app/run-settings";
 import { FAILURE_LABEL } from "@/components/app/status";
 import { Button } from "@/components/ui/button";
 import { MenuItem } from "@/components/ui/menu";
@@ -55,12 +56,12 @@ function useRetryAction(job: Job) {
   const [pending, setPending] = React.useState<RetryMode | "auto" | null>(null);
 
   const run = React.useCallback(
-    async (mode?: RetryMode) => {
+    async (mode?: RetryMode, settings?: SettingsChange) => {
       setPending(mode ?? "auto");
       try {
         const next = await postJson<Job>(
           `/api/jobs/${job.id}/retry`,
-          mode ? { mode } : {},
+          { ...(mode ? { mode } : {}), ...(settings ? { settings } : {}) },
           "Could not queue another attempt.",
         );
         // Report what actually happened rather than what was asked for: with no
@@ -109,6 +110,10 @@ export function RetryActions({
 }) {
   const availability = useRetryAvailability(job);
   const { run, pending } = useRetryAction(job);
+  const [editing, setEditing] = React.useState(false);
+  const [draft, setDraft] = React.useState(() => draftOf(job.spec));
+  // A re-render has no settings: it renders the project as it is.
+  const configurable = job.kind !== "render";
 
   if (availability && !availability.retryable) {
     return (
@@ -128,6 +133,11 @@ export function RetryActions({
 
   const resume = availability?.resume;
   const fresh = availability?.fresh;
+  const changes = editing ? settingsDiff(job.spec, draft) : {};
+  const changed = Object.keys(changes).length > 0;
+  // Continuing keeps the frames, which are built for one canvas.
+  const resumeBlocked = changes.aspect !== undefined;
+  const send = (mode: RetryMode) => void run(mode, changed ? changes : undefined);
   const recommended = availability?.recommended ?? "resume";
   // Both unavailable is a real state — a re-render whose project directory is
   // gone — and two dead buttons explain nothing.
@@ -139,22 +149,51 @@ export function RetryActions({
         size={size}
         variant={recommended === "resume" ? "primary" : "secondary"}
         loading={pending === "resume"}
-        disabled={!availability || (resume ? !resume.available : false) || pending !== null}
-        onClick={() => void run("resume")}
+        disabled={
+          !availability || (resume ? !resume.available : false) || resumeBlocked || pending !== null
+        }
+        title={resumeBlocked ? "Start over to change the aspect." : undefined}
+        onClick={() => send("resume")}
       >
         {pending !== "resume" && <PlayCircle />}
-        Continue where it stopped
+        {changed ? "Continue with these settings" : "Continue where it stopped"}
       </Button>
       <Button
         size={size}
         variant={recommended === "fresh" ? "primary" : "secondary"}
         loading={pending === "fresh"}
         disabled={!availability || (fresh ? !fresh.available : false) || pending !== null}
-        onClick={() => void run("fresh")}
+        onClick={() => send("fresh")}
       >
         {pending !== "fresh" && <RotateCcw />}
-        Start over
+        {changed ? "Start over with these settings" : "Start over"}
       </Button>
+      {configurable && (
+        <Button
+          size={size}
+          variant="ghost"
+          aria-expanded={editing}
+          onClick={() => {
+            setEditing((e) => !e);
+            setDraft(draftOf(job.spec));
+          }}
+        >
+          <SlidersHorizontal />
+          {editing ? "Keep the settings" : "Change settings"}
+        </Button>
+      )}
+      {editing && (
+        <div className="basis-full space-y-2 rounded-control border border-line bg-inset p-3">
+          <RunSettings value={draft} onChange={setDraft} />
+          <p className="text-[12px] leading-relaxed text-subtle">
+            {resumeBlocked
+              ? `The frames on disk are built for ${job.spec.aspect}, so a new aspect means starting over.`
+              : changed
+                ? "The agent is told what changed and reworks what no longer fits — a new length retimes the frames."
+                : `Now: ${job.spec.seconds}s · ${job.spec.aspect}. Change anything, then continue or start over.`}
+          </p>
+        </div>
+      )}
       {/* Say why an option is missing, once — both reasons at once is noise. */}
       {blocked ? (
         <p className="text-[12.5px] text-subtle">

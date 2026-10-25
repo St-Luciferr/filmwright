@@ -211,3 +211,39 @@ describe("retryJob", () => {
     await updateJob(child.id, (j) => (j.status = "cancelled"));
   });
 });
+
+describe("retryJob with changed settings", () => {
+  it("continues with a new length and says what changed", async () => {
+    const parent = await saveJob(makeJob({ spec: { ...makeJob().spec, seconds: 9 } }));
+    const child = await retryJob(parent, "resume", { seconds: 30, captions: true });
+    expect(child.spec.seconds).toBe(30);
+    expect(child.spec.prompt).toBe(parent.spec.prompt);
+    // captions was sent but not changed, so it is not reported.
+    expect(child.settingsChanged).toEqual(["length 9s → 30s"]);
+    await updateJob(child.id, (j) => (j.status = "cancelled"));
+  });
+
+  it("refuses a new aspect when continuing, but not when starting over", async () => {
+    const parent = await saveJob(makeJob());
+    await expect(retryJob(parent, "resume", { aspect: "16:9" })).rejects.toThrow(/Start over/);
+    const fresh = await retryJob(parent, "fresh", { aspect: "16:9" });
+    expect(fresh.spec.aspect).toBe("16:9");
+    await updateJob(fresh.id, (j) => (j.status = "cancelled"));
+  });
+
+  it("refuses an invalid length, the prompt, and settings on a re-render", async () => {
+    const parent = await saveJob(makeJob());
+    await expect(retryJob(parent, "resume", { seconds: 2 })).rejects.toThrow(/between 5 and 180/);
+    await expect(retryJob(parent, "resume", { prompt: "x" })).rejects.toThrow(/cannot be changed/);
+    const render = await saveJob(makeJob({ kind: "render" }));
+    await expect(retryJob(render, "resume", { seconds: 30 })).rejects.toBeInstanceOf(RetryRefused);
+  });
+
+  it("keeps the settings when none are sent", async () => {
+    const parent = await saveJob(makeJob());
+    const child = await retryJob(parent, "resume");
+    expect(child.spec).toEqual(parent.spec);
+    expect(child.settingsChanged).toBeUndefined();
+    await updateJob(child.id, (j) => (j.status = "cancelled"));
+  });
+});

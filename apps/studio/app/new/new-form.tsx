@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { postJson } from "@/lib/api";
+import { statedSeconds } from "@/lib/brief";
 
 const WORKFLOW_LABELS: Record<string, string> = {
   "product-launch-video": "Product launch / promo",
@@ -81,6 +82,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
   const [error, setError] = React.useState<string | null>(null);
 
   const [prompt, setPrompt] = React.useState("");
+  const stated = React.useMemo(() => statedSeconds(prompt), [prompt]);
   const [audience, setAudience] = React.useState("");
   const [sourceUrl, setSourceUrl] = React.useState("");
   const [workflow, setWorkflow] = React.useState<string>("product-launch-video");
@@ -224,7 +226,25 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Length" hint="Seconds, 5–180.">
+            <Field
+              label="Length"
+              hint={
+                stated !== undefined && stated !== seconds ? (
+                  <span className="text-warn">
+                    Your prompt says {stated}s.{" "}
+                    <button
+                      type="button"
+                      className="underline underline-offset-2 hover:text-fg"
+                      onClick={() => setSeconds(stated)}
+                    >
+                      Use {stated}s
+                    </button>
+                  </span>
+                ) : (
+                  "Seconds, 5–180."
+                )
+              }
+            >
               <Input
                 type="number"
                 min={5}

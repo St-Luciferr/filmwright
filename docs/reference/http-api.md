@@ -75,6 +75,19 @@ Queue another attempt.
 | `fresh` | Starts over in a new directory from the original prompt. |
 | *(omitted)* | Whichever the availability call recommends. |
 
+`settings` (optional) changes the run's settings for this attempt:
+
+```json
+{ "mode": "resume", "settings": { "seconds": 30 } }
+```
+
+Any of `seconds`, `aspect`, `destination`, `language`, `narration`, `captions`,
+`music`, `audience`, `interactive` and `providers`, validated as on create. The
+prompt and workflow cannot change, and `aspect` only with `fresh`, because the
+frames on disk are built for one canvas. The new job's `settingsChanged` lists
+what changed (`"length 9s → 30s"`) and a continuation tells the agent, which
+reworks what no longer fits. A re-render takes no settings.
+
 → `201` with the new `Job`, whose `retryOf` points back at this run; the failed
 run's own record is left untouched apart from `retriedBy`, so the history keeps
 both. `400` for an unknown mode, `409` when the retry is refused (see above),
@@ -263,7 +276,10 @@ screen is resolved server-side and stored as `clipId`. → the updated `Job`.
 ### `POST /api/jobs/{id}/revise`
 Queues a revision from the job's collected notes: same project directory,
 `resume: true`, `version + 1`, decisions carried forward. Clears the parent's
-notes. → `201` with the new `Job`, or `400` if there are no notes or no render.
+notes. An optional body `{ "settings": { "seconds": 30 } }` changes settings as
+retry does (aspect excluded); the change goes to the agent as one more note, so
+a length change alone is a valid revision. → `201` with the new `Job`, or `400`
+if there are no notes or settings changes, no render, or an invalid setting.
 
 ## Platform
 

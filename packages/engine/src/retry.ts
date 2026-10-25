@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { PROJECTS_DIR, ROOT } from "./config";
+import { SpecError, changeSpec } from "./create";
 import { freeSlug } from "./slug";
 import { hasSalvageableWork } from "./stages";
 import {
@@ -164,7 +165,11 @@ export async function retryAvailability(job: Job): Promise<RetryAvailability> {
  * it, so the history shows what went wrong as well as what fixed it. Both jobs
  * point at each other through `retryOf` / `retriedBy`.
  */
-export async function retryJob(parent: Job, mode: RetryMode): Promise<Job> {
+export async function retryJob(
+  parent: Job,
+  mode: RetryMode,
+  changes?: unknown,
+): Promise<Job> {
   // Claimed before anything is read, so two clicks cannot both pass the checks
   // below and queue two runs against one project. Keyed on the project rather
   // than the job: two sibling failures in one directory are the same conflict.
@@ -173,13 +178,13 @@ export async function retryJob(parent: Job, mode: RetryMode): Promise<Job> {
     throw new RetryRefused("A run in this project is already being queued.");
   }
   try {
-    return await queueRetry(parent, mode);
+    return await queueRetry(parent, mode, changes);
   } finally {
     await releaseClaim(key);
   }
 }
 
-async function queueRetry(parent: Job, mode: RetryMode): Promise<Job> {
+async function queueRetry(parent: Job, mode: RetryMode, changes: unknown): Promise<Job> {
   const availability = await retryAvailability(parent);
   if (!availability.retryable) {
     throw new RetryRefused(availability.reason ?? "This run cannot be retried.");
@@ -190,6 +195,17 @@ async function queueRetry(parent: Job, mode: RetryMode): Promise<Job> {
   }
 
   const resume = mode === "resume";
+  if (parent.kind === "render" && changes !== undefined) {
+    throw new RetryRefused("A re-render has no settings to change — it renders the project as it is.");
+  }
+  let spec = parent.spec;
+  let changed: string[] = [];
+  try {
+    ({ spec, changed } = changeSpec(parent.spec, changes, { keepsFrames: resume }));
+  } catch (err) {
+    if (err instanceof SpecError) throw new RetryRefused(err.message);
+    throw err;
+  }
   // A fresh run needs a directory of its own from the moment it is queued: a
   // name already in use would group this job into an unrelated project in the
   // library and, worse, count as a live run there — blocking that project's
@@ -200,13 +216,16 @@ async function queueRetry(parent: Job, mode: RetryMode): Promise<Job> {
     id: randomUUID(),
     slug,
     status: "queued",
-    spec: parent.spec,
+    spec,
     createdAt: new Date().toISOString(),
     projectDir: resume
       ? parent.projectDir
       : path.relative(ROOT, path.join(PROJECTS_DIR, slug)),
     stages: emptyStages(),
-    interactive: parent.interactive ?? parent.spec.interactive,
+    interactive:
+      spec.interactive !== parent.spec.interactive
+        ? spec.interactive
+        : (parent.interactive ?? parent.spec.interactive),
     attempt: (parent.attempt ?? 1) + 1,
     retryOf: parent.id,
     // A retry does the same job the parent did. Dropping `kind` here turned the
@@ -227,6 +246,7 @@ async function queueRetry(parent: Job, mode: RetryMode): Promise<Job> {
           appliedNotes: parent.appliedNotes,
           // Decisions already made carry over so nothing is asked twice.
           answered: parent.answered,
+          settingsChanged: changed.length ? changed : undefined,
         }
       : {}),
   };

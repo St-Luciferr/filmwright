@@ -243,6 +243,12 @@ export type Job = {
   resume?: boolean;
   /** Id of the job this one continues, for the history trail. */
   resumeOf?: string;
+  /**
+   * Settings changed from the run this one continues, as readable lines
+   * ("length 9s → 30s"). The agent is told, so it works to the new brief
+   * rather than to what is already on disk.
+   */
+  settingsChanged?: string[];
   /** Let the agent ask questions and pause at review gates. */
   interactive?: boolean;
   /**

@@ -115,6 +115,118 @@ export function parseSpec(body: unknown): VideoSpec {
   };
 }
 
+/** The settings a run can be given again with different values. */
+export type SpecChanges = Partial<
+  Pick<
+    VideoSpec,
+    | "seconds"
+    | "aspect"
+    | "destination"
+    | "language"
+    | "narration"
+    | "captions"
+    | "music"
+    | "audience"
+    | "interactive"
+    | "providers"
+  >
+>;
+
+const EDITABLE = [
+  "seconds",
+  "aspect",
+  "destination",
+  "language",
+  "narration",
+  "captions",
+  "music",
+  "audience",
+  "interactive",
+  "providers",
+] as const;
+
+const LABEL: Record<(typeof EDITABLE)[number], string> = {
+  seconds: "length",
+  aspect: "aspect",
+  destination: "destination",
+  language: "language",
+  narration: "narration",
+  captions: "captions",
+  music: "music",
+  audience: "audience",
+  interactive: "ask before deciding",
+  providers: "media sources",
+};
+
+const show = (key: (typeof EDITABLE)[number], v: unknown): string =>
+  v === undefined || v === ""
+    ? "unset"
+    : key === "seconds"
+      ? `${v}s`
+      : typeof v === "boolean"
+        ? v
+          ? "on"
+          : "off"
+        : typeof v === "object"
+          ? Object.entries(v as Record<string, unknown>)
+              .map(([k, x]) => `${k} ${x}`)
+              .join(", ")
+          : String(v);
+
+/**
+ * A run's settings with some of them changed, validated as a new request would
+ * be, and the changes as readable lines.
+ *
+ * A setting chosen at the start used to be fixed for every later attempt: a
+ * length typed as 9 where 30 was meant failed the duration check on every
+ * continue, with no way to say otherwise. The prompt and workflow stay — a
+ * different brief is a new video, not another attempt at this one.
+ */
+export function changeSpec(
+  spec: VideoSpec,
+  raw: unknown,
+  opts: { keepsFrames: boolean },
+): { spec: VideoSpec; changed: string[] } {
+  if (raw === undefined || raw === null) return { spec, changed: [] };
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new SpecError("Settings must be an object.");
+  }
+  const changes = raw as Record<string, unknown>;
+  const unknown = Object.keys(changes).filter(
+    (k) => !(EDITABLE as readonly string[]).includes(k),
+  );
+  if (unknown.length) {
+    throw new SpecError(
+      `These cannot be changed on another attempt: ${unknown.join(", ")}. ` +
+        "Start a new video for a different prompt or workflow.",
+    );
+  }
+  const merged = {
+    ...spec,
+    ...changes,
+    providers: { ...(spec.providers ?? {}), ...((changes.providers as object) ?? {}) },
+  };
+  const next = parseSpec(merged);
+  // parseSpec fills defaults for what the old record never had; only what the
+  // person actually sent counts as changed.
+  const out: VideoSpec = { ...spec };
+  const changed: string[] = [];
+  for (const key of EDITABLE) {
+    if (!(key in changes)) continue;
+    const before = spec[key];
+    const after = next[key];
+    if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    (out as Record<string, unknown>)[key] = after;
+    changed.push(`${LABEL[key]} ${show(key, before)} → ${show(key, after)}`);
+  }
+  if (opts.keepsFrames && out.aspect !== spec.aspect) {
+    throw new SpecError(
+      `The frames on disk are built for ${spec.aspect}. Start over to make it ${out.aspect}.`,
+    );
+  }
+  return { spec: out, changed };
+}
+
 export async function createJob(spec: VideoSpec): Promise<Job> {
   const slug = projectSlug(spec.prompt);
   const job: Job = {
@@ -211,8 +323,10 @@ async function queueRender(parent: Job, reason: string): Promise<Job> {
 export async function createRevision(
   parent: Job,
   notes: RevisionNote[],
+  changes?: unknown,
 ): Promise<Job> {
-  if (!notes.length) throw new SpecError("Add at least one change first.");
+  const { spec, changed } = changeSpec(parent.spec, changes, { keepsFrames: true });
+  if (!notes.length && !changed.length) throw new SpecError("Add at least one change first.");
   if (!parent.videoPath) {
     throw new SpecError("That job has no render to revise.");
   }
@@ -226,27 +340,44 @@ export async function createRevision(
   }
   try {
     await refuseIfLive(parent.projectDir);
-    return await queueRevision(parent, notes);
+    return await queueRevision(parent, notes, spec, changed);
   } finally {
     await releaseClaim(key);
   }
 }
 
-async function queueRevision(parent: Job, notes: RevisionNote[]): Promise<Job> {
+async function queueRevision(
+  parent: Job,
+  notes: RevisionNote[],
+  spec: VideoSpec,
+  changed: string[],
+): Promise<Job> {
   const job: Job = {
     id: randomUUID(),
     slug: parent.slug,
     status: "queued",
-    spec: parent.spec,
+    spec,
     createdAt: new Date().toISOString(),
     projectDir: parent.projectDir,
     stages: emptyStages(),
-    interactive: parent.interactive,
+    interactive: spec.interactive !== parent.spec.interactive ? spec.interactive : parent.interactive,
     resume: true,
     resumeOf: parent.id,
     revisionOf: parent.id,
     version: await nextVersion(parent.projectDir),
-    appliedNotes: notes,
+    // A settings change is a change request like any other: the agent reworks
+    // the cut to it, and the history shows it next to the notes.
+    appliedNotes: changed.length
+      ? [
+          ...notes,
+          {
+            id: randomUUID(),
+            createdAt: new Date().toISOString(),
+            text: `Change the settings: ${changed.join("; ")}.`,
+          },
+        ]
+      : notes,
+    settingsChanged: changed.length ? changed : undefined,
     // Decisions already settled carry forward so a revision is not re-asked them.
     answered: parent.answered,
   };
