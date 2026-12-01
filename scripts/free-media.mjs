@@ -446,15 +446,14 @@ async function archiveFootage(intent, seed) {
 // ── sfx ─────────────────────────────────────────────────────────────────────
 
 /**
- * Kenney's CC0 audio packs: no credit, no account, direct zips. Downloaded once
- * into the media cache on first use (or by `setup --only sfx`).
+ * Kenney's CC0 audio packs: no credit, no account. Downloaded once into the
+ * media cache on first use (or by `setup --only sfx`).
+ *
+ * Kenney's download system issues short-lived signed URLs via a session-cookie
+ * API, so we can't hardcode a static zip path. Instead we store the page slug
+ * for each pack and resolve the signed URL at download time.
  */
-const KENNEY_PACKS = {
-  "ui-audio": "https://kenney.nl/media/pages/assets/ui-audio/490d233f68-1677590494/kenney_ui-audio.zip",
-  "interface-sounds": "https://kenney.nl/media/pages/assets/interface-sounds/fa43c1dd4d-1677589452/kenney_interface-sounds.zip",
-  "impact-sounds": "https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip",
-  "digital-audio": "https://kenney.nl/media/pages/assets/digital-audio/216eac4753-1677590265/kenney_digital-audio.zip",
-};
+const KENNEY_PACKS = ["ui-audio", "interface-sounds", "impact-sounds", "digital-audio"];
 const KENNEY_DIR = path.join(CACHE_DIR, "sfx", "kenney");
 
 /** Words a brief uses, mapped onto the words Kenney's file names use. */
@@ -479,12 +478,40 @@ const SFX_SYNONYMS = {
   typing: ["click", "tick", "switch"],
 };
 
+async function kenneySignedUrl(pack) {
+  // Kenney uses a session-cookie-gated API to issue short-lived signed URLs.
+  // Step 1: visit the asset page to receive a session cookie.
+  const pageUrl = `https://kenney.nl/assets/${pack}`;
+  const cookieJar = new Map();
+  const pageRes = await fetch(pageUrl, {
+    headers: { "user-agent": UA },
+    redirect: "follow",
+  });
+  for (const [, name, val] of (pageRes.headers.get("set-cookie") ?? "").matchAll(/([^=;,\s]+)=([^;,]*)/g)) {
+    cookieJar.set(name, val);
+  }
+  const cookie = [...cookieJar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+
+  // Step 2: request a signed download URL from the API.
+  // The API key is the hex-encoding of "assets/{pack}".
+  const id = Buffer.from(`assets/${pack}`).toString("hex");
+  const apiRes = await fetch(`https://kenney.nl/download-link/${id}`, {
+    headers: { "user-agent": UA, referer: pageUrl, cookie },
+    redirect: "follow",
+  });
+  if (!apiRes.ok) throw new Error(`Kenney download-link API returned ${apiRes.status}`);
+  const { url } = await apiRes.json();
+  if (!url) throw new Error("Kenney download-link API returned no URL");
+  return url;
+}
+
 async function ensureKenney() {
   const have = fs.existsSync(KENNEY_DIR) ? fs.readdirSync(KENNEY_DIR) : [];
-  for (const [pack, url] of Object.entries(KENNEY_PACKS)) {
+  for (const pack of KENNEY_PACKS) {
     if (have.includes(pack)) continue;
+    const signedUrl = await kenneySignedUrl(pack);
     const zip = path.join(os.tmpdir(), `kenney-${pack}.zip`);
-    await download(url, zip);
+    await download(signedUrl, zip);
     const dir = path.join(KENNEY_DIR, pack);
     await fsp.mkdir(dir, { recursive: true });
     await run("unzip", ["-q", "-o", zip, "-d", dir], { maxBuffer: 1 << 24 });
