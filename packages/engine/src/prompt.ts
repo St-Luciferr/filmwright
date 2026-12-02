@@ -4,6 +4,7 @@ import {
   KOKORO_VOICES,
   MEDIA_KINDS,
   findProvider,
+  formatLength,
   resolveProviders,
   type MediaKind,
   type MediaProviders,
@@ -29,7 +30,7 @@ export function buildBrief(spec: VideoSpec): string {
     `destination: ${spec.destination}`,
     `aspect: ${width}x${height}`,
     `language: ${spec.language}`,
-    `length: ${spec.seconds}s`,
+    `length: ${formatLength(spec.seconds)}`,
     `narration: ${spec.narration ? "yes" : "no"}`,
     `captions: ${spec.captions ? "yes" : "no"}`,
     `music: ${spec.music ? "yes" : "no"}`,
@@ -61,7 +62,11 @@ ${assets}
 
 ## Customizations
 
-- Target length is ${spec.seconds}s at ${width}x${height} for ${spec.destination}.
+- ${
+    spec.seconds === "auto"
+      ? "Length is open: let the content set it, with no padding and no cuts for time."
+      : `Target length is ${spec.seconds}s.`
+  } Frame is ${width}x${height} for ${spec.destination}.
 - Narration: ${spec.narration ? "voiceover required" : "no voiceover — carry the message visually"}.
 - Captions: ${spec.captions ? "burned-in captions required, legible muted" : "no burned-in captions"}.
 - Music: ${spec.music ? "music bed required, ducked under any narration" : "no music bed"}.

@@ -63,9 +63,10 @@ export function parseSpec(body: unknown): VideoSpec {
   const aspect = (asString(b.aspect) ?? "9:16") as Aspect;
   if (!(aspect in ASPECTS)) throw new SpecError(`Unknown aspect "${aspect}".`);
 
-  const seconds = Number(b.seconds ?? 25);
-  if (!Number.isFinite(seconds) || seconds < 5 || seconds > 180) {
-    throw new SpecError("Length must be between 5 and 180 seconds.");
+  const auto = b.seconds === "auto";
+  const seconds = auto ? 0 : Number(b.seconds ?? 25);
+  if (!auto && (!Number.isFinite(seconds) || seconds < 5 || seconds > 180)) {
+    throw new SpecError('Length must be between 5 and 180 seconds, or "auto".');
   }
 
   const sourceUrl = asString(b.sourceUrl);
@@ -102,7 +103,7 @@ export function parseSpec(body: unknown): VideoSpec {
     prompt,
     workflow,
     aspect,
-    seconds: Math.round(seconds),
+    seconds: auto ? "auto" : Math.round(seconds),
     destination: asString(b.destination) ?? "web",
     language: asString(b.language) ?? "en",
     narration: asBool(b.narration, true),

@@ -86,6 +86,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
   const [workflow, setWorkflow] = React.useState<string>("product-launch-video");
   const [aspect, setAspect] = React.useState<string>("9:16");
   const [seconds, setSeconds] = React.useState(25);
+  const [autoLength, setAutoLength] = React.useState(false);
   const [destination, setDestination] = React.useState("tiktok");
   const [language, setLanguage] = React.useState("en");
   const [narration, setNarration] = React.useState(true);
@@ -111,7 +112,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           prompt,
           workflow,
           aspect,
-          seconds,
+          seconds: autoLength ? "auto" : seconds,
           destination,
           language,
           audience: audience || undefined,
@@ -224,14 +225,34 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Length" hint="Seconds, 5–180.">
-              <Input
-                type="number"
-                min={5}
-                max={180}
-                value={seconds}
-                onChange={(e) => setSeconds(Number(e.target.value))}
-              />
+            <Field
+              label="Length"
+              hint={autoLength ? "Runs as long as the content needs." : "Seconds, 5–180."}
+            >
+              <div className="flex gap-2">
+                <Select
+                  value={autoLength ? "auto" : "fixed"}
+                  onValueChange={(v) => setAutoLength(v === "auto")}
+                >
+                  <SelectTrigger className={autoLength ? undefined : "w-[96px] shrink-0"}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto</SelectItem>
+                    <SelectItem value="fixed">Fixed</SelectItem>
+                  </SelectContent>
+                </Select>
+                {!autoLength && (
+                  <Input
+                    type="number"
+                    min={5}
+                    max={180}
+                    value={seconds}
+                    aria-label="Length in seconds"
+                    onChange={(e) => setSeconds(Number(e.target.value))}
+                  />
+                )}
+              </div>
             </Field>
             <Field label="Destination" hint="Informs pacing and safe areas.">
               <Input
@@ -355,7 +376,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           </CardHeader>
           <CardContent className="space-y-3 pt-0 text-[13px]">
             <SummaryRow label="Format">
-              {seconds}s · {aspect} · {destination}
+              {autoLength ? "auto" : `${seconds}s`} · {aspect} · {destination}
             </SummaryRow>
             <SummaryRow label="Workflow">
               {WORKFLOW_LABELS[workflow] ?? workflow}

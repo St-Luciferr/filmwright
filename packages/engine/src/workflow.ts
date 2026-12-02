@@ -278,8 +278,12 @@ export const WORKFLOW: StageContract[] = [
     instruct: ({ job }) =>
       `Write \`SCRIPT.md\` for this video — and only that.
 
-Work to the brief: ${job.spec.seconds}s (the finished timeline must land within
-${durationTolerance(job.spec.seconds).toFixed(1)}s of that), ${job.spec.workflow}, aimed at ${
+Work to the brief: ${
+        job.spec.seconds === "auto"
+          ? "no fixed length (let the material decide how long it runs)"
+          : `${job.spec.seconds}s (the finished timeline must land within
+${durationTolerance(job.spec.seconds).toFixed(1)}s of that)`
+      }, ${job.spec.workflow}, aimed at ${
         job.spec.audience ?? "the audience named in BRIEF.md"
       }.${
         job.spec.narration
@@ -310,8 +314,12 @@ and give it metadata bullets — at least:
   followed by \`(Reproduce)\` or \`(Adapt)\`), or \`compose\` — never a description
 - \`transition_in:\`, \`handoff_out:\`/\`handoff_in:\` where the skill asks for them
 
-The durations must sum to ${job.spec.seconds}s within
-${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this before it renders.
+${
+        job.spec.seconds === "auto"
+          ? "The length is open, so size each frame to its content — its spoken line, or the time a viewer needs to read it."
+          : `The durations must sum to ${job.spec.seconds}s within
+${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this before it renders.`
+      }
 The platform splits this file on the \`## Frame\` headings to build one worker packet
 per frame, so a frame without \`src:\` cannot be built.
 
@@ -454,6 +462,7 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
       const design = designProblems(projectDir);
       if (design) return design;
       const target = job.spec.seconds;
+      if (target === "auto") return null;
       const slack = durationTolerance(target);
       if (Math.abs(runtime - target) > slack) {
         return (

@@ -63,6 +63,10 @@ describe("parseSpec", () => {
     expect(parseSpec({ prompt: "p", seconds: "60" }).seconds).toBe(60);
   });
 
+  it("accepts an auto length", () => {
+    expect(parseSpec({ prompt: "p", seconds: "auto" }).seconds).toBe("auto");
+  });
+
   it("requires source URLs to be http(s)", () => {
     expect(() => parseSpec({ prompt: "p", sourceUrl: "ftp://x" })).toThrow(/http/);
     expect(() => parseSpec({ prompt: "p", sourceUrl: "javascript:alert(1)" })).toThrow(/http/);

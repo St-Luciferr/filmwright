@@ -23,7 +23,7 @@ import {
   readSteer,
   updateJob,
 } from "./store";
-import { ASPECTS, type FailureKind, type Job, type Stage } from "./types";
+import { ASPECTS, formatLength, type FailureKind, type Job, type Stage } from "./types";
 import { isFrame, readTimeline } from "./timeline";
 import { designNotes } from "./design";
 import { judgeNotes } from "./judge";
@@ -725,7 +725,7 @@ export async function runJob(job: Job): Promise<void> {
       kind: "log",
       message:
         `Starting "${job.slug}" — ${job.spec.workflow}, ${job.spec.aspect}, ` +
-        `${job.spec.seconds}s` +
+        formatLength(job.spec.seconds) +
         (job.attempt > 1 ? ` (attempt ${job.attempt})` : ""),
     });
 

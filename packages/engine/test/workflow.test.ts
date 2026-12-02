@@ -233,6 +233,10 @@ describe("check stage", () => {
     expect(validate("check", wired(27))).toBeNull();
   });
 
+  it("holds an auto-length brief to no target", () => {
+    expect(validate("check", wired(170), { seconds: "auto" })).toBeNull();
+  });
+
   it("refuses to pass an empty timeline", () => {
     expect(validate("check", project())).toMatch(/no frames on its timeline/);
   });

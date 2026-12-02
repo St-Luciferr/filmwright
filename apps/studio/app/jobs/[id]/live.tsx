@@ -1,6 +1,6 @@
 "use client";
 
-import type { Job, JobEvent } from "@filmwright/engine/types";
+import { formatLength, type Job, type JobEvent } from "@filmwright/engine/types";
 import {
   ArrowLeft,
   Check,
@@ -392,7 +392,7 @@ export function JobLive({
             <CardContent className="pt-0">
               <Spec label="workflow">{job.spec.workflow}</Spec>
               <Spec label="format">
-                {job.spec.seconds}s · {job.spec.aspect}
+                {formatLength(job.spec.seconds)} · {job.spec.aspect}
               </Spec>
               <Spec label="destination">{job.spec.destination}</Spec>
               <Spec label="audio">
