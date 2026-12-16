@@ -87,6 +87,13 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
   const [aspect, setAspect] = React.useState<string>("9:16");
   const [seconds, setSeconds] = React.useState(25);
   const [autoLength, setAutoLength] = React.useState(false);
+  const [maxSeconds, setMaxSeconds] = React.useState(180);
+  React.useEffect(() => {
+    fetch("/api/config")
+      .then((r) => r.json())
+      .then((d) => { if (d.maxSeconds) setMaxSeconds(d.maxSeconds); })
+      .catch(() => {});
+  }, []);
   const [destination, setDestination] = React.useState("tiktok");
   const [language, setLanguage] = React.useState("en");
   const [narration, setNarration] = React.useState(true);
@@ -227,7 +234,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           <div className="grid gap-4 sm:grid-cols-3">
             <Field
               label="Length"
-              hint={autoLength ? "Runs as long as the content needs." : "Seconds, 5–180."}
+              hint={autoLength ? "Runs as long as the content needs." : `Seconds, 5–${maxSeconds}.`}
             >
               <div className="flex gap-2">
                 <Select
@@ -246,7 +253,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
                   <Input
                     type="number"
                     min={5}
-                    max={180}
+                    max={maxSeconds}
                     value={seconds}
                     aria-label="Length in seconds"
                     onChange={(e) => setSeconds(Number(e.target.value))}
