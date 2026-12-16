@@ -65,8 +65,8 @@ export function parseSpec(body: unknown): VideoSpec {
 
   const auto = b.seconds === "auto";
   const seconds = auto ? 0 : Number(b.seconds ?? 25);
-  if (!auto && (!Number.isFinite(seconds) || seconds < 5 || seconds > 180)) {
-    throw new SpecError('Length must be between 5 and 180 seconds, or "auto".');
+  if (!auto && (!Number.isFinite(seconds) || seconds < 5 || seconds > config.maxSeconds)) {
+    throw new SpecError(`Length must be between 5 and ${config.maxSeconds} seconds, or "auto".`);
   }
 
   const sourceUrl = asString(b.sourceUrl);
