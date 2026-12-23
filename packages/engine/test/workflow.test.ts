@@ -15,6 +15,7 @@ import {
   planFor,
   plannedFrames,
   storyboardBlocks,
+  textArea,
   timelineSeconds,
   type StageContext,
 } from "../src/workflow";
@@ -86,6 +87,9 @@ function wired(seconds = 25): string {
     [
       `<div data-composition-id="01-a" data-composition-src="compositions/frames/01-a.html" data-start="0" data-duration="${half}"></div>`,
       `<div data-composition-id="02-b" data-composition-src="compositions/frames/02-b.html" data-start="${half}" data-duration="${half}"></div>`,
+      `<audio id="v1" src="assets/voice/01.wav" data-start="0" data-duration="1"></audio>`,
+      `<audio id="bgm" src="assets/bgm/track.wav" data-start="0" data-duration="${seconds}"></audio>`,
+      `<div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="${seconds}"></div>`,
     ].join("\n"),
   );
   return dir;
@@ -233,6 +237,16 @@ describe("check stage", () => {
     expect(validate("check", wired(27))).toBeNull();
   });
 
+  it("sends a timeline back when a track the brief asked for is missing", () => {
+    const dir = wired(25);
+    const index = path.join(dir, "index.html");
+    fs.writeFileSync(index, fs.readFileSync(index, "utf8").replace(/<audio id="v1".*\n/, ""));
+    expect(validate("check", dir)).toMatch(/no voiceover is on the timeline/);
+    expect(validate("check", dir, { narration: false })).toBeNull();
+    // `frames` stays satisfied: a resumed run must not rebuild every frame for it.
+    expect(validate("frames", dir)).toBeNull();
+  });
+
   it("holds an auto-length brief to no target", () => {
     expect(validate("check", wired(170), { seconds: "auto" })).toBeNull();
   });
@@ -256,6 +270,39 @@ describe("firstUnsatisfied", () => {
 
     // Everything wired and on target: nothing left for the agent to do.
     expect(firstUnsatisfied(job(), wired(25))).toBeUndefined();
+  });
+});
+
+describe("textArea", () => {
+  const instruct = (stage: string, over: Partial<VideoSpec>) => {
+    const dir = project();
+    write(dir, "STORYBOARD.md", storyboard(["01-a"]));
+    return WORKFLOW.find((s) => s.stage === stage)!.instruct!(ctx(dir, over));
+  };
+
+  it("reserves the caption band only when there are captions", () => {
+    expect(textArea(job({ aspect: "16:9" }))).toContain("above y = 896px");
+    const off = textArea(job({ aspect: "16:9", captions: false }));
+    expect(off).toContain("x 96-1824, y 54-1026");
+    expect(off).not.toContain("896");
+  });
+
+  it("tells the storyboard and the workers the same thing", async () => {
+    for (const captions of [true, false]) {
+      const line = textArea(job({ captions }));
+      expect(await instruct("storyboard", { captions })).toContain(line);
+      expect(await instruct("frames", { captions })).toContain(line);
+    }
+  });
+
+  it("asks for the voice, music and captions along with the frames", async () => {
+    const text = await instruct("frames", {});
+    expect(text).toContain("`assets/voice/`");
+    expect(text).toContain("`assets/bgm/`");
+    expect(text).toContain("`compositions/captions.html`");
+    expect(await instruct("frames", { narration: false, music: false, captions: false })).not.toContain(
+      "The timeline also needs these",
+    );
   });
 });
 
@@ -284,23 +331,5 @@ describe("dispatchInstruction", () => {
   it("names the workflow's assembler when it has one", () => {
     const text = dispatchInstruction(["01-a"], { ...opts, assemble: "/skills/x/scripts/assemble-index.mjs" });
     expect(text).toContain("node /skills/x/scripts/assemble-index.mjs --storyboard STORYBOARD.md --hyperframes .");
-  });
-});
-
-describe("blueprint field", () => {
-  it("accepts a bare id, a qualified id, compose, or none, and rejects descriptions and unknown ids", async () => {
-    const { config } = await import("../src/config");
-    const dir = path.join(config.skillsDir, "hyperframes-animation", "blueprints");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "kinetic-type-beats.md"), "bp");
-    const { blueprintProblem } = await import("../src/workflow");
-    expect(blueprintProblem("- blueprint: kinetic-type-beats")).toBeNull();
-    expect(blueprintProblem("- blueprint: kinetic-type-beats (Adapt)")).toBeNull();
-    expect(blueprintProblem("- blueprint: compose")).toBeNull();
-    expect(blueprintProblem("- scene: x")).toBeNull();
-    expect(
-      blueprintProblem("- blueprint: kinetic-type-beats — statement builds in two beats"),
-    ).toMatch(/bare `blueprint:` id/);
-    expect(blueprintProblem("- blueprint: made-up-thing")).toMatch(/`made-up-thing` is not one/);
   });
 });

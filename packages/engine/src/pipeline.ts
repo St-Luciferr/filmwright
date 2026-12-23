@@ -4,7 +4,11 @@ import path from "node:path";
 import { PROJECTS_DIR, ROOT, config, hyperframes } from "./config";
 import { InputStream, runAuthoringSession, type TurnEnd } from "./agent";
 import { Parked, runReviewGate, type GateStage, type InteractContext } from "./interact";
+import { quietCliLog } from "./cli-log";
+import { createRunClock, type RunClock } from "./clock";
 import { buildAgentPrompt, buildBrief, buildRevision } from "./prompt";
+import { missingTools } from "./preflight";
+import { skillsReady } from "./skills";
 import { freeSlug } from "./slug";
 import { describeFailure } from "./failure";
 import { getRenderer, renderStamp, runCommand } from "./render";
@@ -29,6 +33,7 @@ import { designNotes } from "./design";
 import { judgeNotes } from "./judge";
 import {
   planFor,
+  revisionPlan,
   timelineSeconds,
   type StageContract,
   type StageContext,
@@ -139,6 +144,7 @@ export async function scaffold(job: Job, log: (m: string) => void, signal: Abort
   // The CLI's last line carries the actual reason it gave up; an exit code
   // alone leaves the job page saying nothing useful.
   let lastLine = "";
+  const quiet = quietCliLog(log);
   const { code } = await runCommand(
     "npx",
     [
@@ -159,9 +165,10 @@ export async function scaffold(job: Job, log: (m: string) => void, signal: Abort
     PROJECTS_DIR,
     (line) => {
       lastLine = line;
-      log(line);
+      quiet(line);
     },
     signal,
+    skillsReady() ? { HYPERFRAMES_SKIP_SKILLS: "1" } : {},
   );
   if (code !== 0) {
     throw new Error(
@@ -473,11 +480,13 @@ export function createStageDriver(opts: {
   onStageDone: (stage: Stage) => void;
   /** Spend an engine-run stage incurred outside the session (the visual judge). */
   onExtraCost?: (stage: Stage, costUsd: number) => void;
+  /** The stages to walk. Defaults to the full workflow plan for the job. */
+  plan?: StageContract[];
 }) {
   const {
     job, projectDir, input, interactive, ctx, signal, log, onStage, onStageDone,
   } = opts;
-  const plan = planFor(job);
+  const plan = opts.plan ?? planFor(job);
   const attempts = new Map<Stage, number>();
   let index = 0;
   let finished = false;
@@ -616,7 +625,7 @@ export function createStageDriver(opts: {
       // having passed no gate at all).
       while (index < plan.length) {
         const contract = plan[index];
-        if (!contract?.instruct || contract.validate(ctxFor()) !== null) break;
+        if (!contract?.instruct || contract.always || contract.validate(ctxFor()) !== null) break;
         log(`Stage "${contract.stage}" is already satisfied — skipping.`);
         onStageDone(contract.stage);
         index++;
@@ -697,7 +706,7 @@ export async function runJob(job: Job): Promise<void> {
   let projectDir = path.join(PROJECTS_DIR, job.slug);
   let poller: NodeJS.Timeout | undefined;
   let steerPoller: NodeJS.Timeout | undefined;
-  let timeout: NodeJS.Timeout | undefined;
+  let clock: RunClock | undefined;
   let cancelled = false;
   let renderAtStart: string | null = null;
   /** Undo a revision's archive, so a failed one leaves a playable cut. */
@@ -710,7 +719,7 @@ export async function runJob(job: Job): Promise<void> {
   const stop = () => {
     if (poller) clearInterval(poller);
     if (steerPoller) clearInterval(steerPoller);
-    if (timeout) clearTimeout(timeout);
+    clock?.clear();
   };
 
   try {
@@ -729,14 +738,22 @@ export async function runJob(job: Job): Promise<void> {
         (job.attempt > 1 ? ` (attempt ${job.attempt})` : ""),
     });
 
-    timeout = setTimeout(() => {
+    clock = createRunClock(config.timeoutMs, () => {
       failureKind = "timeout";
       void appendEvent(job.id, {
         kind: "error",
-        message: `Timed out after ${config.timeoutMs / 60_000} minutes`,
+        message: `Timed out after ${config.timeoutMs / 60_000} minutes of work`,
       });
       abort.abort();
-    }, config.timeoutMs);
+    });
+
+    const missing = missingTools();
+    if (missing) {
+      // A resumed run or a revision still has its work on disk, so it must stay
+      // continuable once FFmpeg is there; only a fresh run has nothing to keep.
+      failureKind = job.resume || job.appliedNotes?.length ? "unknown" : "scaffold";
+      throw new Error(missing);
+    }
 
     let existing: string | undefined;
     if (job.resume) {
@@ -820,6 +837,7 @@ export async function runJob(job: Job): Promise<void> {
       signal: abort.signal,
       abort: () => abort.abort(),
       parked: null,
+      clock,
     };
     const input = new InputStream();
 
@@ -839,8 +857,14 @@ export async function runJob(job: Job): Promise<void> {
     // The engine walks the workflow plan; the agent is asked for one stage at a
     // time and cannot skip ahead, because the next instruction is not sent
     // until the current stage's artifact passes its validator.
+    //
+    // A revision walks a shorter plan: the video exists and specific things
+    // about it are to change, so it is asked for those, then checked and
+    // rendered by the engine like any other run.
+    const revising = Boolean(job.appliedNotes?.length);
     const driver = createStageDriver({
       job,
+      plan: revising ? revisionPlan() : undefined,
       projectDir,
       input,
       interactive,
@@ -879,12 +903,7 @@ export async function runJob(job: Job): Promise<void> {
       }
     };
 
-    // A revision is not a walk through the plan — the video exists and specific
-    // things about it are to change — so it keeps the single-prompt shape.
-    const revising = Boolean(job.appliedNotes?.length);
-    const start = revising
-      ? { opening: "", complete: false }
-      : await driver.begin();
+    const start = await driver.begin();
 
     if (start.complete) {
       await appendEvent(job.id, {
@@ -918,7 +937,7 @@ export async function runJob(job: Job): Promise<void> {
           abortController: abort,
           interact: interactive ? { jobId: job.id, ctx } : undefined,
           input,
-          onTurnEnd: revising ? undefined : onTurnEnd,
+          onTurnEnd,
           handlers: {
             onText: (text) =>
               void appendEvent(job.id, { kind: "log", message: text }),
@@ -975,8 +994,8 @@ export async function runJob(job: Job): Promise<void> {
       // A session that ended with the plan unfinished did not pass the gates.
       // On an interactive job that is a failure, not something to paper over by
       // rendering anyway — the whole point of the pre-render gate is that
-      // nothing reaches an mp4 without sign-off. A revision runs off-plan and
-      // an unattended job has no gate to skip, so both may still be salvaged.
+      // nothing reaches an mp4 without sign-off. A revision's plan and an
+      // unattended job have no gate to skip, so both may still be salvaged.
       if (interactive && !revising && !driver.done) {
         failureKind ??= "agent";
         throw new Error(
