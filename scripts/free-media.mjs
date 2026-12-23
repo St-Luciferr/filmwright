@@ -93,28 +93,54 @@ const seedOf = (text) =>
 
 // ── io ──────────────────────────────────────────────────────────────────────
 
-// Without a deadline a request that stalls (a dropped connection after a
-// laptop wakes from sleep) holds the agent's turn until the Bash tool gives up.
-const API_TIMEOUT_MS = 30_000;
-const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
+/**
+ * Every request has a ceiling. Without one a host that accepts the connection
+ * and then says nothing holds the whole media stage: two measured runs sat on a
+ * single Openverse request for 301 s and 602 s. A search answers in seconds; a
+ * file gets longer, and longer still when it is footage.
+ */
+const SEARCH_TIMEOUT_MS = 20_000;
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+/** One of up to eight interchangeable results: cheaper to move on than to wait. */
+const CANDIDATE_TIMEOUT_MS = 30_000;
+const LARGE_DOWNLOAD_TIMEOUT_MS = 240_000;
 
-async function fetchJson(url) {
-  const res = await fetch(url, {
-    headers: { "user-agent": UA, accept: "application/json" },
-    signal: AbortSignal.timeout(API_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} from ${new URL(url).host}`);
-  return res.json();
+async function timedFetch(url, init, ms) {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+  } catch (err) {
+    throw timeoutError(err, url, ms);
+  }
 }
 
-async function download(url, dest) {
-  const res = await fetch(url, {
-    headers: { "user-agent": UA },
-    redirect: "follow",
-    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-  });
+const timeoutError = (err, url, ms) =>
+  err?.name === "TimeoutError"
+    ? new Error(`no answer from ${new URL(url).host} within ${ms / 1000}s`)
+    : err;
+
+async function fetchJson(url) {
+  const init = { headers: { "user-agent": UA, accept: "application/json" } };
+  const attempt = async () => {
+    const res = await timedFetch(url, init, SEARCH_TIMEOUT_MS);
+    // Read here, so a body that stalls is retried like a request that does.
+    const body = await res.text().catch((err) => {
+      throw timeoutError(err, url, SEARCH_TIMEOUT_MS);
+    });
+    return { res, body };
+  };
+  // One retry: a stalled search is usually a one-off.
+  const { res, body } = await attempt().catch(attempt);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} from ${new URL(url).host}`);
+  return JSON.parse(body);
+}
+
+async function download(url, dest, ms = DOWNLOAD_TIMEOUT_MS) {
+  const res = await timedFetch(url, { headers: { "user-agent": UA }, redirect: "follow" }, ms);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} downloading ${url}`);
-  const buf = Buffer.from(await res.arrayBuffer());
+  const body = await res.arrayBuffer().catch((err) => {
+    throw timeoutError(err, url, ms);
+  });
+  const buf = Buffer.from(body);
   if (buf.length < 1024) throw new Error(`suspiciously small download (${buf.length} bytes)`);
   await fsp.mkdir(path.dirname(path.resolve(dest)), { recursive: true });
   await fsp.writeFile(dest, buf);
@@ -226,7 +252,7 @@ async function openverseDownload(type, intent, seed, dest) {
   const tried = [];
   for (const hit of candidates.slice(0, 8)) {
     try {
-      const bytes = await download(hit.url, dest);
+      const bytes = await download(hit.url, dest, CANDIDATE_TIMEOUT_MS);
       if (tried.length) {
         console.error(`free-media: skipped ${tried.length} unreachable openverse result(s)`);
       }
@@ -280,7 +306,8 @@ async function cmdImage(args) {
   let bytes;
   for (let attempt = 1; ; attempt++) {
     try {
-      bytes = await download(url, out);
+      // Generated on demand, so slower to answer than a file on a CDN.
+      bytes = await download(url, out, 90_000);
       break;
     } catch (err) {
       if (attempt === ATTEMPTS) {
@@ -462,15 +489,14 @@ async function archiveFootage(intent, seed) {
 // ── sfx ─────────────────────────────────────────────────────────────────────
 
 /**
- * Kenney's CC0 audio packs: no credit, no account, direct zips. Downloaded once
- * into the media cache on first use (or by `setup --only sfx`).
+ * Kenney's CC0 audio packs: no credit, no account. Downloaded once into the
+ * media cache on first use (or by `setup --only sfx`).
+ *
+ * Kenney's download system issues short-lived signed URLs via a session-cookie
+ * API, so we can't hardcode a static zip path. Instead we store the page slug
+ * for each pack and resolve the signed URL at download time.
  */
-const KENNEY_PACKS = {
-  "ui-audio": "https://kenney.nl/media/pages/assets/ui-audio/490d233f68-1677590494/kenney_ui-audio.zip",
-  "interface-sounds": "https://kenney.nl/media/pages/assets/interface-sounds/fa43c1dd4d-1677589452/kenney_interface-sounds.zip",
-  "impact-sounds": "https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip",
-  "digital-audio": "https://kenney.nl/media/pages/assets/digital-audio/216eac4753-1677590265/kenney_digital-audio.zip",
-};
+const KENNEY_PACKS = ["ui-audio", "interface-sounds", "impact-sounds", "digital-audio"];
 const KENNEY_DIR = path.join(CACHE_DIR, "sfx", "kenney");
 
 /** Words a brief uses, mapped onto the words Kenney's file names use. */
@@ -495,12 +521,42 @@ const SFX_SYNONYMS = {
   typing: ["click", "tick", "switch"],
 };
 
+async function kenneySignedUrl(pack) {
+  // Kenney uses a session-cookie-gated API to issue short-lived signed URLs.
+  // Step 1: visit the asset page to receive a session cookie.
+  const pageUrl = `https://kenney.nl/assets/${pack}`;
+  const cookieJar = new Map();
+  const pageRes = await timedFetch(
+    pageUrl,
+    { headers: { "user-agent": UA }, redirect: "follow" },
+    SEARCH_TIMEOUT_MS,
+  );
+  for (const [, name, val] of (pageRes.headers.get("set-cookie") ?? "").matchAll(/([^=;,\s]+)=([^;,]*)/g)) {
+    cookieJar.set(name, val);
+  }
+  const cookie = [...cookieJar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+
+  // Step 2: request a signed download URL from the API.
+  // The API key is the hex-encoding of "assets/{pack}".
+  const id = Buffer.from(`assets/${pack}`).toString("hex");
+  const apiRes = await timedFetch(
+    `https://kenney.nl/download-link/${id}`,
+    { headers: { "user-agent": UA, referer: pageUrl, cookie }, redirect: "follow" },
+    SEARCH_TIMEOUT_MS,
+  );
+  if (!apiRes.ok) throw new Error(`Kenney download-link API returned ${apiRes.status}`);
+  const { url } = await apiRes.json();
+  if (!url) throw new Error("Kenney download-link API returned no URL");
+  return url;
+}
+
 async function ensureKenney() {
   const have = fs.existsSync(KENNEY_DIR) ? fs.readdirSync(KENNEY_DIR) : [];
-  for (const [pack, url] of Object.entries(KENNEY_PACKS)) {
+  for (const pack of KENNEY_PACKS) {
     if (have.includes(pack)) continue;
+    const signedUrl = await kenneySignedUrl(pack);
     const zip = path.join(os.tmpdir(), `kenney-${pack}.zip`);
-    await download(url, zip);
+    await download(signedUrl, zip, LARGE_DOWNLOAD_TIMEOUT_MS);
     const dir = path.join(KENNEY_DIR, pack);
     await fsp.mkdir(dir, { recursive: true });
     await run("unzip", ["-q", "-o", zip, "-d", dir], { maxBuffer: 1 << 24 });
@@ -637,7 +693,7 @@ async function cmdFootage(args) {
   if (provider === "archive") {
     const found = await archiveFootage(intent, seed);
     const raw = `${path.resolve(out)}.download`;
-    await download(found.url, raw);
+    await download(found.url, raw, LARGE_DOWNLOAD_TIMEOUT_MS);
     await transcodeClip(raw, out, seconds);
     await fsp.rm(raw, { force: true });
     await credit(out, {
@@ -679,7 +735,7 @@ async function cmdFootage(args) {
   const strip = (v) => (v?.value ? String(v.value).replace(/<[^>]*>/g, "").trim() : undefined);
 
   const raw = `${path.resolve(out)}.download`;
-  await download(ii.url, raw);
+  await download(ii.url, raw, LARGE_DOWNLOAD_TIMEOUT_MS);
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
 
   await transcodeClip(raw, out, seconds);
@@ -860,7 +916,7 @@ async function cmdVoice(args) {
   if (args["text-file"]) text = await fsp.readFile(args["text-file"], "utf8");
   if (!text || !String(text).trim()) die("--text or --text-file is required");
 
-  const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.8.153";
+  const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.64";
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
 
   // Same line, voice, speed and CLI version → same audio. A resumed run or a

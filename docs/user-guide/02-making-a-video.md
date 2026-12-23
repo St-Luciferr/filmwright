@@ -27,7 +27,7 @@ the three things a prompt can give that the form cannot.
 |---|---|
 | **Workflow** | Which HyperFrames workflow authors the video. Pick by what the video *is*, not by subject. See below. |
 | **Aspect** | `9:16` (1080×1920), `16:9` (1920×1080) or `1:1` (1080×1080). Sets the canvas at scaffold time. |
-| **Length** | Target seconds, 5–180. A target, not a contract — the finished cut usually lands within a second or two. |
+| **Length** | **Auto** lets the content decide; **Fixed** is a target in seconds, 5–180 (raise the limit with `FILMWRIGHT_MAX_SECONDS`). A target, not a contract — the finished cut usually lands within a second or two. |
 | **Destination** | Free text (`tiktok`, `youtube`, `web`). Goes into the brief and informs pacing and safe areas. |
 | **Language** | Language code for narration and captions. |
 | **Source URL** | Optional. When set, the workflow captures the site's own visuals and uses them. |

@@ -14,4 +14,6 @@ describe("statedSeconds", () => {
     "a promo for our app",
     "Duration: 900 seconds",
   ])("finds nothing in %j", (prompt) => expect(statedSeconds(prompt)).toBeUndefined());
+
+  it("follows a raised length limit", () => expect(statedSeconds("Duration: 900 seconds", 1200)).toBe(900));
 });

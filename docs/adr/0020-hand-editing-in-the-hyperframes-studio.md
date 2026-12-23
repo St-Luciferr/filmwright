@@ -1,4 +1,4 @@
-# 0018 — Hand editing in HyperFrames' own Studio, with a ledger the assembler re-applies
+# 0020 — Hand editing in HyperFrames' own Studio, with a ledger the assembler re-applies
 
 - **Status:** Accepted
 - **Date:** 2026-10-21

@@ -7,11 +7,14 @@ import {
   MEDIA_KINDS,
   PROVIDERS,
   WORKFLOWS,
+  formatLength,
   type MediaKind,
+  type VideoSpec,
 } from "@filmwright/engine/types";
 import { AlertCircle, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { LengthField, useMaxSeconds } from "@/components/app/length-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
@@ -82,12 +85,13 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
   const [error, setError] = React.useState<string | null>(null);
 
   const [prompt, setPrompt] = React.useState("");
-  const stated = React.useMemo(() => statedSeconds(prompt), [prompt]);
+  const maxSeconds = useMaxSeconds();
+  const stated = React.useMemo(() => statedSeconds(prompt, maxSeconds), [prompt, maxSeconds]);
   const [audience, setAudience] = React.useState("");
   const [sourceUrl, setSourceUrl] = React.useState("");
   const [workflow, setWorkflow] = React.useState<string>("product-launch-video");
   const [aspect, setAspect] = React.useState<string>("9:16");
-  const [seconds, setSeconds] = React.useState(25);
+  const [seconds, setSeconds] = React.useState<VideoSpec["seconds"]>(25);
   const [destination, setDestination] = React.useState("tiktok");
   const [language, setLanguage] = React.useState("en");
   const [narration, setNarration] = React.useState(true);
@@ -226,10 +230,12 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field
-              label="Length"
-              hint={
-                stated !== undefined && stated !== seconds ? (
+            <LengthField
+              value={seconds}
+              onChange={setSeconds}
+              maxSeconds={maxSeconds}
+              warning={
+                stated !== undefined && seconds !== "auto" && stated !== seconds ? (
                   <span className="text-warn">
                     Your prompt says {stated}s.{" "}
                     <button
@@ -240,19 +246,9 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
                       Use {stated}s
                     </button>
                   </span>
-                ) : (
-                  "Seconds, 5–180."
-                )
+                ) : undefined
               }
-            >
-              <Input
-                type="number"
-                min={5}
-                max={180}
-                value={seconds}
-                onChange={(e) => setSeconds(Number(e.target.value))}
-              />
-            </Field>
+            />
             <Field label="Destination" hint="Informs pacing and safe areas.">
               <Input
                 value={destination}
@@ -380,7 +376,7 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           </CardHeader>
           <CardContent className="space-y-3 pt-0 text-[13px]">
             <SummaryRow label="Format">
-              {seconds}s · {aspect} · {destination}
+              {formatLength(seconds)} · {aspect} · {destination}
             </SummaryRow>
             <SummaryRow label="Workflow">
               {WORKFLOW_LABELS[workflow] ?? workflow}

@@ -2,10 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { runCheck } from "./check";
 import { ROOT, config, hyperframes } from "./config";
+import { normaliseGsap, projectGsap, gsapUrl } from "./gsap";
 import { designNotes, designProblems, voiceOverruns } from "./design";
 import { runJudge } from "./judge";
 import { getRenderer } from "./render";
 import { readTimeline, isFrame } from "./timeline";
+import { missingTracks, silentRender, trackInstruction } from "./tracks";
 import { ASPECTS, STAGES, type Job, type Stage } from "./types";
 import {
   FRAME_WORKER,
@@ -77,6 +79,11 @@ export type StageContract = {
   gateAfter?: boolean;
   /** Ask a person to sign off before this stage runs at all. */
   gateBefore?: boolean;
+  /**
+   * Ask for this stage even when its artifact already validates. A revision
+   * starts from a finished project, where every artifact does.
+   */
+  always?: boolean;
 };
 
 const read = (projectDir: string, file: string): string | null => {
@@ -126,7 +133,7 @@ export function plannedFrames(projectDir: string): number | null {
 /**
  * The frame blocks as the packet builder will see them.
  *
- * Same split as `frame-packets-core.mjs`: an H2 that starts with `Frame`.
+ * Same split as `frame-packets/build.mjs`: an H2 that starts with `Frame`.
  * Looser headings count for progress (`plannedFrames`) but cannot be fanned
  * out, so the storyboard validator holds them to this shape.
  */
@@ -144,131 +151,6 @@ export function storyboardBlocks(
 
 const field = (block: string, key: string): string | undefined =>
   block.match(new RegExp(`^\\s*[-*]?\\s*${key}:\\s*(.+)$`, "mi"))?.[1]?.trim();
-
-/** The blueprints the installed animation skill ships, or null when it is absent. */
-export function installedBlueprints(): string[] | null {
-  try {
-    return fs
-      .readdirSync(path.join(config.skillsDir, "hyperframes-animation", "blueprints"))
-      .filter((f) => f.endsWith(".md"))
-      .map((f) => f.replace(/\.md$/, ""));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Why a frame's `blueprint:` cannot be resolved, or null.
- *
- * Same parse as the packet builder (`blueprintId` in frame-packets-core.mjs):
- * an id, optionally followed by a parenthesised qualifier such as `(Adapt)`, or
- * `compose`. The first validation run wrote `kinetic-type-beats — statement
- * builds in two beats…`; the builder read the whole line as a file name and the
- * frames stage stalled for three minutes while the orchestrator fixed it.
- */
-export function blueprintProblem(block: string): string | null {
-  const raw = field(block, "blueprint");
-  if (!raw) return null;
-  const id = raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  if (!id || id.toLowerCase() === "compose") return null;
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
-    return (
-      `a bare \`blueprint:\` id (got \`${raw.slice(0, 60)}\`; write the id alone, ` +
-      "optionally followed by `(Reproduce)` or `(Adapt)`, and put the description in the narrative)"
-    );
-  }
-  const known = installedBlueprints();
-  if (known && !known.includes(id)) {
-    return `a \`blueprint:\` that exists (\`${id}\` is not one; use \`compose\` or one of: ${known.join(", ")})`;
-  }
-  return null;
-}
-
-/** The packet builder's per-frame cap (`maxPacketBytes` in frame-packets-core.mjs). */
-export const MAX_PACKET_BYTES = 48_000;
-
-/** Packet header and section headings the builder adds around the inlined files. */
-const PACKET_OVERHEAD_BYTES = 600;
-
-const fileBytes = (file: string): number => {
-  try {
-    return fs.statSync(file).size;
-  } catch {
-    return 0;
-  }
-};
-
-/** The motion-rule ids the installed animation skill ships. */
-function installedRules(): string[] {
-  try {
-    return fs
-      .readdirSync(path.join(config.skillsDir, "hyperframes-animation", "rules"))
-      .filter((f) => f.endsWith(".md"))
-      .map((f) => f.replace(/\.md$/, ""));
-  } catch {
-    return [];
-  }
-}
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-export type PacketEstimate = {
-  bytes: number;
-  parts: { name: string; bytes: number }[];
-};
-
-/**
- * What the packet builder will inline for one frame block, and roughly how big
- * the packet comes out.
- *
- * Same selection as `resourceSections` in frame-packets-core.mjs: the named
- * blueprint, every id in a `rules:` field, and every rule id *mentioned
- * anywhere in the block* — prose included. The builder only enforces its cap
- * when the frames stage starts, after media; the first run to hit it (a 59 KB
- * hook frame) rewrote the storyboard and re-timed the voice from there, which
- * cost five minutes. Estimating here moves that failure to before the gate.
- */
-export function estimatePacket(block: string): PacketEstimate {
-  const animationDir = path.join(config.skillsDir, "hyperframes-animation");
-  const parts: { name: string; bytes: number }[] = [
-    { name: "storyboard block", bytes: Buffer.byteLength(block) },
-  ];
-  const raw = field(block, "blueprint");
-  const blueprint = raw?.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  if (blueprint && blueprint.toLowerCase() !== "compose") {
-    const bytes = fileBytes(path.join(animationDir, "blueprints", `${blueprint}.md`));
-    if (bytes) parts.push({ name: `blueprint ${blueprint}`, bytes });
-  }
-  const ruleIds = installedRules();
-  const explicit = (field(block, "rules") ?? "").split(/[,\s]+/).filter(Boolean);
-  const mentioned = ruleIds.filter((id) =>
-    new RegExp(`(?<![\\w-])${escapeRe(id)}(?![\\w-])`, "i").test(block),
-  );
-  for (const rule of new Set([...explicit, ...mentioned])) {
-    if (!ruleIds.includes(rule)) continue;
-    parts.push({ name: `rule ${rule}`, bytes: fileBytes(path.join(animationDir, "rules", `${rule}.md`)) });
-  }
-  const bytes = PACKET_OVERHEAD_BYTES + parts.reduce((sum, p) => sum + p.bytes, 0);
-  return { bytes, parts };
-}
-
-/** Why a frame's packet would exceed the builder's cap, or null when it fits. */
-export function packetProblem(block: string): string | null {
-  const { bytes, parts } = estimatePacket(block);
-  if (bytes <= MAX_PACKET_BYTES) return null;
-  const kb = (n: number) => `${(n / 1000).toFixed(1)} KB`;
-  const inlined = parts
-    .slice()
-    .sort((a, b) => b.bytes - a.bytes)
-    .map((p) => `${p.name} ${kb(p.bytes)}`)
-    .join(", ");
-  return (
-    `a smaller worker packet (about ${kb(bytes)} against the ${kb(MAX_PACKET_BYTES)} cap: ${inlined}). ` +
-    "Every rule id named anywhere in the block is inlined, prose included — cite at most the " +
-    "two or three rules the frame needs, drop rule names from the narrative, or choose a " +
-    "smaller blueprint or `compose`"
-  );
-}
 
 /** Each frame's storyboard block, keyed by its `src:`. */
 export function blocksBySrc(projectDir: string): Map<string, string> {
@@ -310,12 +192,6 @@ export function storyboardProblems(projectDir: string): string | null {
       wants.push(`a unique \`src:\` (\`${src}\` is used twice)`);
     } else seen.add(src.toLowerCase());
     if (!duration) wants.push("`duration:`");
-    const blueprint = blueprintProblem(block);
-    if (blueprint) wants.push(blueprint);
-    else {
-      const packet = packetProblem(block);
-      if (packet) wants.push(packet);
-    }
     if (wants.length) missing.push(`Frame ${heading} needs ${wants.join(" and ")}`);
   }
   if (!missing.length) return null;
@@ -358,6 +234,29 @@ export function durationTolerance(targetSeconds: number): number {
 
 const VOICE_EXTS = [".wav", ".mp3"];
 
+/**
+ * Where text may sit, told to the storyboard and to the workers alike.
+ *
+ * Only the workers used to know, and they were held to the caption line even
+ * with captions off: a line planned for the middle of a band at the bottom of
+ * an uncaptioned end card was pushed up against the band's top edge.
+ */
+export function textArea(job: Job): string {
+  const { width, height } = ASPECTS[job.spec.aspect];
+  if (job.spec.captions) {
+    return (
+      `Captions: enabled — keep all text, and any shape it sits on, above y = ${Math.round(height * 0.83)}px. ` +
+      "The captions own the bottom 17%; only plain background continues below."
+    );
+  }
+  const x = Math.round(width * 0.05);
+  const y = Math.round(height * 0.05);
+  return (
+    `Captions: disabled — the full height is yours. Keep text inside x ${x}-${width - x}, ` +
+    `y ${y}-${height - y}; backgrounds and shapes may run to the canvas edge.`
+  );
+}
+
 export const WORKFLOW: StageContract[] = [
   // scaffold and brief are produced by the engine before the session opens
   // (`hyperframes init` and `buildBrief`), so they are already deterministic
@@ -368,8 +267,12 @@ export const WORKFLOW: StageContract[] = [
     instruct: ({ job }) =>
       `Write \`SCRIPT.md\` for this video — and only that.
 
-Work to the brief: ${job.spec.seconds}s (the finished timeline must land within
-${durationTolerance(job.spec.seconds).toFixed(1)}s of that), ${job.spec.workflow}, aimed at ${
+Work to the brief: ${
+        job.spec.seconds === "auto"
+          ? "no fixed length (let the material decide how long it runs)"
+          : `${job.spec.seconds}s (the finished timeline must land within
+${durationTolerance(job.spec.seconds).toFixed(1)}s of that)`
+      }, ${job.spec.workflow}, aimed at ${
         job.spec.audience ?? "the audience named in BRIEF.md"
       }.${
         job.spec.narration
@@ -396,16 +299,20 @@ and give it metadata bullets — at least:
 - \`src: compositions/frames/NN-slug.html\` (the file a worker will write; unique per frame)
 - \`duration: Ns\`
 - \`scene:\` (one line, what is on screen) and \`voiceover:\` (the spoken line, or none)
-- \`blueprint:\` as a bare id from the animation skill's blueprint library (optionally
-  followed by \`(Reproduce)\` or \`(Adapt)\`), or \`compose\` — never a description
 - \`transition_in:\`, \`handoff_out:\`/\`handoff_in:\` where the skill asks for them
 
-The durations must sum to ${job.spec.seconds}s within
-${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this before it renders.
+${
+        job.spec.seconds === "auto"
+          ? "The length is open, so size each frame to its content — its spoken line, or the time a viewer needs to read it."
+          : `The durations must sum to ${job.spec.seconds}s within
+${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this before it renders.`
+      }
 The platform splits this file on the \`## Frame\` headings to build one worker packet
-per frame, so a frame without \`src:\` cannot be built. A packet inlines the frame's
-blueprint and every motion-rule id named anywhere in its block, and is capped at
-${MAX_PACKET_BYTES / 1000} KB — cite only the two or three rules a frame needs.
+per frame, so a frame without \`src:\` cannot be built.
+
+${textArea(job)}
+Plan every position inside that area. Text on a band, card or button needs the shape
+placed there too: a worker that has to move the text will otherwise break the layout.
 
 Do not author frame compositions or generate media yet. When it is written,
 reply with a summary of the frame breakdown for sign-off.`,
@@ -428,7 +335,11 @@ reply with a summary of the frame breakdown for sign-off.`,
         job.spec.music && "a music bed",
       ].filter(Boolean);
       return `Now source the media — ${wants.join(" and ")}. Only that.
-
+${
+        job.spec.narration && job.spec.music
+          ? "\nThe two do not depend on each other: start the music in the same message as the first\nvoice line, so one is not waiting on the other.\n"
+          : ""
+      }
 Use the free providers named in the brief. Do not author frame compositions
 yet. When the media is on disk, reply with what you generated.`;
     },
@@ -451,12 +362,11 @@ yet. When the media is on disk, reply with what you generated.`;
     // which is the step the previous instruction left out — and the step every
     // run since 18 September skipped.
     instruct: async ({ job, projectDir, signal, log }) => {
-      const packets = await buildFramePackets(projectDir, job.spec.workflow, signal, log);
+      const packets = await buildFramePackets(projectDir, signal, log);
       const { width, height } = ASPECTS[job.spec.aspect];
       const assemble = assembleScript(job.spec.workflow);
-      const captions = job.spec.captions
-        ? `Captions: enabled — keep every element above y = ${Math.round(height * 0.83)}px (the caption band owns the bottom 17%).`
-        : `Captions: disabled — still keep content above y = ${Math.round(height * 0.83)}px for consistency.`;
+      const captions = textArea(job);
+      const tracks = trackInstruction(job.spec);
 
       if (!packets.ok) {
         return `Now the frames. The platform tried to build the per-frame worker packets and could not:
@@ -466,14 +376,14 @@ ${packets.detail}
 Fix that first — it is a storyboard problem, not a frame problem. Then build the
 packets with the command above and continue with the dispatch below.
 
-${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble })}`;
+${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble, tracks })}`;
       }
 
       return `Now author the frames — all ${packets.frames.length} of them — by **dispatching one worker per frame**. Do not write frame files yourself.
 
 ${packets.detail}.
 
-${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble })}`;
+${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble, tracks })}`;
     },
     validate: ({ projectDir }) => {
       const planned = plannedFrames(projectDir);
@@ -502,11 +412,7 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
     // Run with the flags that catch what agent-authored video gets wrong, and
     // handed back as findings grouped by file (ADR-0017), not a log tail.
     run: async ({ job, projectDir, signal, log }) => {
-      const result = await runCheck(projectDir, {
-        captions: job.spec.captions,
-        signal,
-        log,
-      });
+      const result = await checkProject(job, projectDir, signal, log);
       if (!result.ok) return { ok: false, detail: result.detail };
       // Craft notes that are reported, never failed (see design.ts for the
       // calibration that put them on this side of the line).
@@ -538,6 +444,11 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
       }
       const runtime = timelineSeconds(projectDir);
       if (runtime === null) return "`index.html` has no frames on its timeline.";
+      // Here and not in `frames`, so a resumed run is asked for the missing
+      // track instead of being told to build every frame again. Revisions are
+      // not held to it: a client may ask for the captions or music to go.
+      const tracks = missingTracks(projectDir, job.spec);
+      if (tracks) return tracks;
       // Deterministic craft checks, before anything model-based: a voice line
       // longer than its frame, and fonts the design spec does not declare or
       // that do not ship with the project.
@@ -546,6 +457,7 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
       const design = designProblems(projectDir);
       if (design) return design;
       const target = job.spec.seconds;
+      if (target === "auto") return null;
       const slack = durationTolerance(target);
       if (Math.abs(runtime - target) > slack) {
         return (
@@ -567,6 +479,8 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
       if (!result.ok) {
         return { ok: false, detail: result.error ?? "The render produced no mp4." };
       }
+      const silent = result.output && silentRender(projectDir, result.output);
+      if (silent) return { ok: false, detail: silent };
       return { ok: true, detail: `Rendered ${path.basename(result.output ?? "")}` };
     },
     validate: () => null,
@@ -585,6 +499,8 @@ export function dispatchInstruction(
     height: number;
     captions: string;
     assemble: string | null;
+    /** What goes on the timeline besides the frames (`trackInstruction`). */
+    tracks?: string;
   },
 ): string {
   const list = frames.length
@@ -618,6 +534,7 @@ Packet:    ${PACKETS_DIR}/<id>.md
 Design truth: frame.md (if present)
 Canvas: ${opts.width}x${opts.height}
 ${opts.captions}
+GSAP: <script src="${gsapUrl(projectGsap(opts.projectDir))}"></script>
 Confirmed sketch: none — build from the packet.
 Write exactly one file: compositions/frames/<id>.html
 \`\`\`
@@ -637,14 +554,73 @@ because parallel workers race the registry.
 
 ## Assemble
 
-${assemble}
+${assemble}${opts.tracks ? `\n\n${opts.tracks}` : ""}
 
-Reply when every frame is authored and placed, with one line per frame.`;
+Reply when every frame and track is in place, with one line per frame.`;
 }
 
 /** The stages this job will actually run, in order. */
 export function planFor(job: Job): StageContract[] {
   return WORKFLOW.filter((c) => c.applies(job));
+}
+
+/**
+ * The plan for a revision: make the changes, then check, then render.
+ *
+ * Revisions used to be one prompt that ended "run check, then render", which
+ * put them back where ADR-0015 found the main flow: two of six measured
+ * revisions rendered with no check at all, the render showed no progress for
+ * its whole 5-10 minutes, and nothing was attributed to a stage. The two
+ * mechanical steps are the engine's here too.
+ *
+ * What it leaves out is deliberate. The brief's target length does not bind a
+ * client asking for a longer ending, the visual judge would re-open frames
+ * nobody criticised, and there is no fixed gate because the notes *are* the
+ * sign-off — the agent can still ask for a review.
+ */
+export function revisionPlan(): StageContract[] {
+  return [
+    {
+      stage: "frames",
+      applies: () => true,
+      always: true,
+      instruct: () =>
+        "Make the changes now. Reply when every note is addressed, with one line per note " +
+        "saying what you changed.",
+      validate: ({ projectDir }) => placementProblem(projectDir),
+    },
+    {
+      stage: "check",
+      applies: () => true,
+      run: async ({ job, projectDir, signal, log }) =>
+        checkProject(job, projectDir, signal, log),
+      validate: ({ projectDir }) => placementProblem(projectDir),
+    },
+    { ...contractFor("render")!, gateBefore: false },
+  ];
+}
+
+/** Put the project's GSAP URLs in order, then run the CLI's check. */
+async function checkProject(
+  job: Job,
+  projectDir: string,
+  signal: AbortSignal,
+  log: (message: string) => void,
+) {
+  const fixed = normaliseGsap(projectDir);
+  if (fixed.length) {
+    log(`Pointed ${fixed.length} file(s) at the project's own GSAP version: ${fixed.join(", ")}`);
+  }
+  return runCheck(projectDir, { captions: job.spec.captions, signal, log });
+}
+
+/** Why the timeline cannot be rendered as wired, or null. */
+function placementProblem(projectDir: string): string | null {
+  const orphans = orphanFrames(projectDir);
+  if (orphans.length) {
+    return `Frames authored but never placed on the timeline: ${orphans.join(", ")}.`;
+  }
+  return null;
 }
 
 /** Look a contract up by stage. */

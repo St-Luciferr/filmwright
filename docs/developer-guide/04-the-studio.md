@@ -10,7 +10,7 @@
 | `/library` | Server shell → client | **Projects**, with search, filters, sort, grid/table |
 | `/new` | Server shell → client | Guided submission form with a live summary |
 | `/jobs/[id]` | Server shell → client | Live job page |
-| `/jobs/[id]/edit` | Server shell → client | Timeline editor, full width ([ADR-0018](../adr/0018-hand-editing-in-the-hyperframes-studio.md)) |
+| `/jobs/[id]/edit` | Server shell → client | Timeline editor, full width ([ADR-0020](../adr/0020-hand-editing-in-the-hyperframes-studio.md)) |
 | `/health` | Client | Worker, toolchain and media-provider checks |
 | `/settings` | Server | Effective config and the provider catalog, read-only |
 | `/api/…` | Route handlers | See [reference/http-api.md](../reference/http-api.md) |

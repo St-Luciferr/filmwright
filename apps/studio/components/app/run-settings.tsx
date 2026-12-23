@@ -1,7 +1,8 @@
 "use client";
 
 import { ASPECTS, type VideoSpec } from "@filmwright/engine/types";
-import { Checkbox, Field, Input } from "@/components/ui/field";
+import { LengthField, useMaxSeconds } from "@/components/app/length-field";
+import { Checkbox, Field } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -50,20 +51,17 @@ export function RunSettings({
   onChange: (next: Required<SettingsChange>) => void;
   lockAspect?: boolean;
 }) {
+  const maxSeconds = useMaxSeconds();
   const set = <K extends keyof SettingsChange>(key: K, v: Required<SettingsChange>[K]) =>
     onChange({ ...value, [key]: v });
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Length" hint="Seconds, 5–180.">
-          <Input
-            type="number"
-            min={5}
-            max={180}
-            value={value.seconds}
-            onChange={(e) => set("seconds", Number(e.target.value))}
-          />
-        </Field>
+        <LengthField
+          value={value.seconds}
+          onChange={(v) => set("seconds", v)}
+          maxSeconds={maxSeconds}
+        />
         <Field
           label="Aspect"
           hint={lockAspect ? "Fixed when continuing — the frames are built for it." : undefined}

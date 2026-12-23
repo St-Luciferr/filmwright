@@ -1,10 +1,12 @@
 import { ROOT, hyperframes } from "./config";
+import { workflowGuide } from "./skills";
 import {
   ASPECTS,
   VOICES,
   voiceLabel,
   MEDIA_KINDS,
   findProvider,
+  formatLength,
   resolveProviders,
   type MediaKind,
   type MediaProviders,
@@ -30,7 +32,7 @@ export function buildBrief(spec: VideoSpec): string {
     `destination: ${spec.destination}`,
     `aspect: ${width}x${height}`,
     `language: ${spec.language}`,
-    `length: ${spec.seconds}s`,
+    `length: ${formatLength(spec.seconds)}`,
     `narration: ${spec.narration ? "yes" : "no"}`,
     `captions: ${spec.captions ? "yes" : "no"}`,
     `music: ${spec.music ? "yes" : "no"}`,
@@ -62,7 +64,11 @@ ${assets}
 
 ## Customizations
 
-- Target length is ${spec.seconds}s at ${width}x${height} for ${spec.destination}.
+- ${
+    spec.seconds === "auto"
+      ? "Length is open: let the content set it, with no padding and no cuts for time."
+      : `Target length is ${spec.seconds}s.`
+  } Frame is ${width}x${height} for ${spec.destination}.
 - Narration: ${spec.narration ? "voiceover required" : "no voiceover — carry the message visually"}.
 - Captions: ${spec.captions ? "burned-in captions required, legible muted" : "no burned-in captions"}.
 - Music: ${spec.music ? "music bed required, ducked under any narration" : "no music bed"}.
@@ -279,8 +285,8 @@ ${revision.notes}
     }.
 4. If a change alters timing, re-check that the audio still lines up and that
    the root \`data-duration\` still matches the content.
-5. Run \`npm run check\` and fix every error.
-6. Re-render with \`npm run render\`.
+5. Do not run check or render. When you reply, the platform runs both; if check
+   finds a problem you will be given it to fix, and then it renders.
 
 Do not regenerate assets that already exist unless a note requires it. If a
 note does require new media, source it with the commands below — the same free
@@ -288,7 +294,7 @@ providers this video was built from.
 
 ${describeMedia(spec)}
 
-When the new render exists, reply with one line per note saying what you
+When every note is addressed, reply with one line per note saying what you
 changed.`;
   }
 
@@ -320,7 +326,7 @@ checked that the stage's artifact is really there and really valid.
 
 1. Read the \`/hyperframes\` skill first — it is the mandatory entry point and
    routes to the owning workflow. \`BRIEF.md\` names the workflow to use:
-   **${spec.workflow}**.
+   **${spec.workflow}**. ${workflowGuide(spec.workflow)}
 2. Skip the intent-capture / brief-confirmation step. The brief is already
    confirmed; do not re-ask its questions. Skip the skill's install step too
    (\`npx hyperframes skills update\`): the skills and the CLI are installed

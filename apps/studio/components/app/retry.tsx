@@ -1,7 +1,7 @@
 "use client";
 
 import type { RetryAvailability, RetryMode } from "@filmwright/engine";
-import type { Job } from "@filmwright/engine/types";
+import { formatLength, type Job } from "@filmwright/engine/types";
 import { ArrowRight, PlayCircle, RotateCcw, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -190,7 +190,7 @@ export function RetryActions({
               ? `The frames on disk are built for ${job.spec.aspect}, so a new aspect means starting over.`
               : changed
                 ? "The agent is told what changed and reworks what no longer fits — a new length retimes the frames."
-                : `Now: ${job.spec.seconds}s · ${job.spec.aspect}. Change anything, then continue or start over.`}
+                : `Now: ${formatLength(job.spec.seconds)} · ${job.spec.aspect}. Change anything, then continue or start over.`}
           </p>
         </div>
       )}

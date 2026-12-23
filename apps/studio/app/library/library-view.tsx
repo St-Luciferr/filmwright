@@ -1,7 +1,7 @@
 "use client";
 
 import type { Job } from "@filmwright/engine/types";
-import { WORKFLOWS } from "@filmwright/engine/types";
+import { WORKFLOWS, formatLength } from "@filmwright/engine/types";
 import {
   ChevronDown,
   LayoutGrid,
@@ -388,7 +388,7 @@ function ProjectCard({ project }: { project: Project }) {
         </p>
 
         <div className="tabular mt-3 flex items-center gap-2 text-[11px] text-subtle">
-          <span>{latest.spec.seconds}s</span>
+          <span>{formatLength(latest.spec.seconds)}</span>
           <span aria-hidden>·</span>
           <span>{latest.spec.aspect}</span>
           <span aria-hidden>·</span>

@@ -70,11 +70,8 @@ function effort(name: string, fallback: Effort): Effort {
 export const config = {
   /**
    * Model that orchestrates the run: script, storyboard, media, dispatch, fixes.
-   *
-   * `claude-opus-5` is listed as legacy by the SDK docs; Opus 5.5 is the
-   * current recommendation for agentic work and is cheaper per token.
    */
-  model: process.env.FILMWRIGHT_MODEL ?? "claude-opus-5-5",
+  model: process.env.FILMWRIGHT_MODEL ?? "claude-opus-5-6",
   /** Reasoning effort for the orchestrator session. */
   effort: effort("FILMWRIGHT_EFFORT", "high"),
   /**
@@ -85,14 +82,18 @@ export const config = {
    * model is tried first. Whether Sonnet matches Opus here is unmeasured —
    * compare on the same briefs before treating the default as settled.
    */
-  workerModel: process.env.FILMWRIGHT_WORKER_MODEL ?? "claude-sonnet-5-5",
+  workerModel: process.env.FILMWRIGHT_WORKER_MODEL ?? "claude-sonnet-5-6",
   workerEffort: effort("FILMWRIGHT_WORKER_EFFORT", "medium"),
   /**
    * How many frame workers may run at once. Each is a full agent session on
-   * the same API account; on a 2-core machine the authoring is API-bound, not
-   * CPU-bound, so this is about rate limits and budget, not hardware.
+   * the same API account; the authoring is API-bound, not CPU-bound, so this is
+   * about rate limits, not hardware. The total spend is the same either way.
+   *
+   * It was 4. A 12-15 frame video then went out in three or four waves, each as
+   * slow as its slowest worker, with the orchestrator taking extra turns to
+   * manage the queue. Lower it if you see rate-limit retries.
    */
-  workerConcurrency: num("FILMWRIGHT_WORKER_CONCURRENCY", 4),
+  workerConcurrency: num("FILMWRIGHT_WORKER_CONCURRENCY", 8),
   /** Turn cap for one worker. A frame that needs more than this is stuck. */
   workerMaxTurns: num("FILMWRIGHT_WORKER_MAX_TURNS", 40),
   /**
@@ -119,11 +120,14 @@ export const config = {
    * before a person spends attention on it.
    */
   judge: process.env.FILMWRIGHT_JUDGE !== "false",
-  judgeModel: process.env.FILMWRIGHT_JUDGE_MODEL ?? "claude-opus-5-5",
+  judgeModel: process.env.FILMWRIGHT_JUDGE_MODEL ?? "claude-opus-5-6",
   judgeEffort: effort("FILMWRIGHT_JUDGE_EFFORT", "medium"),
   /** Repair rounds the judge may ask for before leaving the rest to a person. */
   judgeRounds: num("FILMWRIGHT_JUDGE_ROUNDS", 2),
-  /** Ceiling on one judging round. Counts toward nothing else. */
+  /**
+   * Ceiling on one judging round, shared by its parallel sessions. Long videos
+   * get at least $0.12 a frame (see judge.ts). Counts toward nothing else.
+   */
   judgeBudgetUsd: num("FILMWRIGHT_JUDGE_BUDGET_USD", 1.5),
   /**
    * Abandon a run that costs more than this.
@@ -134,12 +138,12 @@ export const config = {
    * that, so 8 was not close. 25 is a working default; watch your own runs.
    */
   maxBudgetUsd: num("FILMWRIGHT_MAX_BUDGET_USD", 25),
-  /** Abandon a run that takes longer than this. */
+  /** Abandon a run that works for longer than this. Waiting on a person is not counted. */
   timeoutMs: num("FILMWRIGHT_TIMEOUT_MINUTES", 90) * 60_000,
   /** Pinned into every generated project so re-renders stay reproducible. */
   hyperframesVersion: pinnedVersion(
     process.env.FILMWRIGHT_HYPERFRAMES_VERSION,
-    "0.8.153",
+    "0.10.64",
   ),
   /** Which renderer driver to use. */
   renderer: process.env.FILMWRIGHT_RENDERER ?? "local",
@@ -176,6 +180,8 @@ export const config = {
    * is told this number up front, which none of those runs were.
    */
   durationTolerance: num("FILMWRIGHT_DURATION_TOLERANCE", 0.2),
+  /** Maximum allowed video length in seconds. Raise via FILMWRIGHT_MAX_SECONDS in .env. */
+  maxSeconds: num("FILMWRIGHT_MAX_SECONDS", 180),
   /** Ask-and-review by default on new jobs. */
   interactiveByDefault: process.env.FILMWRIGHT_INTERACTIVE !== "false",
   /**

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { query, type Options, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -75,7 +76,46 @@ export type JudgeResult = {
 /** Where the last verdicts and the round count live, so a resume remembers them. */
 const STATE = path.join(".hyperframes", "judge.json");
 
-type JudgeState = { rounds: number; last?: FrameVerdict[] };
+type JudgeState = {
+  rounds: number;
+  last?: FrameVerdict[];
+  /**
+   * What each frame in `last` looked like when it was judged: a hash of the
+   * still's own bytes and the storyboard block, which is everything the judge
+   * sees. A frame whose key is unchanged would only be asked the same question
+   * about the same picture.
+   */
+  seen?: Record<string, string>;
+};
+
+/** Most frames one judging session looks at; more run as parallel sessions. */
+export const JUDGE_BATCH = 6;
+
+/** Budget floor per judged frame, about twice the measured cost. */
+const MIN_FRAME_USD = 0.12;
+
+/** Identity of what the judge would be shown, or null when the still is unreadable. */
+function inputKey(projectDir: string, input: JudgeInput, canvas: string, captions: boolean): string | null {
+  try {
+    return createHash("sha256")
+      .update(fs.readFileSync(path.join(projectDir, input.image)))
+      .update(JSON.stringify([input.block, canvas, captions, config.judgeModel, ATOMS]))
+      .digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/** Split into the fewest batches of at most `JUDGE_BATCH`, evenly sized. */
+export function batches<T>(items: T[], max = JUDGE_BATCH): T[][] {
+  const count = Math.ceil(items.length / max);
+  return Array.from({ length: count }, (_, i) =>
+    items.slice(
+      Math.floor((i * items.length) / count),
+      Math.floor(((i + 1) * items.length) / count),
+    ),
+  );
+}
 
 export function readJudgeState(projectDir: string): JudgeState {
   try {
@@ -142,7 +182,7 @@ export function judgePrompt(
   return `You are reviewing stills from a ${canvas} short-form video before it is rendered.
 You did not make it and you have no stake in it.
 
-For each frame below, read the still with the Read tool, then answer every question
+Read every still with the Read tool, all of them in one message. Then, for each frame, answer every question
 with \`pass\`, \`fail\` or \`unsure\`, plus a one-sentence note saying what you saw.
 
 Each still is a single moment about two thirds of the way through its frame, after
@@ -288,19 +328,100 @@ export async function runJudge(
     return { ok: true, frames: [], costUsd: 0, error: "no stills", detail: "Visual review skipped — no stills." };
   }
 
+  // Frames that passed and have not changed keep their verdict. A frame that
+  // failed is always looked at again, even untouched: the orchestrator is
+  // allowed to answer that the note was wrong.
+  const previous = new Map((state.last ?? []).map((v) => [v.frame, v]));
+  const keys: Record<string, string> = {};
+  const kept = new Map<string, FrameVerdict>();
+  const todo: JudgeInput[] = [];
+  for (const input of inputs) {
+    const key = inputKey(projectDir, input, opts.canvas, Boolean(opts.captions));
+    if (key) keys[input.frame] = key;
+    const before = previous.get(input.frame);
+    if (key && before && state.seen?.[input.frame] === key && !failures([before]).length) {
+      kept.set(input.frame, before);
+    } else todo.push(input);
+  }
+
   const abort = new AbortController();
   const onAbort = () => abort.abort();
   opts.signal.addEventListener("abort", onAbort, { once: true });
+  if (opts.signal.aborted) abort.abort();
+  let sessions: BatchResult[];
+  try {
+    sessions = await Promise.all(
+      batches(todo).map((batch) =>
+        judgeBatch(projectDir, batch, {
+          canvas: opts.canvas,
+          captions: opts.captions,
+          abort,
+          // The configured ceiling is for the round, so the sessions share it —
+          // but never less than a frame plausibly costs. Measured at $0.055 a
+          // frame, a flat $1.50 would silently skip the review past ~27 frames.
+          budgetUsd: batch.length * Math.max(config.judgeBudgetUsd / todo.length, MIN_FRAME_USD),
+        }),
+      ),
+    );
+  } finally {
+    opts.signal.removeEventListener("abort", onAbort);
+  }
+  const costUsd = sessions.reduce((sum, s) => sum + s.costUsd, 0);
+  const fresh = new Map(sessions.flatMap((s) => s.verdicts).map((v) => [v.frame, v]));
+  const error = sessions.find((s) => s.error)?.error;
 
+  if (todo.length && !fresh.size) {
+    const why = error ?? "no verdicts returned";
+    opts.log(`Visual review skipped — ${why} ($${costUsd.toFixed(2)})`);
+    return { ok: true, frames: [], costUsd, error: why, detail: "Visual review skipped." };
+  }
+
+  // Storyboard order, whichever session finished first.
+  const verdicts = inputs
+    .map((i) => fresh.get(i.frame) ?? kept.get(i.frame))
+    .filter((v): v is FrameVerdict => Boolean(v));
+  const seen = Object.fromEntries(
+    verdicts.filter((v) => keys[v.frame]).map((v) => [v.frame, keys[v.frame]!]),
+  );
+  const round = state.rounds + 1;
+  writeJudgeState(projectDir, { rounds: round, last: verdicts, seen });
+  const failed = failures(verdicts);
+  const unjudged = inputs.length - verdicts.length;
+  opts.log(
+    `Visual review round ${round}/${config.judgeRounds}: ${verdicts.length - failed.length}/${inputs.length} ` +
+      `frames clean ($${costUsd.toFixed(2)})` +
+      (kept.size ? `, ${kept.size} unchanged since the last round` : "") +
+      (unjudged ? `, ${unjudged} not reviewed${error ? ` (${error})` : ""}` : ""),
+  );
+  return {
+    ok: failed.length === 0,
+    frames: verdicts,
+    costUsd,
+    detail: describeVerdicts(verdicts, round, config.judgeRounds),
+  };
+}
+
+type BatchResult = { verdicts: FrameVerdict[]; costUsd: number; error?: string };
+
+/** One blind, read-only session over a few frames. Never throws. */
+async function judgeBatch(
+  projectDir: string,
+  inputs: JudgeInput[],
+  opts: { canvas: string; captions?: boolean; abort: AbortController; budgetUsd: number },
+): Promise<BatchResult> {
   const options: Options = {
     cwd: projectDir,
     model: config.judgeModel,
     effort: config.judgeEffort,
-    abortController: abort,
-    maxBudgetUsd: config.judgeBudgetUsd,
+    abortController: opts.abort,
+    maxBudgetUsd: opts.budgetUsd,
     maxTurns: inputs.length + 6,
     // Blind: no user settings, no skills, no project CLAUDE.md, no MCP.
     settingSources: [],
+    // Only the servers named here. A signed-in user's claude.ai connectors
+    // (mail, issue tracker, drive) load by default, and their tool descriptions
+    // came to ~130k tokens in front of a review that only reads pictures.
+    strictMcpConfig: true,
     tools: ["Read"],
     allowedTools: ["Read"],
     permissionMode: "dontAsk",
@@ -323,28 +444,7 @@ export async function runJudge(
     }
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
-  } finally {
-    opts.signal.removeEventListener("abort", onAbort);
   }
-
-  const verdicts = parseVerdicts(structured, inputs.map((i) => i.frame));
-  if (error || !verdicts.length) {
-    const why = error ?? "no verdicts returned";
-    opts.log(`Visual review skipped — ${why} ($${costUsd.toFixed(2)})`);
-    return { ok: true, frames: [], costUsd, error: why, detail: "Visual review skipped." };
-  }
-
-  const round = state.rounds + 1;
-  writeJudgeState(projectDir, { rounds: round, last: verdicts });
-  const failed = failures(verdicts);
-  opts.log(
-    `Visual review round ${round}/${config.judgeRounds}: ${inputs.length - failed.length}/${inputs.length} ` +
-      `frames clean ($${costUsd.toFixed(2)})`,
-  );
-  return {
-    ok: failed.length === 0,
-    frames: verdicts,
-    costUsd,
-    detail: describeVerdicts(verdicts, round, config.judgeRounds),
-  };
+  const verdicts = error ? [] : parseVerdicts(structured, inputs.map((i) => i.frame));
+  return { verdicts, costUsd, error };
 }

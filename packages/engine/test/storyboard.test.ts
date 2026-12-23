@@ -53,6 +53,9 @@ describe("isStale", () => {
     touch(dir, "compositions/frames/f01.html", "<div></div>");
     setMtime(path.join(dir, "index.html"), 60_000);
     setMtime(path.join(dir, "compositions/frames/f01.html"), 60_000);
+    // Writing a file also touches its directory.
+    setMtime(path.join(dir, "compositions/frames"), 60_000);
+    setMtime(path.join(dir, "compositions"), 60_000);
     const manifest: StoryboardManifest = {
       capturedAt: new Date().toISOString(),
       capturedAtMs: Date.now() - 30_000,
@@ -86,6 +89,36 @@ describe("isStale", () => {
     const other = projectWithFrame();
     fs.rmSync(path.join(other.dir, "compositions/frames/f01.html"));
     expect(isStale(other.dir, other.manifest)).toBe(true);
+  });
+
+  it("goes stale when an asset, a shared style or a sub-composition changes", () => {
+    for (const file of ["assets/logo.png", "theme.css", "compositions/captions.html"]) {
+      const { dir, manifest } = projectWithFrame();
+      touch(dir, file, "new");
+      expect(isStale(dir, manifest), file).toBe(true);
+    }
+  });
+
+  it("goes stale when an asset is deleted, or the still itself is missing", () => {
+    const { dir, manifest } = projectWithFrame();
+    touch(dir, "assets/a.png");
+    setMtime(path.join(dir, "assets/a.png"), 60_000);
+    setMtime(path.join(dir, "assets"), 60_000);
+    setMtime(path.join(dir, "compositions"), 60_000);
+    expect(isStale(dir, manifest)).toBe(false);
+    fs.rmSync(path.join(dir, "assets/a.png"));
+    expect(isStale(dir, manifest)).toBe(true);
+
+    const other = projectWithFrame();
+    other.manifest.frames[0]!.image = "storyboard/frame-00-at-3.3s.png";
+    expect(isStale(other.dir, other.manifest)).toBe(true);
+  });
+
+  it("ignores files no still is drawn from", () => {
+    const { dir, manifest } = projectWithFrame();
+    touch(dir, "renders/out.mp4");
+    touch(dir, "REVIEW.md");
+    expect(isStale(dir, manifest)).toBe(false);
   });
 
   it("is stale when the project itself is gone", () => {

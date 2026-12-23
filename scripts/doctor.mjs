@@ -49,7 +49,11 @@ if (process.env.ANTHROPIC_API_KEY) {
 
 // ── skills ──────────────────────────────────────────────────────────────────
 const skillsDir = path.join(os.homedir(), ".claude", "skills");
-const REQUIRED = ["hyperframes", "hyperframes-core", "hyperframes-cli", "media-use"];
+// `hyperframes-core` and the per-workflow skills were folded into `hyperframes`
+// upstream, so requiring them would fail a machine that is up to date.
+const REQUIRED = ["hyperframes", "hyperframes-cli", "media-use"];
+// Marks a skill pack new enough to have the reference files the engine points at.
+const MOTION_GUIDE = path.join(skillsDir, "hyperframes", "references", "motion.md");
 if (!fs.existsSync(skillsDir)) {
   fail("skills", `${skillsDir} not found — run \`npx hyperframes skills update\``);
 } else {
@@ -60,6 +64,9 @@ if (!fs.existsSync(skillsDir)) {
   } else {
     const workflows = [...present].filter((s) => s.startsWith("hyperframes") || s === "media-use");
     ok("skills", `${workflows.length} hyperframes skills installed`);
+  }
+  if (!fs.existsSync(MOTION_GUIDE)) {
+    warn("motion", "the hyperframes skill is an old version; run `npx hyperframes skills update`");
   }
 }
 
@@ -74,7 +81,7 @@ try {
 }
 
 // ── hyperframes CLI ─────────────────────────────────────────────────────────
-const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.8.153";
+const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.64";
 try {
   const { stdout } = await run("npx", ["--yes", `hyperframes@${version}`, "--version"], {
     timeout: 180_000,

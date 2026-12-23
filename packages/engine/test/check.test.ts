@@ -1,14 +1,36 @@
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/config", () => import("./helpers/tmp-config"));
 
+const spawned: string[][] = [];
+let reports: unknown[] = [];
+vi.mock("node:child_process", () => ({
+  spawn: (_cmd: string, args: string[]) => {
+    spawned.push(args);
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+    });
+    const body = JSON.stringify(reports.shift());
+    setImmediate(() => {
+      child.stdout.emit("data", Buffer.from(body));
+      child.emit("close", 0);
+    });
+    return child;
+  },
+}));
+
+import { ROOT } from "../src/config";
 import {
   checkArgs,
   checkPassed,
   describeFindings,
+  missedDeadline,
   parseCheckReport,
+  runCheck,
 } from "../src/check";
 
 const fixture = JSON.parse(
@@ -133,5 +155,71 @@ describe("describeFindings", () => {
     expect(text).toContain("did not run, so this is a failure");
     expect(text).toContain("### compositions/frames/01-question.html");
     expect(text).toContain("font_unavailable (error) line 12");
+  });
+});
+
+describe("a check that runs out of time", () => {
+  /** The report the CLI wrote on a sound 180 s video with eight footage plates. */
+  const deadline = {
+    ok: false,
+    browserSkipped: true,
+    runtime: {
+      errorCount: 1,
+      warningCount: 0,
+      findings: [
+        {
+          code: "check_runtime_failure",
+          severity: "error",
+          message: "Check did not finish within its deadline.",
+          selector: "[data-composition-id]",
+          sourceFile: "index.html",
+          time: 0,
+        },
+      ],
+    },
+  };
+  const run = async (queue: unknown[]) => {
+    spawned.length = 0;
+    reports = queue;
+    const log: string[] = [];
+    const result = await runCheck(ROOT, {
+      captions: false,
+      signal: new AbortController().signal,
+      log: (l) => log.push(l),
+    });
+    return { result, log };
+  };
+
+  it("is told apart from a composition error", () => {
+    expect(missedDeadline(parseCheckReport(deadline))).toBe(true);
+    expect(missedDeadline(parseCheckReport(fixture))).toBe(false);
+    expect(missedDeadline(parseCheckReport({ ok: true }))).toBe(false);
+    // A real error next to it is still worth fixing first.
+    const both = { ...deadline, lint: { errorCount: 1, findings: [{ code: "x", severity: "error", message: "m" }] } };
+    expect(missedDeadline(parseCheckReport(both))).toBe(false);
+  });
+
+  it("is retried once, lighter, without involving the agent", async () => {
+    const { result } = await run([deadline, { ok: true }]);
+    expect(result.ok).toBe(true);
+    expect(spawned).toHaveLength(2);
+    expect(spawned[0]).not.toContain("--timeout");
+    expect(spawned[1]).toContain("--timeout");
+    expect(spawned[1]![spawned[1]!.indexOf("--max-transition-samples") + 1]).toBe("10");
+  });
+
+  it("hands over real findings from the retry", async () => {
+    const { result } = await run([deadline, fixture]);
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("text_occluded");
+  });
+
+  it("then names the cause instead of a phantom runtime error", async () => {
+    fs.writeFileSync(path.join(ROOT, "index.html"), "<video></video>".repeat(8));
+    const { result } = await run([deadline, deadline]);
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/8 separate `<video>` elements/);
+    expect(result.detail).toMatch(/do not bisect/);
+    expect(result.detail).not.toContain("check_runtime_failure");
   });
 });

@@ -33,7 +33,7 @@ Create and queue a job.
 Only `prompt` is required. → `201` with the `Job`, or `400 { error }`.
 
 Validation (`parseSpec`): prompt non-empty and ≤ 8000 chars; `workflow` in
-`WORKFLOWS`; `aspect` in `ASPECTS`; `seconds` between 5 and 180; `sourceUrl`
+`WORKFLOWS`; `aspect` in `ASPECTS`; `seconds` between 5 and `FILMWRIGHT_MAX_SECONDS` (180), or `"auto"`; `sourceUrl`
 `http(s)` if present.
 
 ### `GET /api/jobs/{id}`

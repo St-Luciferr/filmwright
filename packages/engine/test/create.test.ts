@@ -7,6 +7,7 @@ vi.mock("../src/config", () => import("./helpers/tmp-config"));
 import { ROOT } from "../src/config";
 import {
   SpecError,
+  changeSpec,
   createJob,
   createRenderJob,
   createRevision,
@@ -61,6 +62,10 @@ describe("parseSpec", () => {
     expect(() => parseSpec({ prompt: "p", seconds: "abc" })).toThrow(/between 5 and 180/);
     expect(parseSpec({ prompt: "p", seconds: 29.6 }).seconds).toBe(30);
     expect(parseSpec({ prompt: "p", seconds: "60" }).seconds).toBe(60);
+  });
+
+  it("accepts an auto length", () => {
+    expect(parseSpec({ prompt: "p", seconds: "auto" }).seconds).toBe("auto");
   });
 
   it("requires source URLs to be http(s)", () => {
@@ -206,11 +211,18 @@ describe("createRevision", () => {
       j.status = "succeeded";
       j.videoPath = "x.mp4";
     }))!;
-    const revision = await createRevision(rendered, [], { seconds: rendered.spec.seconds + 5 });
-    expect(revision.spec.seconds).toBe(rendered.spec.seconds + 5);
+    const revision = await createRevision(rendered, [], { seconds: 30 });
+    expect(revision.spec.seconds).toBe(30);
     expect(revision.appliedNotes).toHaveLength(1);
-    expect(revision.appliedNotes?.[0].text).toMatch(/length \d+s → \d+s/);
+    expect(revision.appliedNotes?.[0]?.text).toMatch(/length \d+s → \d+s/);
     await expect(createRevision(rendered, [note], { aspect: "1:1" })).rejects.toThrow(/Start over/);
     await updateJob(revision.id, (j) => (j.status = "cancelled"));
+  });
+
+  it("can change a fixed length to auto, and back", () => {
+    const auto = changeSpec(makeSpec(), { seconds: "auto" }, { keepsFrames: true });
+    expect(auto.spec.seconds).toBe("auto");
+    expect(auto.changed).toEqual(["length 25s → auto"]);
+    expect(changeSpec(auto.spec, { seconds: 30 }, { keepsFrames: true }).changed).toEqual(["length auto → 30s"]);
   });
 });

@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { config } from "./config";
-import { buildStoryboard } from "./storyboard";
+import type { RunClock } from "./clock";
+import { buildStoryboard, isStale, readManifest } from "./storyboard";
 import {
   appendEvent,
   clearPending,
@@ -33,6 +34,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * processes, and the job directory is already the channel between them.
  */
 async function waitForAnswer(
+  jobId: string,
+  interaction: Interaction,
+  ctx: InteractContext,
+): Promise<InteractionAnswer> {
+  // A person thinking is not the run being slow, so it does not spend the
+  // run's own time limit (see clock.ts). The grace below still bounds it.
+  ctx.clock?.pause();
+  try {
+    return await pollForAnswer(jobId, interaction, ctx);
+  } finally {
+    ctx.clock?.resume();
+  }
+}
+
+async function pollForAnswer(
   jobId: string,
   interaction: Interaction,
   ctx: InteractContext,
@@ -112,15 +128,18 @@ export async function runReviewGate(opts: {
   // render, and the platform captures it rather than the agent so the stills
   // always correspond to what is actually on the timeline.
   if (stage === "pre-render") {
+    // The visual judge has usually just captured these. `isStale` covers every
+    // file the stills are drawn from, so a current set is shown as it is rather
+    // than spending another 36-80 s capturing the same pictures.
+    const current = !isStale(projectDir, await readManifest(projectDir));
     await appendEvent(jobId, {
       kind: "log",
-      message: "Capturing frame stills for review…",
+      message: current
+        ? "Frame stills are current — using them for review."
+        : "Capturing frame stills for review…",
     });
     try {
-      interaction.storyboard = await buildStoryboard(projectDir, {
-        signal: ctx.signal,
-        force: true,
-      });
+      interaction.storyboard = await buildStoryboard(projectDir, { signal: ctx.signal });
     } catch (err) {
       await appendEvent(jobId, {
         kind: "error",
@@ -148,6 +167,8 @@ export type InteractContext = {
   signal: AbortSignal;
   abort: () => void;
   parked: Interaction | null;
+  /** The run's time limit, paused while a question is open. */
+  clock?: Pick<RunClock, "pause" | "resume">;
 };
 
 const textResult = (text: string) => ({

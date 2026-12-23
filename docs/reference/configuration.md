@@ -21,15 +21,15 @@ overrides for one run. Values are parsed in `packages/engine/src/config.ts`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `FILMWRIGHT_MODEL` | `claude-opus-5-5` | Model that orchestrates the run: script, storyboard, media, dispatch, fixes. |
+| `FILMWRIGHT_MODEL` | `claude-opus-5-6` | Model that orchestrates the run: script, storyboard, media, dispatch, fixes. |
 | `FILMWRIGHT_EFFORT` | `high` | `low` · `medium` · `high` · `xhigh` · `max`. Controls reasoning depth and spend for the orchestrator. |
-| `FILMWRIGHT_WORKER_MODEL` | `claude-sonnet-5-5` | Model each frame worker authors with ([ADR-0016](../adr/0016-engine-defined-frame-workers.md)). A hypothesis to compare against `claude-opus-5-5` on the same briefs. |
+| `FILMWRIGHT_WORKER_MODEL` | `claude-sonnet-5-6` | Model each frame worker authors with ([ADR-0016](../adr/0016-engine-defined-frame-workers.md)). A hypothesis to compare against `claude-opus-5-6` on the same briefs. |
 | `FILMWRIGHT_WORKER_EFFORT` | `medium` | Effort for one frame worker. |
-| `FILMWRIGHT_WORKER_CONCURRENCY` | `4` | How many frame workers run at once. Passed to the SDK as `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`; spawn depth is fixed at 1. |
+| `FILMWRIGHT_WORKER_CONCURRENCY` | `8` | How many frame workers run at once. Lower it if you hit rate limits. Passed to the SDK as `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`; spawn depth is fixed at 1. |
 | `FILMWRIGHT_WORKER_MAX_TURNS` | `40` | Turn cap for one worker. A frame that needs more is stuck. |
-| `FILMWRIGHT_SKILLS_DIR` | `~/.claude/skills` | Where the HyperFrames skills live. The frame packet builder and worker contract are read from here. |
+| `FILMWRIGHT_SKILLS_DIR` | `~/.claude/skills` | Where the HyperFrames skills live. |
 | `FILMWRIGHT_MAX_BUDGET_USD` | `25` | Hard per-run ceiling, enforced by the SDK. See [costs](../operations/costs.md). |
-| `FILMWRIGHT_TIMEOUT_MINUTES` | `90` | Hard per-run wall-clock ceiling. Aborts the session. |
+| `FILMWRIGHT_TIMEOUT_MINUTES` | `90` | Hard per-run ceiling on working time. Aborts the session. Time spent waiting for a person's answer is not counted ([ADR-0018](../adr/0018-spend-time-only-on-what-changed.md)). |
 | `FILMWRIGHT_AUTO_CONTINUE` | `0` | How many times the worker may continue a failed run by itself, reusing the work on disk. Off by default — each attempt costs money. Never applied to a budget or timeout stop, which would hit the same ceiling again, nor to a failure that left nothing on disk. |
 
 ## Workflow
@@ -39,10 +39,10 @@ overrides for one run. Values are parsed in `packages/engine/src/config.ts`.
 | `FILMWRIGHT_PROMPT_CACHE_TTL` | `auto` | `5m`, `1h` or `auto`. `auto` keeps the authoring session's prompt cache for an hour on interactive runs, which wait at review gates longer than the 5-minute default; unattended runs use the SDK default. One-hour cache writes cost more per token, so this only pays when sessions pause. |
 | `FILMWRIGHT_MEDIA_CACHE` | `~/.cache/filmwright` | Where synthesised voice lines and the Kenney SFX library are kept between runs. |
 | `FILMWRIGHT_JUDGE` | `true` | Run the blind visual judge after check passes: one read-only session compares a still of each frame to its storyboard block. Failures go back as a per-frame change list. Never replaces the pre-render gate, and a judge that cannot run never blocks a render. |
-| `FILMWRIGHT_JUDGE_MODEL` | `claude-opus-5-5` | Model the judge runs on. |
+| `FILMWRIGHT_JUDGE_MODEL` | `claude-opus-5-6` | Model the judge runs on. |
 | `FILMWRIGHT_JUDGE_EFFORT` | `medium` | Effort for the judge. |
 | `FILMWRIGHT_JUDGE_ROUNDS` | `2` | Repair rounds the judge may ask for per project before leaving remaining notes to the person at the gate. Tracked in `.hyperframes/judge.json`. |
-| `FILMWRIGHT_JUDGE_BUDGET_USD` | `1.5` | Ceiling on one judging round. |
+| `FILMWRIGHT_JUDGE_BUDGET_USD` | `1.5` | Ceiling on one judging round, shared by its parallel sessions. A long video gets at least $0.12 a frame, so it can go over this past 12 frames. |
 | `FILMWRIGHT_CHECK_STRICT` | `false` | Fail the check stage on warnings as well as errors ([ADR-0017](../adr/0017-check-findings-as-evidence.md)). |
 | `FILMWRIGHT_DURATION_TOLERANCE` | `0.2` | How far the wired timeline may sit from the brief's target length, as a fraction of it (floor: 2s). Checked before the render, and stated to the agent up front. Calibrated in [ADR-0015](../adr/0015-engine-driven-stage-machine.md) — at `0.1` it fires on craft variance. |
 
@@ -60,7 +60,7 @@ overrides for one run. Values are parsed in `packages/engine/src/config.ts`.
 | Variable | Default | Notes |
 |---|---|---|
 | `FILMWRIGHT_RENDERER` | `local` | Driver name. Unknown values fail loudly, listing valid ones. |
-| `FILMWRIGHT_HYPERFRAMES_VERSION` | `0.8.153` | Pinned into each generated project's `package.json`, so it re-renders identically later. |
+| `FILMWRIGHT_HYPERFRAMES_VERSION` | `0.10.64` | Pinned into each generated project's `package.json`, so it re-renders identically later. |
 
 ## Media
 

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { quietCliLog } from "./cli-log";
 import { ROOT, config, hyperframes } from "./config";
 import { childEnv } from "./env";
 import { findRender } from "./stages";
@@ -107,7 +108,7 @@ export const localRenderer: Renderer = {
         "npx",
         ["--yes", hyperframes, "render", "."],
         projectDir,
-        onLine,
+        quietCliLog(onLine),
         signal,
       );
       const output = findRender(projectDir);

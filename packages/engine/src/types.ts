@@ -20,13 +20,17 @@ export const ASPECTS = {
 } as const;
 export type Aspect = keyof typeof ASPECTS;
 
+/** "25s", or "auto" when the length follows the content. */
+export const formatLength = (seconds: VideoSpec["seconds"]): string =>
+  seconds === "auto" ? "auto" : `${seconds}s`;
+
 /** What the user asked for. Everything the pipeline needs to start. */
 export type VideoSpec = {
   prompt: string;
   workflow: Workflow;
   aspect: Aspect;
-  /** Target length in seconds. */
-  seconds: number;
+  /** Target length in seconds, or "auto" to let the content decide. */
+  seconds: number | "auto";
   destination: string;
   language: string;
   narration: boolean;
