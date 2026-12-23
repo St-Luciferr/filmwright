@@ -58,6 +58,14 @@ try {
       if (t.length < 120 && t.indexOf("Describe a change to the agent") >= 0 &&
           t.indexOf("Record a gesture") >= 0 && b.style.display !== "none") b.style.display = "none";
     }
+    // From 0.10 the prompts are a list of buttons in the empty inspector.
+    var buttons = document.querySelectorAll("button");
+    for (var j = 0; j < buttons.length; j++) {
+      var list = buttons[j].parentElement, u = list ? list.textContent || "" : "";
+      if ((buttons[j].textContent || "").indexOf("Describe a change to the agent") === 0 &&
+          u.length < 250 && u.indexOf("Browse the motion library") >= 0 &&
+          list.style.display !== "none") list.style.display = "none";
+    }
   }
   var queued = false;
   new MutationObserver(function () {
@@ -68,6 +76,22 @@ try {
 })();
 </script>`;
 
+/**
+ * The request's headers as the Studio expects them. It compares `Origin` and
+ * `Referer` with its own address, so those naming this proxy are translated
+ * along with `Host`. Any other origin goes through as it is, to be refused.
+ */
+function upstreamHeaders(given) {
+  const headers = { ...given, host: `127.0.0.1:${upstream}` };
+  const own = `http://${given.host}`.toLowerCase();
+  const theirs = `http://127.0.0.1:${upstream}`;
+  if (headers.origin?.toLowerCase() === own) headers.origin = theirs;
+  if (headers.referer?.toLowerCase().startsWith(`${own}/`)) {
+    headers.referer = theirs + headers.referer.slice(own.length);
+  }
+  return headers;
+}
+
 function forbidden(res, why) {
   res.writeHead(403, { "content-type": "text/plain" });
   res.end(why);
@@ -75,7 +99,7 @@ function forbidden(res, why) {
 
 const server = http.createServer((req, res) => {
   if (!hostOk(req.headers.host)) return forbidden(res, "This editor only answers localhost.");
-  const headers = { ...req.headers, host: `127.0.0.1:${upstream}` };
+  const headers = upstreamHeaders(req.headers);
   // The page is rewritten, so ask for it uncompressed.
   delete headers["accept-encoding"];
   const up = http.request(
@@ -116,10 +140,12 @@ const server = http.createServer((req, res) => {
 server.on("upgrade", (req, socket, head) => {
   if (!hostOk(req.headers.host)) return socket.destroy();
   const up = net.connect(upstream, "127.0.0.1", () => {
+    const sent = upstreamHeaders(req.headers);
     const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const name = req.rawHeaders[i];
-      lines.push(`${name}: ${name.toLowerCase() === "host" ? `127.0.0.1:${upstream}` : req.rawHeaders[i + 1]}`);
+      const rewritten = /^(host|origin|referer)$/i.test(name) ? sent[name.toLowerCase()] : undefined;
+      lines.push(`${name}: ${rewritten ?? req.rawHeaders[i + 1]}`);
     }
     up.write(`${lines.join("\r\n")}\r\n\r\n`);
     if (head?.length) up.write(head);

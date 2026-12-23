@@ -143,7 +143,7 @@ export const config = {
   /** Pinned into every generated project so re-renders stay reproducible. */
   hyperframesVersion: pinnedVersion(
     process.env.FILMWRIGHT_HYPERFRAMES_VERSION,
-    "0.10.64",
+    "0.10.66",
   ),
   /** Which renderer driver to use. */
   renderer: process.env.FILMWRIGHT_RENDERER ?? "local",

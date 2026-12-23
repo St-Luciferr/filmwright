@@ -33,9 +33,10 @@ loadDotEnv();
 
 
 // ── node ────────────────────────────────────────────────────────────────────
-const major = Number(process.versions.node.split(".")[0]);
-if (major >= 20) ok("node", process.version);
-else fail("node", `${process.version} — need 20 or newer`);
+const [major, minor] = process.versions.node.split(".").map(Number);
+// The minimum HyperFrames 0.10 runs on.
+if (major > 22 || (major === 22 && minor >= 19)) ok("node", process.version);
+else fail("node", `${process.version} — need 22.19 or newer (with nvm: \`nvm install && nvm use\`)`);
 
 // ── auth ────────────────────────────────────────────────────────────────────
 const credentials = path.join(os.homedir(), ".claude", ".credentials.json");
@@ -81,7 +82,7 @@ try {
 }
 
 // ── hyperframes CLI ─────────────────────────────────────────────────────────
-const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.64";
+const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.66";
 try {
   const { stdout } = await run("npx", ["--yes", `hyperframes@${version}`, "--version"], {
     timeout: 180_000,

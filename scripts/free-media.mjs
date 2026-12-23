@@ -916,7 +916,7 @@ async function cmdVoice(args) {
   if (args["text-file"]) text = await fsp.readFile(args["text-file"], "utf8");
   if (!text || !String(text).trim()) die("--text or --text-file is required");
 
-  const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.64";
+  const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.66";
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
 
   // Same line, voice, speed and CLI version → same audio. A resumed run or a

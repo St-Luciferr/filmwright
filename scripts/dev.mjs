@@ -12,30 +12,35 @@ import { fileURLToPath } from "node:url";
 // import.meta.dirname added in Node 20; fall back for Node 18
 const __dirname = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url));
 
-// Re-exec under fnm's latest Node when the current version is too old.
-// Turbopack spawns workers via process.execPath, so the launcher itself must
-// be the right Node — injecting PATH is not enough.
+// Re-exec under the newest Node that nvm or fnm has when this one is too old for
+// HyperFrames. Turbopack spawns workers via process.execPath, so the launcher
+// itself must be the right Node — injecting PATH is not enough.
 {
-  const major = Number(process.versions.node.split(".")[0]);
-  if (major < 22) {
-    const fnmDir = process.env.FNM_DIR
-      ?? path.join(os.homedir(), ".local", "share", "fnm");
-    const versionsDir = path.join(fnmDir, "node-versions");
-    if (fs.existsSync(versionsDir)) {
-      const latest = fs.readdirSync(versionsDir)
-        .filter(v => Number(v.replace(/^v/, "").split(".")[0]) >= 22)
-        .sort().reverse()[0];
-      if (latest) {
-        const node22 = path.join(versionsDir, latest, "installation", "bin", "node");
-        if (fs.existsSync(node22)) {
-          const result = spawnSync(node22, process.argv.slice(1), {
-            stdio: "inherit",
-            env: { ...process.env, PATH: `${path.dirname(node22)}:${process.env.PATH}` },
-          });
-          process.exit(result.status ?? 0);
-        }
-      }
+  const parse = (v) => v.replace(/^v/, "").split(".").map(Number);
+  const enough = ([major, minor]) => major > 22 || (major === 22 && minor >= 19);
+  if (!enough(parse(process.versions.node))) {
+    const home = os.homedir();
+    const roots = [
+      [path.join(process.env.NVM_DIR ?? path.join(home, ".nvm"), "versions", "node"), "bin"],
+      [path.join(process.env.FNM_DIR ?? path.join(home, ".local", "share", "fnm"), "node-versions"), "installation/bin"],
+    ];
+    const newest = roots
+      .flatMap(([dir, bin]) =>
+        fs.existsSync(dir)
+          ? fs.readdirSync(dir).map((v) => ({ version: parse(v), node: path.join(dir, v, bin, "node") }))
+          : [],
+      )
+      .filter((c) => enough(c.version) && fs.existsSync(c.node))
+      .sort((a, b) => b.version[0] - a.version[0] || b.version[1] - a.version[1] || b.version[2] - a.version[2])[0];
+    if (newest) {
+      console.log(`Node ${process.version} is too old for HyperFrames; using v${newest.version.join(".")}.`);
+      const result = spawnSync(newest.node, process.argv.slice(1), {
+        stdio: "inherit",
+        env: { ...process.env, PATH: `${path.dirname(newest.node)}:${process.env.PATH}` },
+      });
+      process.exit(result.status ?? 0);
     }
+    console.warn(`Node ${process.version} is too old: HyperFrames needs 22.19 or newer.`);
   }
 }
 

@@ -38,7 +38,7 @@ what is running), a searchable library, a guided new-video form, a live job page
 with frame-by-frame review, and a health page that preflights every provider.
 
 Needs `ffmpeg`, Python 3.10+ and [uv](https://docs.astral.sh/uv/) on top of
-Node 20+; full list in
+Node 22.19+; full list in
 [getting started](docs/user-guide/01-getting-started.md). No media account of
 any kind — no HeyGen, no ElevenLabs, no OpenAI.
 
@@ -243,7 +243,7 @@ The values worth knowing: `FILMWRIGHT_MAX_BUDGET_USD` (25), `FILMWRIGHT_TIMEOUT_
 
 ## Requirements
 
-- **Node.js 20+**
+- **Node.js 22.19+** (HyperFrames needs it; `.nvmrc` names the version this is developed on)
 - **Claude Code, signed in** (or `ANTHROPIC_API_KEY`)
 - **HyperFrames skills** at `~/.claude/skills` — `npx hyperframes skills update`
 - `ffmpeg` is optional; the CLI fetches its own build if missing

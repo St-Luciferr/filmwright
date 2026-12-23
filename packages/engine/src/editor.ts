@@ -162,7 +162,13 @@ export async function openEditor(
   const existing = readSession(projectDir);
   if (existing) {
     for (let i = 0; i < 3; i++) {
-      if (await serving(projectDir, existing.port)) return existing;
+      if (await serving(projectDir, existing.port)) {
+        // The link in the session lasts an hour; the preview prints a new one.
+        const link = await startStudio(projectDir, existing.studioPort);
+        const session = { ...existing, url: editorUrl(projectDir, existing.port, link) };
+        writeSession(projectDir, session);
+        return session;
+      }
       await new Promise((r) => setTimeout(r, 1000));
     }
     // Gone for good. Close it properly, which records what was changed in it, then start afresh.
@@ -177,17 +183,7 @@ export async function openEditor(
     snapshot[rel] = fs.readFileSync(path.join(projectDir, rel), "utf8");
   }
   const studioPort = await freePort();
-  try {
-    await run(
-      "npx",
-      ["--yes", hyperframes, "preview", ".", "--background", "--no-open", "--port", String(studioPort)],
-      { cwd: projectDir, env: env(), timeout: 180_000, maxBuffer: 1 << 22 },
-    );
-  } catch (err) {
-    throw new EditorError(
-      `The editor did not start: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`,
-    );
-  }
+  const link = await startStudio(projectDir, studioPort);
   const port = await freePort(studioPort);
   // Detached, like the Studio's own `--background`: a studio restart (every
   // dev-server reload) must not take the open editor with it.
@@ -212,13 +208,48 @@ export async function openEditor(
     studioPort,
     port,
     proxyPid: proxy.pid,
-    url: `http://localhost:${port}/#project/${encodeURIComponent(path.basename(projectDir))}`,
+    url: editorUrl(projectDir, port, link),
     openedAt: new Date().toISOString(),
     snapshot,
   };
-  fs.mkdirSync(path.join(projectDir, ".hyperframes"), { recursive: true });
-  fs.writeFileSync(path.join(projectDir, SESSION), JSON.stringify(session));
+  writeSession(projectDir, session);
   return session;
+}
+
+/**
+ * The access code in the link `hyperframes preview` prints, if it has one.
+ *
+ * From 0.10 the preview answers only that link, so that other pages and
+ * programs on the machine cannot edit the project. 0.8 prints a bare address.
+ */
+export const studioLinkCode = (output: string): string | undefined =>
+  /[?&]hf_key=([\w.~-]+)/.exec(output)?.[1];
+
+/** Start the Studio, or ask the one already running on this port for a new link. */
+async function startStudio(projectDir: string, port: number): Promise<string | undefined> {
+  try {
+    const { stdout, stderr } = await run(
+      "npx",
+      ["--yes", hyperframes, "preview", ".", "--background", "--no-open", "--port", String(port)],
+      { cwd: projectDir, env: env(), timeout: 180_000, maxBuffer: 1 << 22 },
+    );
+    return studioLinkCode(`${stdout}\n${stderr}`);
+  } catch (err) {
+    throw new EditorError(
+      `The editor did not start: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`,
+    );
+  }
+}
+
+const editorUrl = (projectDir: string, port: number, code?: string): string =>
+  `http://localhost:${port}/${code ? `?hf_key=${code}` : ""}#project/${encodeURIComponent(path.basename(projectDir))}`;
+
+/** Readable by this user only: the URL carries the Studio's access code. */
+function writeSession(projectDir: string, session: EditorSession) {
+  const file = path.join(projectDir, SESSION);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(session), { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
 }
 
 async function stopStudio(projectDir: string, proxyPid?: number) {

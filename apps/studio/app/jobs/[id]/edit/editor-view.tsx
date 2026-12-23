@@ -18,6 +18,17 @@ type Phase =
   | { kind: "lost" };
 
 /**
+ * The editor under the name this page was opened with. `localhost` inside
+ * `127.0.0.1` is another site to the browser, which then withholds the cookie
+ * the editor signs its requests with.
+ */
+function onThisHost(url: string): string {
+  const u = new URL(url);
+  if (window.location.hostname === "127.0.0.1") u.hostname = "127.0.0.1";
+  return u.href;
+}
+
+/**
  * The timeline editor, inside the studio.
  *
  * The editor is HyperFrames' own Studio, served through `scripts/editor-proxy.mjs`
@@ -39,10 +50,11 @@ export function EditorView({ job }: { job: Job }) {
       try {
         const s = await api<State>(url);
         if (cancelled) return;
-        if (s.open && s.responding && s.url) return setPhase({ kind: "open", url: s.url });
         if (s.refused) return setPhase({ kind: "refused", why: s.refused });
+        // Also when it is already open: that returns the same editor with a
+        // fresh link, since the one it was opened with expires.
         const opened = await postJson<State>(url, {}, "Could not open the editor.");
-        if (!cancelled && opened.url) setPhase({ kind: "open", url: opened.url });
+        if (!cancelled && opened.url) setPhase({ kind: "open", url: onThisHost(opened.url) });
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
       }

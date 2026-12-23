@@ -2,7 +2,7 @@
 
 ## What you need
 
-- **Node.js 20 or newer.**
+- **Node.js 22.19 or newer.** HyperFrames refuses to run on anything older.
 - **Claude Code, already signed in.** The platform reuses your existing login at
   `~/.claude/.credentials.json`. An `ANTHROPIC_API_KEY` works too, if you would
   rather bill a key than your subscription.
@@ -67,11 +67,11 @@ endpoints with no key and no client to install.
 Everything generation depends on but cannot install for you:
 
 ```
-  ✔ node           v22.17.1
+  ✔ node           v26.15.1
   ✔ auth           using the Claude Code login in ~/.claude
   ✔ skills         9 hyperframes skills installed
   ✔ npx            11.5.1
-  ✔ hyperframes    0.10.64
+  ✔ hyperframes    0.10.66
   ✔ ffmpeg         on PATH
   ✔ ffprobe        on PATH
   ✔ python3        on PATH

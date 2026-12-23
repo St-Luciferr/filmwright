@@ -22,7 +22,7 @@ const NPX_HYPERFRAMES =
   /\bnpx((?:\s+(?:--yes|-y))*)\s+hyperframes(?:@[^\s'"`;|&)]+)?(?=[\s'"`;|&)]|$)/g;
 
 const MUTATING =
-  /\bhyperframes(?:@[^\s'"`;|&)]+)?\s+(?:skills\s+(?:update|install|add)|upgrade)\b/;
+  /\bhyperframes(?:@[^\s'"`;|&)]+)?\s+(?:skills\s+(?:update|install|add)|upgrade|update)\b/;
 
 export type PinOutcome = { kind: "deny"; reason: string };
 

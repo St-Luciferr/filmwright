@@ -60,7 +60,7 @@ overrides for one run. Values are parsed in `packages/engine/src/config.ts`.
 | Variable | Default | Notes |
 |---|---|---|
 | `FILMWRIGHT_RENDERER` | `local` | Driver name. Unknown values fail loudly, listing valid ones. |
-| `FILMWRIGHT_HYPERFRAMES_VERSION` | `0.10.64` | Pinned into each generated project's `package.json`, so it re-renders identically later. |
+| `FILMWRIGHT_HYPERFRAMES_VERSION` | `0.10.66` | Pinned into each generated project's `package.json`, so it re-renders identically later. |
 
 ## Media
 

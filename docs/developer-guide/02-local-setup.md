@@ -2,7 +2,7 @@
 
 ## Toolchain
 
-- Node.js 20+ (developed on 22.17)
+- Node.js 22.19+ (developed on 26; `nvm use` picks it up from `.nvmrc`)
 - npm workspaces — no other package manager config is present
 - The `hyperframes` CLI is invoked through `npx` at a pinned version, so it is
   never installed globally

@@ -11,10 +11,10 @@ let studio: http.Server;
 let proxy: ChildProcess;
 let port: number;
 
-const get = (pathname: string, host = `localhost:${port}`) =>
+const get = (pathname: string, host = `localhost:${port}`, extra: http.OutgoingHttpHeaders = {}) =>
   new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }>((resolve, reject) => {
     http
-      .get({ host: "127.0.0.1", port, path: pathname, headers: { host } }, (res) => {
+      .get({ host: "127.0.0.1", port, path: pathname, headers: { host, ...extra } }, (res) => {
         let body = "";
         res.on("data", (c) => (body += c));
         res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
@@ -29,7 +29,7 @@ beforeAll(async () => {
       res.end("<!doctype html><html><head><title>HyperFrames Studio</title></head><body></body></html>");
     } else {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ host: req.headers.host }));
+      res.end(JSON.stringify({ host: req.headers.host, origin: req.headers.origin, referer: req.headers.referer }));
     }
   });
   await new Promise<void>((r) => studio.listen(0, "127.0.0.1", r));
@@ -66,6 +66,16 @@ describe("editor proxy", () => {
   it("passes everything else through, addressed to the Studio", async () => {
     const res = await get("/api/projects");
     expect(JSON.parse(res.body).host).toMatch(/^127\.0\.0\.1:\d+$/);
+  });
+
+  it("names the Studio as the origin of its own page's requests, and leaves any other origin alone", async () => {
+    const own = `http://localhost:${port}`;
+    const ours = JSON.parse((await get("/x", undefined, { origin: own, referer: `${own}/a?b` })).body);
+    expect(ours.origin).toBe(`http://${ours.host}`);
+    expect(ours.referer).toBe(`http://${ours.host}/a?b`);
+    const other = "http://attacker.example";
+    const theirs = JSON.parse((await get("/x", undefined, { origin: other, referer: `${other}/` })).body);
+    expect(theirs).toMatchObject({ origin: other, referer: `${other}/` });
   });
 
   it("refuses a request addressed to any other name (DNS rebinding)", async () => {

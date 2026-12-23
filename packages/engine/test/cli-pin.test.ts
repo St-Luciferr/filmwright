@@ -33,6 +33,7 @@ describe("pinHyperframes", () => {
     for (const cmd of [
       "npx hyperframes skills update product-launch-video 2>&1 | tail -5",
       "npx --yes hyperframes@latest upgrade --project .",
+      `npx --yes hyperframes@${V} update`,
       `npx --yes hyperframes@${V} skills install general-video`,
     ]) {
       const r = pinHyperframes(cmd, V);
