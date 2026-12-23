@@ -173,6 +173,8 @@ export const config = {
    * is told this number up front, which none of those runs were.
    */
   durationTolerance: num("FILMWRIGHT_DURATION_TOLERANCE", 0.2),
+  /** Maximum allowed video length in seconds. Raise via FILMWRIGHT_MAX_SECONDS in .env. */
+  maxSeconds: num("FILMWRIGHT_MAX_SECONDS", 180),
   /** Ask-and-review by default on new jobs. */
   interactiveByDefault: process.env.FILMWRIGHT_INTERACTIVE !== "false",
   /**
