@@ -191,6 +191,11 @@ export async function runAuthoringSession(opts: {
     settingSources: ["user", "project"],
     skills: "all",
     tools: { type: "preset", preset: "claude_code" },
+    // Only the servers named here. A signed-in user's claude.ai connectors
+    // (mail, issue tracker, drive) load by default, and this session runs with
+    // permission prompts off: it must not be able to reach them, and their tool
+    // descriptions are tokens every run pays for (ADR-0018).
+    strictMcpConfig: true,
     ...(mcpServers ? { mcpServers } : {}),
     ...(interact ? { allowedTools: STUDIO_TOOL_NAMES } : {}),
 

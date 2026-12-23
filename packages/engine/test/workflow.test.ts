@@ -15,6 +15,7 @@ import {
   planFor,
   plannedFrames,
   storyboardBlocks,
+  textArea,
   timelineSeconds,
   type StageContext,
 } from "../src/workflow";
@@ -259,6 +260,29 @@ describe("firstUnsatisfied", () => {
   });
 });
 
+describe("textArea", () => {
+  const instruct = (stage: string, over: Partial<VideoSpec>) => {
+    const dir = project();
+    write(dir, "STORYBOARD.md", storyboard(["01-a"]));
+    return WORKFLOW.find((s) => s.stage === stage)!.instruct!(ctx(dir, over));
+  };
+
+  it("reserves the caption band only when there are captions", () => {
+    expect(textArea(job({ aspect: "16:9" }))).toContain("above y = 896px");
+    const off = textArea(job({ aspect: "16:9", captions: false }));
+    expect(off).toContain("x 96-1824, y 54-1026");
+    expect(off).not.toContain("896");
+  });
+
+  it("tells the storyboard and the workers the same thing", async () => {
+    for (const captions of [true, false]) {
+      const line = textArea(job({ captions }));
+      expect(await instruct("storyboard", { captions })).toContain(line);
+      expect(await instruct("frames", { captions })).toContain(line);
+    }
+  });
+});
+
 describe("dispatchInstruction", () => {
   const opts = {
     projectDir: "/p",
@@ -284,23 +308,5 @@ describe("dispatchInstruction", () => {
   it("names the workflow's assembler when it has one", () => {
     const text = dispatchInstruction(["01-a"], { ...opts, assemble: "/skills/x/scripts/assemble-index.mjs" });
     expect(text).toContain("node /skills/x/scripts/assemble-index.mjs --storyboard STORYBOARD.md --hyperframes .");
-  });
-});
-
-describe("blueprint field", () => {
-  it("accepts a bare id, a qualified id, compose, or none, and rejects descriptions and unknown ids", async () => {
-    const { config } = await import("../src/config");
-    const dir = path.join(config.skillsDir, "hyperframes-animation", "blueprints");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "kinetic-type-beats.md"), "bp");
-    const { blueprintProblem } = await import("../src/workflow");
-    expect(blueprintProblem("- blueprint: kinetic-type-beats")).toBeNull();
-    expect(blueprintProblem("- blueprint: kinetic-type-beats (Adapt)")).toBeNull();
-    expect(blueprintProblem("- blueprint: compose")).toBeNull();
-    expect(blueprintProblem("- scene: x")).toBeNull();
-    expect(
-      blueprintProblem("- blueprint: kinetic-type-beats — statement builds in two beats"),
-    ).toMatch(/bare `blueprint:` id/);
-    expect(blueprintProblem("- blueprint: made-up-thing")).toMatch(/`made-up-thing` is not one/);
   });
 });

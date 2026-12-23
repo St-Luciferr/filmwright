@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { config, hyperframes } from "./config";
+import { quietCliLog } from "./cli-log";
 import { childEnv } from "./env";
 import { findRender } from "./stages";
 
@@ -24,11 +25,12 @@ export function runCommand(
   cwd: string,
   onLine: (line: string) => void,
   signal: AbortSignal,
+  env: Record<string, string> = {},
 ): Promise<{ code: number | null }> {
   return new Promise((resolve, reject) => {
     // `npx --yes` fetches and executes a package from the registry. It needs
     // PATH and the node/npm configuration; it does not need an API key.
-    const child = spawn(command, args, { cwd, signal, env: childEnv() });
+    const child = spawn(command, args, { cwd, signal, env: childEnv(env) });
     let buffer = "";
     const consume = (chunk: Buffer) => {
       buffer += chunk.toString("utf8");
@@ -73,7 +75,7 @@ export const localRenderer: Renderer = {
         "npx",
         ["--yes", hyperframes, "render", "."],
         projectDir,
-        onLine,
+        quietCliLog(onLine),
         signal,
       );
       const output = findRender(projectDir);

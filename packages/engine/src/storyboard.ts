@@ -33,25 +33,51 @@ export async function readManifest(
   }
 }
 
+/** Everything under the project that a still is drawn from. */
+const INPUT_DIRS = ["compositions", "assets"];
+const INPUT_FILE = /\.(html?|css|m?js|json|svg)$/i;
+
+/** True when anything in `dir`, or the directory itself, is newer than `since`. */
+function changedSince(dir: string, since: number): boolean {
+  let entries: fs.Dirent[];
+  try {
+    // A deletion or rename leaves no new file behind, only a newer directory.
+    if (fs.statSync(dir).mtimeMs > since) return true;
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  return entries.some((e) => {
+    const full = path.join(dir, e.name);
+    return e.isDirectory() ? changedSince(full, since) : fs.statSync(full).mtimeMs > since;
+  });
+}
+
 /**
  * True when the composition has changed since the storyboard was captured, so
  * the stills on screen no longer show what would render.
+ *
+ * Covers the whole set of inputs — frames, assets, root-level styles and
+ * scripts — because the pre-render gate relies on it to decide whether a person
+ * is looking at the real thing. The stills themselves must still be on disk.
  */
 export function isStale(
   projectDir: string,
   manifest: StoryboardManifest | null,
 ): boolean {
   if (!manifest) return true;
+  const since = manifest.capturedAtMs;
   try {
-    const index = fs.statSync(path.join(projectDir, "index.html")).mtimeMs;
-    if (index > manifest.capturedAtMs) return true;
+    if (fs.statSync(path.join(projectDir, "index.html")).mtimeMs > since) return true;
     for (const frame of manifest.frames) {
-      if (!frame.src) continue;
-      const file = path.join(projectDir, frame.src);
-      if (!fs.existsSync(file)) return true;
-      if (fs.statSync(file).mtimeMs > manifest.capturedAtMs) return true;
+      if (frame.src && !fs.existsSync(path.join(projectDir, frame.src))) return true;
+      if (frame.image && !fs.existsSync(path.join(projectDir, frame.image))) return true;
     }
-    return false;
+    for (const name of fs.readdirSync(projectDir)) {
+      if (!INPUT_FILE.test(name)) continue;
+      if (fs.statSync(path.join(projectDir, name)).mtimeMs > since) return true;
+    }
+    return INPUT_DIRS.some((d) => changedSince(path.join(projectDir, d), since));
   } catch {
     return true;
   }
@@ -91,6 +117,8 @@ export async function buildStoryboard(
   await fsp.rm(outDir, { recursive: true, force: true });
   await fsp.mkdir(outDir, { recursive: true });
 
+  // Stamped before the capture: an edit made while it runs must count as newer.
+  const capturedAtMs = Date.now();
   const times = clips.map((c) => sampleTime(c.start, c.duration));
   const { code } = await runCommand(
     "npx",
@@ -133,8 +161,8 @@ export async function buildStoryboard(
   }));
 
   const manifest: StoryboardManifest = {
-    capturedAt: new Date().toISOString(),
-    capturedAtMs: Date.now(),
+    capturedAt: new Date(capturedAtMs).toISOString(),
+    capturedAtMs,
     frames,
   };
   await fsp.writeFile(

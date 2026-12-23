@@ -1,4 +1,7 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { quietCliLog } from "./cli-log";
 import { config, hyperframes } from "./config";
 import { childEnv } from "./env";
 
@@ -44,10 +47,13 @@ export type CheckReport = {
   version?: string;
 };
 
-const GROUPS = ["lint", "runtime", "layout", "motion", "contrast"] as const;
+/** `craft` and `audio` arrived after 0.8; an older CLI simply omits them. */
+const GROUPS = ["lint", "runtime", "layout", "motion", "contrast", "craft", "audio"] as const;
 
 /** Transition-boundary samples per check run (see `checkArgs`). */
 export const MAX_TRANSITION_SAMPLES = 40;
+/** What the one retry after a missed deadline samples instead. */
+export const LIGHT_TRANSITION_SAMPLES = 10;
 
 /**
  * The flags the engine passes (ADR-0017).
@@ -55,11 +61,16 @@ export const MAX_TRANSITION_SAMPLES = 40;
  * `--at-transitions` samples at every tween boundary, which is where text laid
  * out for its final position collides mid-flight. `--frame-check` reports media
  * leaving the canvas. The caption zone is the bottom 18% at error severity,
- * only when the video will carry captions; the worker contract already tells
- * frames to stay above 83% of the height, so this is the check that makes the
- * rule binding.
+ * only when the video will carry captions; the storyboard and the workers are
+ * both told to keep text above 83% of the height (`textArea`), so this is the
+ * check that makes the rule binding.
  */
-export function checkArgs(opts: { captions: boolean; strict?: boolean }): string[] {
+export function checkArgs(opts: {
+  captions: boolean;
+  strict?: boolean;
+  /** Fewer samples and a longer page-ready wait, after a missed deadline. */
+  light?: boolean;
+}): string[] {
   const args = [
     "--yes",
     hyperframes,
@@ -72,9 +83,10 @@ export function checkArgs(opts: { captions: boolean; strict?: boolean }): string
     // deadline, and the orchestrator started deleting caption animation to
     // get under it. Capped at 40 the same project checks in under a minute.
     "--max-transition-samples",
-    String(MAX_TRANSITION_SAMPLES),
+    String(opts.light ? LIGHT_TRANSITION_SAMPLES : MAX_TRANSITION_SAMPLES),
     "--frame-check",
   ];
+  if (opts.light) args.push("--timeout", "15000");
   if (opts.captions) {
     args.push("--caption-zone", "x0=0;y0=.82;x1=1;y1=1;severity=error");
   }
@@ -141,6 +153,45 @@ export function checkPassed(report: CheckReport, strict: boolean): boolean {
   if (report.errors > 0) return false;
   if (strict && report.warnings > 0) return false;
   return report.ok || !strict;
+}
+
+/**
+ * Whether check ran out of its own time rather than finding something.
+ *
+ * The CLI reports this as a runtime error in `index.html`, exactly like a
+ * broken composition. Three measured runs handed that to the orchestrator,
+ * which spent up to 25 minutes bisecting a video that had nothing wrong.
+ */
+export function missedDeadline(report: CheckReport): boolean {
+  const errors = report.findings.filter((f) => f.severity === "error");
+  return (
+    errors.length > 0 &&
+    errors.every((f) => f.code === "check_runtime_failure" && /within its deadline/i.test(f.message))
+  );
+}
+
+/** What to do about a composition check cannot get through in time. */
+export function describeDeadline(projectDir: string): string {
+  let videos = 0;
+  try {
+    const html = fs.readFileSync(path.join(projectDir, "index.html"), "utf8");
+    videos = html.match(/<video\b/gi)?.length ?? 0;
+  } catch {
+    // No count to give; the advice below still stands.
+  }
+  return (
+    "`hyperframes check` ran out of time twice, the second time with lighter sampling. It did " +
+    "**not** find an error in a frame, so do not bisect the composition, re-dispatch workers or " +
+    "read the CLI's source. The project is too heavy to load and seek quickly" +
+    (videos > 1
+      ? `, and the usual cause is here: \`index.html\` has ${videos} separate \`<video>\` elements.\n\n` +
+        "Join the ones that play back to back into a single file with ffmpeg (same size and frame " +
+        "rate, a keyframe at least every second), and place that one clip where the first began. " +
+        "What is on screen must not change."
+      : ".\n\nLighten what loads: re-encode oversized video with a keyframe at least every second, " +
+        "turn large WAV music into AAC, and scale down images far bigger than the canvas.") +
+    "\n\nThen reply; the platform runs check again."
+  );
 }
 
 const fmtTime = (t: number | undefined): string =>
@@ -235,8 +286,22 @@ export async function runCheck(
     strict?: boolean;
   },
 ): Promise<CheckRun> {
+  const first = await runCheckOnce(projectDir, opts, false);
+  if (!first.report || !missedDeadline(first.report)) return first;
+  opts.log("Check ran out of time without finding a problem — trying once more with lighter sampling.");
+  const second = await runCheckOnce(projectDir, opts, true);
+  if (!second.report || !missedDeadline(second.report)) return second;
+  return { ...second, detail: describeDeadline(projectDir) };
+}
+
+async function runCheckOnce(
+  projectDir: string,
+  opts: Parameters<typeof runCheck>[1],
+  light: boolean,
+): Promise<CheckRun> {
   const strict = opts.strict ?? config.checkStrict;
-  const args = checkArgs({ captions: opts.captions, strict });
+  const args = checkArgs({ captions: opts.captions, strict, light });
+  const log = quietCliLog(opts.log);
   opts.log(`> npx ${args.slice(1).join(" ")}`);
 
   const { code, stdout, stderrTail } = await new Promise<{
@@ -262,7 +327,7 @@ export async function runCheck(
       for (const line of lines) {
         const clean = line.replace(/\u001b\[[0-9;]*m/g, "").trimEnd();
         if (!clean) continue;
-        opts.log(clean);
+        log(clean);
         tail.push(clean);
         if (tail.length > 30) tail.shift();
       }

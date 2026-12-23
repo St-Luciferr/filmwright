@@ -40,6 +40,7 @@ export const config = {
   renderer: "local",
   pollMs: 25,
   durationTolerance: 0.2,
+  maxSeconds: 180,
   answerGraceMs: 500,
   answerGraceWatchedMs: 5_000,
   viewerFreshMs: 1_000,

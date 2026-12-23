@@ -15,10 +15,15 @@
 | `prompt.ts` | `BRIEF.md`, the authoring prompt, the revision prompt. |
 | `interact.ts` | The studio's MCP tools; parking. |
 | `agent.ts` | The Agent SDK session; `InputStream` for steering. |
-| `workers.ts` | The `frame-worker` agent definition and the packet builder ([ADR-0016](../adr/0016-engine-defined-frame-workers.md)). |
+| `workers.ts` | The `frame-worker` agent definition, and running the packet builder in `packages/engine/frame-packets/` ([ADR-0016](../adr/0016-engine-defined-frame-workers.md), [ADR-0019](../adr/0019-own-the-frame-packets.md)). |
 | `design.ts` | Deterministic craft checks: voice line longer than its frame, undeclared or missing fonts (fail); off-palette colours and long holds (noted). Calibrated against the projects on disk. |
 | `judge.ts` | The blind visual judge: one still per frame against its storyboard block, binary answers, capped rounds. |
 | `check.ts` | Runs `hyperframes check --json` and turns findings into per-file evidence ([ADR-0017](../adr/0017-check-findings-as-evidence.md)). |
+| `preflight.ts` | Refuses to start a run on a machine that could not render it. |
+| `gsap.ts` | Keeps every composition on the one GSAP URL the CLI serves locally. |
+| `skills.ts` | Which HyperFrames skills are installed, and where a workflow's guidance lives. |
+| `clock.ts` | The run's time limit, paused while a person is deciding. |
+| `cli-log.ts` | Reduces CLI progress output to one line per 10%. |
 | `render.ts` | `Renderer` interface, local driver, `runCommand`. |
 | `pipeline.ts` | One job, end to end. |
 | `worker.ts` | Queue loop, orphan recovery, shutdown. |
@@ -27,7 +32,7 @@
 
 `runJob(job)` is the only place the phases are sequenced. It:
 
-- sets a wall-clock timeout that aborts the session
+- sets a working-time limit that aborts the session, paused during `waitForAnswer`
 - scaffolds, or resumes an existing directory
 - archives the previous render when the job is a revision
   ([ADR-0012](../adr/0012-revision-as-a-fresh-session.md))
@@ -109,15 +114,17 @@ answer file.
 On timeout it sets `ctx.parked`, aborts the session, and throws `Parked`
 ([ADR-0009](../adr/0009-park-on-unanswered-question.md)).
 
-At the `pre-render` gate it captures the storyboard before publishing, so the
-studio has pictures ready when the card appears.
+At the `pre-render` gate it makes sure the storyboard is current before
+publishing, so the studio has pictures ready when the card appears. Stills the
+visual judge just captured are reused unless `isStale` finds a newer input.
 
 ## `prompt.ts` — three prompts, one function
 
 `buildAgentPrompt` returns a different document depending on state:
 
 1. **Revision** — returns early with a change-focused prompt. This is a whole
-   reframing, not a section, so the agent does not re-run the workflow.
+   reframing, not a section, so the agent does not re-run the workflow. The
+   engine then runs check and render itself (`revisionPlan`).
 2. **Continuation** — prepends an inventory of existing work plus instructions
    not to regenerate it.
 3. **Fresh** — the standard authoring instruction.

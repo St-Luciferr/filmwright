@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runCheck } from "./check";
 import { config } from "./config";
+import { normaliseGsap, projectGsap, gsapUrl } from "./gsap";
 import { designNotes, designProblems, voiceOverruns } from "./design";
 import { runJudge } from "./judge";
 import { getRenderer } from "./render";
@@ -77,6 +78,11 @@ export type StageContract = {
   gateAfter?: boolean;
   /** Ask a person to sign off before this stage runs at all. */
   gateBefore?: boolean;
+  /**
+   * Ask for this stage even when its artifact already validates. A revision
+   * starts from a finished project, where every artifact does.
+   */
+  always?: boolean;
 };
 
 const read = (projectDir: string, file: string): string | null => {
@@ -126,7 +132,7 @@ export function plannedFrames(projectDir: string): number | null {
 /**
  * The frame blocks as the packet builder will see them.
  *
- * Same split as `frame-packets-core.mjs`: an H2 that starts with `Frame`.
+ * Same split as `frame-packets/build.mjs`: an H2 that starts with `Frame`.
  * Looser headings count for progress (`plannedFrames`) but cannot be fanned
  * out, so the storyboard validator holds them to this shape.
  */
@@ -144,45 +150,6 @@ export function storyboardBlocks(
 
 const field = (block: string, key: string): string | undefined =>
   block.match(new RegExp(`^\\s*[-*]?\\s*${key}:\\s*(.+)$`, "mi"))?.[1]?.trim();
-
-/** The blueprints the installed animation skill ships, or null when it is absent. */
-export function installedBlueprints(): string[] | null {
-  try {
-    return fs
-      .readdirSync(path.join(config.skillsDir, "hyperframes-animation", "blueprints"))
-      .filter((f) => f.endsWith(".md"))
-      .map((f) => f.replace(/\.md$/, ""));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Why a frame's `blueprint:` cannot be resolved, or null.
- *
- * Same parse as the packet builder (`blueprintId` in frame-packets-core.mjs):
- * an id, optionally followed by a parenthesised qualifier such as `(Adapt)`, or
- * `compose`. The first validation run wrote `kinetic-type-beats — statement
- * builds in two beats…`; the builder read the whole line as a file name and the
- * frames stage stalled for three minutes while the orchestrator fixed it.
- */
-export function blueprintProblem(block: string): string | null {
-  const raw = field(block, "blueprint");
-  if (!raw) return null;
-  const id = raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  if (!id || id.toLowerCase() === "compose") return null;
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
-    return (
-      `a bare \`blueprint:\` id (got \`${raw.slice(0, 60)}\`; write the id alone, ` +
-      "optionally followed by `(Reproduce)` or `(Adapt)`, and put the description in the narrative)"
-    );
-  }
-  const known = installedBlueprints();
-  if (known && !known.includes(id)) {
-    return `a \`blueprint:\` that exists (\`${id}\` is not one; use \`compose\` or one of: ${known.join(", ")})`;
-  }
-  return null;
-}
 
 /** Each frame's storyboard block, keyed by its `src:`. */
 export function blocksBySrc(projectDir: string): Map<string, string> {
@@ -224,8 +191,6 @@ export function storyboardProblems(projectDir: string): string | null {
       wants.push(`a unique \`src:\` (\`${src}\` is used twice)`);
     } else seen.add(src.toLowerCase());
     if (!duration) wants.push("`duration:`");
-    const blueprint = blueprintProblem(block);
-    if (blueprint) wants.push(blueprint);
     if (wants.length) missing.push(`Frame ${heading} needs ${wants.join(" and ")}`);
   }
   if (!missing.length) return null;
@@ -267,6 +232,29 @@ export function durationTolerance(targetSeconds: number): number {
 }
 
 const VOICE_EXTS = [".wav", ".mp3"];
+
+/**
+ * Where text may sit, told to the storyboard and to the workers alike.
+ *
+ * Only the workers used to know, and they were held to the caption line even
+ * with captions off: a line planned for the middle of a band at the bottom of
+ * an uncaptioned end card was pushed up against the band's top edge.
+ */
+export function textArea(job: Job): string {
+  const { width, height } = ASPECTS[job.spec.aspect];
+  if (job.spec.captions) {
+    return (
+      `Captions: enabled — keep all text, and any shape it sits on, above y = ${Math.round(height * 0.83)}px. ` +
+      "The captions own the bottom 17%; only plain background continues below."
+    );
+  }
+  const x = Math.round(width * 0.05);
+  const y = Math.round(height * 0.05);
+  return (
+    `Captions: disabled — the full height is yours. Keep text inside x ${x}-${width - x}, ` +
+    `y ${y}-${height - y}; backgrounds and shapes may run to the canvas edge.`
+  );
+}
 
 export const WORKFLOW: StageContract[] = [
   // scaffold and brief are produced by the engine before the session opens
@@ -310,8 +298,6 @@ and give it metadata bullets — at least:
 - \`src: compositions/frames/NN-slug.html\` (the file a worker will write; unique per frame)
 - \`duration: Ns\`
 - \`scene:\` (one line, what is on screen) and \`voiceover:\` (the spoken line, or none)
-- \`blueprint:\` as a bare id from the animation skill's blueprint library (optionally
-  followed by \`(Reproduce)\` or \`(Adapt)\`), or \`compose\` — never a description
 - \`transition_in:\`, \`handoff_out:\`/\`handoff_in:\` where the skill asks for them
 
 ${
@@ -322,6 +308,10 @@ ${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this 
       }
 The platform splits this file on the \`## Frame\` headings to build one worker packet
 per frame, so a frame without \`src:\` cannot be built.
+
+${textArea(job)}
+Plan every position inside that area. Text on a band, card or button needs the shape
+placed there too: a worker that has to move the text will otherwise break the layout.
 
 Do not author frame compositions or generate media yet. When it is written,
 reply with a summary of the frame breakdown for sign-off.`,
@@ -344,7 +334,11 @@ reply with a summary of the frame breakdown for sign-off.`,
         job.spec.music && "a music bed",
       ].filter(Boolean);
       return `Now source the media — ${wants.join(" and ")}. Only that.
-
+${
+        job.spec.narration && job.spec.music
+          ? "\nThe two do not depend on each other: start the music in the same message as the first\nvoice line, so one is not waiting on the other.\n"
+          : ""
+      }
 Use the free providers named in the brief. Do not author frame compositions
 yet. When the media is on disk, reply with what you generated.`;
     },
@@ -367,12 +361,10 @@ yet. When the media is on disk, reply with what you generated.`;
     // which is the step the previous instruction left out — and the step every
     // run since 18 September skipped.
     instruct: async ({ job, projectDir, signal, log }) => {
-      const packets = await buildFramePackets(projectDir, job.spec.workflow, signal, log);
+      const packets = await buildFramePackets(projectDir, signal, log);
       const { width, height } = ASPECTS[job.spec.aspect];
       const assemble = assembleScript(job.spec.workflow);
-      const captions = job.spec.captions
-        ? `Captions: enabled — keep every element above y = ${Math.round(height * 0.83)}px (the caption band owns the bottom 17%).`
-        : `Captions: disabled — still keep content above y = ${Math.round(height * 0.83)}px for consistency.`;
+      const captions = textArea(job);
 
       if (!packets.ok) {
         return `Now the frames. The platform tried to build the per-frame worker packets and could not:
@@ -418,11 +410,7 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
     // Run with the flags that catch what agent-authored video gets wrong, and
     // handed back as findings grouped by file (ADR-0017), not a log tail.
     run: async ({ job, projectDir, signal, log }) => {
-      const result = await runCheck(projectDir, {
-        captions: job.spec.captions,
-        signal,
-        log,
-      });
+      const result = await checkProject(job, projectDir, signal, log);
       if (!result.ok) return { ok: false, detail: result.detail };
       // Craft notes that are reported, never failed (see design.ts for the
       // calibration that put them on this side of the line).
@@ -531,6 +519,7 @@ Packet:    ${PACKETS_DIR}/<id>.md
 Design truth: frame.md (if present)
 Canvas: ${opts.width}x${opts.height}
 ${opts.captions}
+GSAP: <script src="${gsapUrl(projectGsap(opts.projectDir))}"></script>
 Confirmed sketch: none — build from the packet.
 Write exactly one file: compositions/frames/<id>.html
 \`\`\`
@@ -558,6 +547,65 @@ Reply when every frame is authored and placed, with one line per frame.`;
 /** The stages this job will actually run, in order. */
 export function planFor(job: Job): StageContract[] {
   return WORKFLOW.filter((c) => c.applies(job));
+}
+
+/**
+ * The plan for a revision: make the changes, then check, then render.
+ *
+ * Revisions used to be one prompt that ended "run check, then render", which
+ * put them back where ADR-0015 found the main flow: two of six measured
+ * revisions rendered with no check at all, the render showed no progress for
+ * its whole 5-10 minutes, and nothing was attributed to a stage. The two
+ * mechanical steps are the engine's here too.
+ *
+ * What it leaves out is deliberate. The brief's target length does not bind a
+ * client asking for a longer ending, the visual judge would re-open frames
+ * nobody criticised, and there is no fixed gate because the notes *are* the
+ * sign-off — the agent can still ask for a review.
+ */
+export function revisionPlan(): StageContract[] {
+  return [
+    {
+      stage: "frames",
+      applies: () => true,
+      always: true,
+      instruct: () =>
+        "Make the changes now. Reply when every note is addressed, with one line per note " +
+        "saying what you changed.",
+      validate: ({ projectDir }) => placementProblem(projectDir),
+    },
+    {
+      stage: "check",
+      applies: () => true,
+      run: async ({ job, projectDir, signal, log }) =>
+        checkProject(job, projectDir, signal, log),
+      validate: ({ projectDir }) => placementProblem(projectDir),
+    },
+    { ...contractFor("render")!, gateBefore: false },
+  ];
+}
+
+/** Put the project's GSAP URLs in order, then run the CLI's check. */
+async function checkProject(
+  job: Job,
+  projectDir: string,
+  signal: AbortSignal,
+  log: (message: string) => void,
+) {
+  const fixed = normaliseGsap(projectDir);
+  if (fixed.length) {
+    log(`Pointed ${fixed.length} file(s) at the project's own GSAP version: ${fixed.join(", ")}`);
+  }
+  return runCheck(projectDir, { captions: job.spec.captions, signal, log });
+}
+
+/** Why the timeline cannot be rendered as wired, or null. */
+function placementProblem(projectDir: string): string | null {
+  const orphans = orphanFrames(projectDir);
+  if (orphans.length) {
+    return `Frames authored but never placed on the timeline: ${orphans.join(", ")}.`;
+  }
+  return null;
 }
 
 /** Look a contract up by stage. */

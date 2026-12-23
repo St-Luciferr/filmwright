@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AgentDefinition } from "@anthropic-ai/claude-agent-sdk";
 import { config } from "./config";
 import { childEnv } from "./env";
@@ -34,11 +35,15 @@ packet. Work in this order:
 1. Read the role file (\`.hyperframes/frame-packets/_role.md\`) in full. It is the
    contract you are held to.
 2. Read your packet (\`.hyperframes/frame-packets/<frame_id>.md\`). It carries your
-   frame's storyboard block, the blueprint and every motion rule selected for it.
+   frame's storyboard block, which is your build spec.
 3. Read \`frame.md\` at the project root if it exists — the design tokens are binding.
 4. Write \`compositions/frames/<frame_id>.html\`: one bare \`<template>…</template>\`
    fragment, one paused GSAP timeline registered at \`window.__timelines["<frame_id>"]\`,
-   every id and reusable class prefixed with the frame id. Run the role file's
+   every id and reusable class prefixed with the frame id. A CSS selector cannot start
+   with a digit, so when the frame id does, put an \`f\` in front of it in that prefix:
+   frame \`05-proof\` uses \`id="f05-proof-title"\` and \`#f05-proof-title\`. The composition
+   id, the \`__timelines\` key and the file name stay exactly the frame id. Load GSAP only
+   from the URL in your dispatch message. Run the role file's
    self-check before you finish, and rewrite the file if it fails.
 
 Do not open \`STORYBOARD.md\`, the skill documents, or any other frame's file. Do not
@@ -67,16 +72,15 @@ export function frameWorkerDefinition(): AgentDefinition {
 }
 
 /**
- * The workflow skill's packet builder, or the general one when the workflow
- * has none of its own. Each is a thin wrapper over the shared builder in the
- * `hyperframes` skill, pinning that workflow's role delta.
+ * This repo's own packet builder (ADR-0019). It came from a HyperFrames skill
+ * that has since been retired, so it cannot be looked up on the machine.
  */
-export function packetScript(workflow: string): string | null {
-  const candidates = [workflow, "general-video"].map((skill) =>
-    path.join(config.skillsDir, skill, "scripts", "frame-packets.mjs"),
-  );
-  return candidates.find((p) => fs.existsSync(p)) ?? null;
-}
+export const PACKET_SCRIPT = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "frame-packets",
+  "build.mjs",
+);
 
 /** The workflow skill's index assembler, when it ships one. */
 export function assembleScript(workflow: string): string | null {
@@ -112,25 +116,14 @@ export type PacketBuild = {
  */
 export async function buildFramePackets(
   projectDir: string,
-  workflow: string,
   signal: AbortSignal,
   log: (line: string) => void,
 ): Promise<PacketBuild> {
-  const script = packetScript(workflow);
-  if (!script) {
-    return {
-      ok: false,
-      detail:
-        `No frame-packets.mjs found under ${config.skillsDir} for "${workflow}" or ` +
-        "general-video. Run `npx hyperframes skills update`.",
-      frames: [],
-    };
-  }
   const lines: string[] = [];
   const code = await new Promise<number | null>((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [script, "--project", projectDir, "--storyboard", path.join(projectDir, "STORYBOARD.md")],
+      [PACKET_SCRIPT, "--project", projectDir],
       { cwd: projectDir, signal, env: childEnv() },
     );
     const consume = (chunk: Buffer) => {
@@ -154,7 +147,7 @@ export async function buildFramePackets(
         `The frame packet builder failed (exit ${code}):\n${lines.slice(-10).join("\n")}\n\n` +
         "It splits STORYBOARD.md on `## Frame` headings and needs a `src:` line in every " +
         "frame block. Fix the storyboard, then run it yourself:\n" +
-        `\`node ${script} --project . --storyboard STORYBOARD.md\``,
+        `\`node ${PACKET_SCRIPT} --project .\``,
       frames,
     };
   }

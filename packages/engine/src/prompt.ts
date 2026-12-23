@@ -1,4 +1,5 @@
 import { ROOT } from "./config";
+import { workflowGuide } from "./skills";
 import {
   ASPECTS,
   KOKORO_VOICES,
@@ -261,8 +262,8 @@ ${revision.notes}
     }.
 4. If a change alters timing, re-check that the audio still lines up and that
    the root \`data-duration\` still matches the content.
-5. Run \`npm run check\` and fix every error.
-6. Re-render with \`npm run render\`.
+5. Do not run check or render. When you reply, the platform runs both; if check
+   finds a problem you will be given it to fix, and then it renders.
 
 Do not regenerate assets that already exist unless a note requires it. If a
 note does require new media, source it with the commands below — the same free
@@ -270,7 +271,7 @@ providers this video was built from.
 
 ${describeMedia(spec)}
 
-When the new render exists, reply with one line per note saying what you
+When every note is addressed, reply with one line per note saying what you
 changed.`;
   }
 
@@ -302,7 +303,7 @@ checked that the stage's artifact is really there and really valid.
 
 1. Read the \`/hyperframes\` skill first — it is the mandatory entry point and
    routes to the owning workflow. \`BRIEF.md\` names the workflow to use:
-   **${spec.workflow}**.
+   **${spec.workflow}**. ${workflowGuide(spec.workflow)}
 2. Skip the intent-capture / brief-confirmation step. The brief is already
    confirmed; do not re-ask its questions.
 3. **Do the stage you are asked for, and stop.** Do not run ahead into later

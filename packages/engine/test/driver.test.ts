@@ -30,7 +30,7 @@ vi.mock("../src/interact", async () => {
 
 import { createStageDriver } from "../src/pipeline";
 import { InputStream } from "../src/agent";
-import { contractFor } from "../src/workflow";
+import { contractFor, revisionPlan } from "../src/workflow";
 import type { Job, Stage } from "../src/types";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "filmwright-driver-"));
@@ -86,7 +86,7 @@ const job = (over: Record<string, unknown> = {}): Job =>
   }) as unknown as Job;
 
 /** Collect what the driver sends the agent. */
-function harness(projectDir: string, interactive = true) {
+function harness(projectDir: string, interactive = true, plan?: ReturnType<typeof revisionPlan>) {
   const sent: string[] = [];
   const input = { push: (t: string) => sent.push(t) } as unknown as InputStream;
   const entered: Stage[] = [];
@@ -94,6 +94,7 @@ function harness(projectDir: string, interactive = true) {
   const extra: [Stage, number][] = [];
   const driver = createStageDriver({
     job: job(),
+    plan,
     projectDir,
     input,
     interactive,
@@ -233,6 +234,23 @@ describe("the stage driver", () => {
     expect(doneStages).toContain("check");
     expect(doneStages).toContain("render");
     expect(driver.done).toBe(true);
+  });
+
+  it("walks a revision through change, check and render, with no gate or brief length", async () => {
+    // 60 s against a 25 s brief: fine here, the client may have asked for it.
+    const { driver, sent, doneStages, extra } = harness(project({ seconds: 60 }), true, revisionPlan());
+    const start = await driver.begin();
+    // The project is complete on disk, and the changes are asked for anyway.
+    expect(start.complete).toBe(false);
+    expect(start.opening).toMatch(/Make the changes now/);
+    expect(doneStages).toEqual([]);
+
+    await driver.onTurnEnd({ ok: true, text: "Logo is bigger." });
+    expect(doneStages).toEqual(["frames", "check", "render"]);
+    expect(driver.done).toBe(true);
+    expect(sent).toHaveLength(0);
+    expect(gate).not.toHaveBeenCalled();
+    expect(extra).toEqual([]); // no visual judge on a revision
   });
 
   it("drops the media stage when the brief wants none", () => {

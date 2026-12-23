@@ -6,6 +6,8 @@ vi.mock("../src/config", () => import("./helpers/tmp-config"));
 
 const captured = vi.fn();
 let structured: unknown;
+/** Answers each session from its own prompt, when a test needs several. */
+let answerFor: ((prompt: string) => unknown) | undefined;
 let subtype = "success";
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   query: (args: { prompt: string; options: Record<string, unknown> }) => {
@@ -18,7 +20,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
         total_cost_usd: 0.12,
         num_turns: 3,
         session_id: "j",
-        structured_output: structured,
+        structured_output: answerFor ? answerFor(args.prompt) : structured,
       };
     })();
   },
@@ -32,6 +34,7 @@ vi.mock("../src/storyboard", () => ({
 import { ROOT } from "../src/config";
 import {
   ATOMS,
+  batches,
   describeVerdicts,
   judgeNotes,
   judgePrompt,
@@ -82,6 +85,7 @@ beforeEach(() => {
   stills.mockResolvedValue(manifest);
   subtype = "success";
   structured = undefined;
+  answerFor = undefined;
 });
 
 describe("judgePrompt", () => {
@@ -139,6 +143,16 @@ describe("describeVerdicts", () => {
   });
 });
 
+describe("batches", () => {
+  it("splits evenly and never makes an empty one", () => {
+    const sizes = (n: number) => batches(Array.from({ length: n }, (_, i) => i)).map((b) => b.length);
+    expect(sizes(0)).toEqual([]);
+    expect(sizes(6)).toEqual([6]);
+    expect(sizes(7)).toEqual([3, 4]);
+    expect(sizes(23)).toEqual([5, 6, 6, 6]);
+  });
+});
+
 describe("runJudge", () => {
   it("runs a blind, read-only session with a JSON schema and passes clean frames", async () => {
     const dir = project();
@@ -148,6 +162,7 @@ describe("runJudge", () => {
     expect(result.ok).toBe(true);
     const { options } = captured.mock.calls[0]![0];
     expect(options.settingSources).toEqual([]);
+    expect(options.strictMcpConfig).toBe(true);
     expect(options.tools).toEqual(["Read"]);
     expect(options.model).toBe("test-judge-model");
     expect(options.outputFormat.type).toBe("json_schema");
@@ -173,6 +188,75 @@ describe("runJudge", () => {
     expect(third.ok).toBe(true);
     expect(captured).not.toHaveBeenCalled();
     expect(judgeNotes(dir)).toBe("The visual reviewer still flags: 02-proof (copy).");
+  });
+
+  /** `count` frames with a real still on disk each. */
+  const withStills = (dir: string, count: number) => {
+    const frames = Array.from({ length: count }, (_, i) => {
+      const id = `${String(i + 1).padStart(2, "0")}-f`;
+      const image = `storyboard/${id}.png`;
+      fs.mkdirSync(path.join(dir, "storyboard"), { recursive: true });
+      fs.writeFileSync(path.join(dir, image), `pixels ${id}`);
+      return { clipId: id, src: `compositions/frames/${id}.html`, start: i, duration: 1, at: i, image };
+    });
+    stills.mockResolvedValue({ capturedAt: "", capturedAtMs: 0, frames });
+    return frames.map((f) => f.clipId);
+  };
+  const asked = (prompt: string) => [...prompt.matchAll(/^### (\S+)$/gm)].map((m) => m[1]!);
+
+  it("looks again only at frames that failed or changed", async () => {
+    const dir = project();
+    withStills(dir, 4);
+    answerFor = (p) => ({
+      frames: asked(p).map((f) => (f === "02-f" ? withFail(f, "hero", "tiny") : pass(f))),
+    });
+    expect((await runJudge(dir, opts())).ok).toBe(false);
+
+    // 02 is fixed, 03 was touched along the way, 01 and 04 are as they were.
+    captured.mockClear();
+    fs.writeFileSync(path.join(dir, "storyboard/02-f.png"), "fixed");
+    fs.writeFileSync(path.join(dir, "storyboard/03-f.png"), "moved");
+    answerFor = (p) => ({ frames: asked(p).map(pass) });
+    const log: string[] = [];
+    const second = await runJudge(dir, opts(log));
+    expect(asked(captured.mock.calls[0]![0].prompt)).toEqual(["02-f", "03-f"]);
+    expect(second.ok).toBe(true);
+    expect(second.frames.map((f) => f.frame)).toEqual(["01-f", "02-f", "03-f", "04-f"]);
+    expect(log.join()).toContain("4/4 frames clean ($0.12), 2 unchanged since the last round");
+  });
+
+  it("re-asks about a failed frame nobody touched — the note may have been wrong", async () => {
+    const dir = project();
+    withStills(dir, 2);
+    answerFor = (p) => ({ frames: asked(p).map((f) => (f === "01-f" ? withFail(f, "hero", "x") : pass(f))) });
+    await runJudge(dir, opts());
+    captured.mockClear();
+    await runJudge(dir, opts());
+    expect(asked(captured.mock.calls[0]![0].prompt)).toEqual(["01-f"]);
+  });
+
+  it("splits a long video into parallel sessions that share the budget", async () => {
+    const dir = project();
+    const ids = withStills(dir, 13);
+    answerFor = (p) => ({ frames: asked(p).map(pass) });
+    const result = await runJudge(dir, opts());
+    expect(captured).toHaveBeenCalledTimes(3);
+    expect(result.frames.map((f) => f.frame)).toEqual(ids);
+    expect(result.costUsd).toBeCloseTo(0.36);
+    const budgets = captured.mock.calls.map((c) => c[0].options.maxBudgetUsd as number);
+    // $0.12 a frame is the floor; the $1 round ceiling is less than that here.
+    expect(budgets.reduce((a, b) => a + b, 0)).toBeCloseTo(13 * 0.12);
+  });
+
+  it("keeps the verdicts it has when one session fails", async () => {
+    const dir = project();
+    withStills(dir, 8);
+    answerFor = (p) => (asked(p).includes("01-f") ? undefined : { frames: asked(p).map(pass) });
+    const log: string[] = [];
+    const result = await runJudge(dir, opts(log));
+    expect(result.ok).toBe(true);
+    expect(result.frames).toHaveLength(4);
+    expect(log.join()).toContain("4 not reviewed");
   });
 
   it("never blocks the render when the judge itself cannot run", async () => {
