@@ -7,6 +7,7 @@ import { designNotes, designProblems, voiceOverruns } from "./design";
 import { runJudge } from "./judge";
 import { getRenderer } from "./render";
 import { readTimeline, isFrame } from "./timeline";
+import { missingTracks, silentRender, trackInstruction } from "./tracks";
 import { ASPECTS, STAGES, type Job, type Stage } from "./types";
 import {
   FRAME_WORKER,
@@ -365,6 +366,7 @@ yet. When the media is on disk, reply with what you generated.`;
       const { width, height } = ASPECTS[job.spec.aspect];
       const assemble = assembleScript(job.spec.workflow);
       const captions = textArea(job);
+      const tracks = trackInstruction(job.spec);
 
       if (!packets.ok) {
         return `Now the frames. The platform tried to build the per-frame worker packets and could not:
@@ -374,14 +376,14 @@ ${packets.detail}
 Fix that first — it is a storyboard problem, not a frame problem. Then build the
 packets with the command above and continue with the dispatch below.
 
-${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble })}`;
+${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble, tracks })}`;
       }
 
       return `Now author the frames — all ${packets.frames.length} of them — by **dispatching one worker per frame**. Do not write frame files yourself.
 
 ${packets.detail}.
 
-${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble })}`;
+${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble, tracks })}`;
     },
     validate: ({ projectDir }) => {
       const planned = plannedFrames(projectDir);
@@ -442,6 +444,11 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
       }
       const runtime = timelineSeconds(projectDir);
       if (runtime === null) return "`index.html` has no frames on its timeline.";
+      // Here and not in `frames`, so a resumed run is asked for the missing
+      // track instead of being told to build every frame again. Revisions are
+      // not held to it: a client may ask for the captions or music to go.
+      const tracks = missingTracks(projectDir, job.spec);
+      if (tracks) return tracks;
       // Deterministic craft checks, before anything model-based: a voice line
       // longer than its frame, and fonts the design spec does not declare or
       // that do not ship with the project.
@@ -472,6 +479,8 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
       if (!result.ok) {
         return { ok: false, detail: result.error ?? "The render produced no mp4." };
       }
+      const silent = result.output && silentRender(projectDir, result.output);
+      if (silent) return { ok: false, detail: silent };
       return { ok: true, detail: `Rendered ${path.basename(result.output ?? "")}` };
     },
     validate: () => null,
@@ -490,6 +499,8 @@ export function dispatchInstruction(
     height: number;
     captions: string;
     assemble: string | null;
+    /** What goes on the timeline besides the frames (`trackInstruction`). */
+    tracks?: string;
   },
 ): string {
   const list = frames.length
@@ -539,9 +550,9 @@ because parallel workers race the registry.
 
 ## Assemble
 
-${assemble}
+${assemble}${opts.tracks ? `\n\n${opts.tracks}` : ""}
 
-Reply when every frame is authored and placed, with one line per frame.`;
+Reply when every frame and track is in place, with one line per frame.`;
 }
 
 /** The stages this job will actually run, in order. */

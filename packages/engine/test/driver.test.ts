@@ -61,7 +61,8 @@ function project(opts: { seconds?: number; frames?: boolean } = {}): string {
     write(
       dir,
       "index.html",
-      `<div data-composition-id="01-a" data-composition-src="compositions/frames/01-a.html" data-start="0" data-duration="${seconds}"></div>`,
+      `<div data-composition-id="01-a" data-composition-src="compositions/frames/01-a.html" data-start="0" data-duration="${seconds}"></div>` +
+        `<audio id="v1" src="assets/voice/01.wav"></audio><audio id="bgm" src="assets/bgm/track.wav"></audio><div id="captions"></div>`,
     );
   }
   return dir;
@@ -228,7 +229,7 @@ describe("the stage driver", () => {
     write(
       dir,
       "index.html",
-      '<div data-composition-id="01-a" data-composition-src="compositions/frames/01-a.html" data-start="0" data-duration="25"></div>',
+      '<div data-composition-id="01-a" data-composition-src="compositions/frames/01-a.html" data-start="0" data-duration="25"></div><audio id="v1" src="assets/voice/01.wav"></audio><audio id="bgm" src="assets/bgm/track.wav"></audio><div id="captions"></div>',
     );
     await driver.onTurnEnd({ ok: true, text: "Retimed to 25s." });
     expect(doneStages).toContain("check");

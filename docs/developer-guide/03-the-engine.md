@@ -16,6 +16,7 @@
 | `interact.ts` | The studio's MCP tools; parking. |
 | `agent.ts` | The Agent SDK session; `InputStream` for steering. |
 | `workers.ts` | The `frame-worker` agent definition, and running the packet builder in `packages/engine/frame-packets/` ([ADR-0016](../adr/0016-engine-defined-frame-workers.md), [ADR-0019](../adr/0019-own-the-frame-packets.md)). |
+| `tracks.ts` | The voice, music and captions tracks: telling the agent to add them, and refusing to render when one the brief asked for is missing. |
 | `design.ts` | Deterministic craft checks: voice line longer than its frame, undeclared or missing fonts (fail); off-palette colours and long holds (noted). Calibrated against the projects on disk. |
 | `judge.ts` | The blind visual judge: one still per frame against its storyboard block, binary answers, capped rounds. |
 | `check.ts` | Runs `hyperframes check --json` and turns findings into per-file evidence ([ADR-0017](../adr/0017-check-findings-as-evidence.md)). |
