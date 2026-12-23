@@ -70,11 +70,8 @@ function effort(name: string, fallback: Effort): Effort {
 export const config = {
   /**
    * Model that orchestrates the run: script, storyboard, media, dispatch, fixes.
-   *
-   * `claude-opus-5` is listed as legacy by the SDK docs; Opus 5.5 is the
-   * current recommendation for agentic work and is cheaper per token.
    */
-  model: process.env.FILMWRIGHT_MODEL ?? "claude-opus-5-5",
+  model: process.env.FILMWRIGHT_MODEL ?? "claude-opus-5-6",
   /** Reasoning effort for the orchestrator session. */
   effort: effort("FILMWRIGHT_EFFORT", "high"),
   /**
@@ -85,7 +82,7 @@ export const config = {
    * model is tried first. Whether Sonnet matches Opus here is unmeasured —
    * compare on the same briefs before treating the default as settled.
    */
-  workerModel: process.env.FILMWRIGHT_WORKER_MODEL ?? "claude-sonnet-5-5",
+  workerModel: process.env.FILMWRIGHT_WORKER_MODEL ?? "claude-sonnet-5-6",
   workerEffort: effort("FILMWRIGHT_WORKER_EFFORT", "medium"),
   /**
    * How many frame workers may run at once. Each is a full agent session on
@@ -119,7 +116,7 @@ export const config = {
    * before a person spends attention on it.
    */
   judge: process.env.FILMWRIGHT_JUDGE !== "false",
-  judgeModel: process.env.FILMWRIGHT_JUDGE_MODEL ?? "claude-opus-5-5",
+  judgeModel: process.env.FILMWRIGHT_JUDGE_MODEL ?? "claude-opus-5-6",
   judgeEffort: effort("FILMWRIGHT_JUDGE_EFFORT", "medium"),
   /** Repair rounds the judge may ask for before leaving the rest to a person. */
   judgeRounds: num("FILMWRIGHT_JUDGE_ROUNDS", 2),
