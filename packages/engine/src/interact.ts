@@ -3,6 +3,8 @@ import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { config } from "./config";
 import type { RunClock } from "./clock";
+import { decidedLength, lengthQuestion } from "./length";
+import { notify } from "./notify";
 import { buildStoryboard, isStale, readManifest } from "./storyboard";
 import {
   appendEvent,
@@ -12,7 +14,7 @@ import {
   setPending,
   viewerActiveWithin,
 } from "./store";
-import type { Interaction, InteractionAnswer } from "./types";
+import type { Interaction, InteractionAnswer, VideoSpec } from "./types";
 
 /**
  * Raised when nobody answered within the grace period. The pipeline catches it
@@ -55,6 +57,14 @@ async function pollForAnswer(
 ): Promise<InteractionAnswer> {
   const { signal } = ctx;
   await setPending(jobId, interaction);
+  notify({
+    title: `${ctx.name ?? "A video"} needs you`,
+    body:
+      interaction.kind === "question"
+        ? (interaction.questions?.[0]?.question ?? "The run has a question.")
+        : `Ready for your ${interaction.stage ?? ""} review.`,
+    urgent: true,
+  });
 
   // Two graces, chosen per poll rather than once up front: somebody may open
   // the job page a few seconds after the question lands, and that should buy
@@ -169,7 +179,43 @@ export type InteractContext = {
   parked: Interaction | null;
   /** The run's time limit, paused while a question is open. */
   clock?: Pick<RunClock, "pause" | "resume">;
+  /** What to call this video in a notification. */
+  name?: string;
+  /** The length the run is being held to, as it stands now. */
+  length?: () => VideoSpec["seconds"];
+  /** Adopt a length the person just chose. The record already has it. */
+  onLength?: (seconds: VideoSpec["seconds"]) => void;
 };
+
+/**
+ * Ask the person which length wins, and make their answer the target.
+ *
+ * `seconds` is the new target, or null when the brief stands; `words` is what
+ * they said, for the agent.
+ */
+export async function askLength(
+  jobId: string,
+  ctx: InteractContext,
+  cut: { actual: number; target: number; why?: string },
+): Promise<{ seconds: VideoSpec["seconds"] | null; words: string }> {
+  const interaction: Interaction = {
+    id: randomUUID(),
+    kind: "question",
+    askedAt: new Date().toISOString(),
+    ...lengthQuestion(cut.actual, cut.target, cut.why),
+  };
+  const answer = await waitForAnswer(jobId, interaction, ctx);
+  const words = answer.answers?.[0] ?? "(no answer)";
+  const seconds = decidedLength(interaction, answer);
+  if (seconds !== null) ctx.onLength?.(seconds);
+  await appendEvent(jobId, {
+    kind: "answer",
+    message:
+      `Length: ${words}` +
+      (seconds === null ? "" : ` — the target is now ${seconds === "auto" ? "open" : `${seconds}s`}`),
+  });
+  return { seconds, words };
+}
 
 const textResult = (text: string) => ({
   content: [{ type: "text" as const, text }],
@@ -290,13 +336,41 @@ export function studioTools(
     },
   );
 
+  const proposeLength = tool(
+    "propose_length",
+    "Ask the person to change the video's target length, when the material does " +
+      "not fit the brief's length and cutting it would hurt. This is the only " +
+      "way to change the target: the platform checks the video against it. " +
+      "Returns their decision, which is final.",
+    {
+      seconds: z.number().min(5).max(3600).describe("The length the material needs."),
+      reason: z.string().max(400).describe("One sentence, for them: what the brief's length would cost."),
+    },
+    async (args) => {
+      const target = ctx.length?.() ?? "auto";
+      if (target === "auto") return textResult("The length is already open. Carry on.");
+      const { seconds, words } = await askLength(jobId, ctx, {
+        actual: args.seconds,
+        target,
+        why: args.reason,
+      });
+      return textResult(
+        seconds === null
+          ? `They said: ${words}. The target is still ${target}s — work to that.`
+          : seconds === "auto"
+            ? "Agreed. The length is now open; the platform will not hold the video to a number."
+            : `Agreed. The target is now ${seconds}s, and the platform checks against that.`,
+      );
+    },
+  );
+
   return createSdkMcpServer({
     name: "studio",
     version: "0.1.0",
     instructions:
       "Tools for involving the person who commissioned this video. " +
       "ask_user for open decisions; request_review for stage sign-off.",
-    tools: [askUser, requestReview],
+    tools: [askUser, requestReview, proposeLength],
     alwaysLoad: true,
   });
 }
@@ -304,4 +378,5 @@ export function studioTools(
 export const STUDIO_TOOL_NAMES = [
   "mcp__studio__ask_user",
   "mcp__studio__request_review",
+  "mcp__studio__propose_length",
 ];

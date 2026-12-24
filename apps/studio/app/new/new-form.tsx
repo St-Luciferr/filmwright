@@ -8,10 +8,11 @@ import {
   PROVIDERS,
   WORKFLOWS,
   formatLength,
+  type Kit,
   type MediaKind,
   type VideoSpec,
 } from "@filmwright/engine/types";
-import { AlertCircle, Sparkles } from "lucide-react";
+import { AlertCircle, Link2, Sparkles, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { LengthField, useMaxSeconds } from "@/components/app/length-field";
@@ -29,6 +30,8 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { postJson } from "@/lib/api";
 import { statedSeconds } from "@/lib/brief";
+import { estimate, type Sample } from "@/lib/estimate";
+import { duration, money } from "@/lib/format";
 
 const WORKFLOW_LABELS: Record<string, string> = {
   "product-launch-video": "Product launch / promo",
@@ -75,9 +78,27 @@ function Section({
   );
 }
 
-export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
+/** `Select` cannot hold an empty value. */
+const NO_KIT = "none";
+
+export function NewVideoForm({
+  maxBudgetUsd,
+  interactiveDefault,
+  kits,
+  initialKit,
+  start,
+  previous: follows,
+  samples,
+}: {
   maxBudgetUsd: number;
   interactiveDefault: boolean;
+  kits: Kit[];
+  initialKit: string | null;
+  /** Settings to begin from: another video's, or a kit's. Never its prompt. */
+  start: Partial<VideoSpec> | null;
+  /** The video this one follows, when it was opened that way. */
+  previous: { id: string; slug: string } | null;
+  samples: Sample[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -87,20 +108,43 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
   const [prompt, setPrompt] = React.useState("");
   const maxSeconds = useMaxSeconds();
   const stated = React.useMemo(() => statedSeconds(prompt, maxSeconds), [prompt, maxSeconds]);
-  const [audience, setAudience] = React.useState("");
-  const [sourceUrl, setSourceUrl] = React.useState("");
-  const [workflow, setWorkflow] = React.useState<string>("product-launch-video");
-  const [aspect, setAspect] = React.useState<string>("9:16");
-  const [seconds, setSeconds] = React.useState<VideoSpec["seconds"]>(25);
-  const [destination, setDestination] = React.useState("tiktok");
-  const [language, setLanguage] = React.useState("en");
-  const [narration, setNarration] = React.useState(true);
-  const [captions, setCaptions] = React.useState(true);
-  const [music, setMusic] = React.useState(true);
-  const [interactive, setInteractive] = React.useState(interactiveDefault);
+  const [kitId, setKitId] = React.useState(initialKit ?? NO_KIT);
+  const [previous, setPrevious] = React.useState(follows);
+  const [audience, setAudience] = React.useState(start?.audience ?? "");
+  const [sourceUrl, setSourceUrl] = React.useState(start?.sourceUrl ?? "");
+  const [workflow, setWorkflow] = React.useState<string>(start?.workflow ?? "product-launch-video");
+  const [aspect, setAspect] = React.useState<string>(start?.aspect ?? "9:16");
+  const [seconds, setSeconds] = React.useState<VideoSpec["seconds"]>(start?.seconds ?? 25);
+  const [destination, setDestination] = React.useState(start?.destination ?? "tiktok");
+  const [language, setLanguage] = React.useState(start?.language ?? "en");
+  const [narration, setNarration] = React.useState(start?.narration ?? true);
+  const [captions, setCaptions] = React.useState(start?.captions ?? true);
+  const [music, setMusic] = React.useState(start?.music ?? true);
+  const [interactive, setInteractive] = React.useState(start?.interactive ?? interactiveDefault);
   const [providers, setProviders] = React.useState<Record<string, string>>({
     ...DEFAULT_PROVIDERS,
+    ...start?.providers,
   });
+  const likely = React.useMemo(() => estimate(samples, seconds), [samples, seconds]);
+
+  /** Picking a kit brings its settings with it; dropping one leaves them. */
+  function chooseKit(id: string) {
+    setKitId(id);
+    const d = kits.find((k) => k.id === id)?.defaults;
+    if (!d) return;
+    setAudience(d.audience ?? "");
+    setSourceUrl(d.sourceUrl ?? "");
+    setWorkflow(d.workflow);
+    setAspect(d.aspect);
+    setSeconds(d.seconds);
+    setDestination(d.destination);
+    setLanguage(d.language);
+    setNarration(d.narration);
+    setCaptions(d.captions);
+    setMusic(d.music);
+    setInteractive(d.interactive ?? interactiveDefault);
+    setProviders({ ...DEFAULT_PROVIDERS, ...d.providers });
+  }
 
   const urlInvalid = sourceUrl.trim() !== "" && !/^https?:\/\//i.test(sourceUrl.trim());
   const promptTooShort = prompt.trim().length > 0 && prompt.trim().length < 15;
@@ -127,6 +171,8 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
           music,
           interactive,
           providers,
+          kitId: kitId === NO_KIT ? undefined : kitId,
+          followsId: previous?.id,
         },
         "Could not queue the job.",
       );
@@ -145,11 +191,51 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
       <div className="space-y-4">
         {error && <ErrorBox title="Could not queue this video">{error}</ErrorBox>}
 
+        {previous && (
+          <div className="flex items-start gap-3 rounded-card border border-info/30 bg-info-dim/40 px-4 py-3">
+            <Link2 className="mt-0.5 size-4 shrink-0 text-info" />
+            <div className="min-w-0 flex-1 text-[13px] leading-relaxed">
+              <p className="font-medium text-fg">
+                Follows <span className="font-mono">{previous.slug}</span>
+              </p>
+              <p className="text-muted">
+                This run is given its script, storyboard and design. Describe only what is new.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Do not follow that video"
+              onClick={() => setPrevious(null)}
+            >
+              <X />
+            </Button>
+          </div>
+        )}
+
         <Section
           step={1}
           title="Brief"
           description="The prompt is the whole creative input. A through-line, a tone and a constraint are the three things it can give that the fields below cannot."
         >
+          {kits.length > 0 && (
+            <Field
+              label="Brand kit"
+              hint="Its standing instructions and pronunciations go to this run, and its settings fill in the form."
+            >
+              <Select value={kitId} onValueChange={chooseKit}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_KIT}>No kit</SelectItem>
+                  {kits.map((k) => (
+                    <SelectItem key={k.id} value={k.id}>{k.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
           <Field
             label="Prompt"
             required
@@ -403,7 +489,15 @@ export function NewVideoForm({ maxBudgetUsd, interactiveDefault }: {
                 Costs real money
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                A measured 25s narrated promo ran about <span className="tabular">$8–20</span>.
+                {likely ? (
+                  <>
+                    Your last {likely.runs} videos near this length mostly came to{" "}
+                    <span className="tabular">{money(likely.low)}–{money(likely.high)}</span>, in
+                    about {duration(Math.round(likely.ms / 60_000) * 60_000)} with your reviews.
+                  </>
+                ) : (
+                  <>There are too few videos of this length yet to estimate one.</>
+                )}{" "}
                 This run is capped at <span className="tabular">${maxBudgetUsd}</span> and
                 abandoned past it.
               </p>

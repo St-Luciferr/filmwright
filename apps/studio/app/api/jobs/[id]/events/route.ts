@@ -20,7 +20,9 @@ export async function GET(
   }
 
   const encoder = new TextEncoder();
-  let cursor = 0;
+  // A browser that reconnects says how far it got, so nothing is sent twice.
+  const resumeAt = Number(request.headers.get("last-event-id") ?? "");
+  let cursor = Number.isSafeInteger(resumeAt) && resumeAt > 0 ? resumeAt : 0;
   let timer: NodeJS.Timeout | undefined;
   let closed = false;
 
@@ -41,7 +43,7 @@ export async function GET(
       const send = (payload: unknown) => {
         if (closed) return;
         controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify(payload)}\n\n`),
+          encoder.encode(`id: ${cursor}\ndata: ${JSON.stringify(payload)}\n\n`),
         );
       };
 

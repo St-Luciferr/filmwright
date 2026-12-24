@@ -124,6 +124,10 @@ and any value that is a URL with credentials embedded in it. `SSH_AUTH_SOCK` is
 dropped deliberately — nothing spawned here needs the agent socket. PATH, HOME
 and the toolchain's configuration survive.
 
+**Notifications.** Nothing leaves the machine unless `FILMWRIGHT_NOTIFY_URL` is set.
+Then the project's name and one line of detail go to that address. A public ntfy topic
+has no password, so its name is the secret.
+
 **This reduces accidental exposure; it is not a boundary.** It is a name
 denylist, so an unconventionally-named credential slips through, and the child
 keeps `HOME` regardless — a hostile package it installs can still read

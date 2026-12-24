@@ -84,7 +84,7 @@ try {
 // ── hyperframes CLI ─────────────────────────────────────────────────────────
 const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.66";
 try {
-  const { stdout } = await run("npx", ["--yes", `hyperframes@${version}`, "--version"], {
+  const { stdout } = await run("npx", ["--yes", "--prefer-offline", `hyperframes@${version}`, "--version"], {
     timeout: 180_000,
   });
   ok("hyperframes", stdout.trim());
@@ -115,9 +115,8 @@ if (declared && fs.existsSync(declared)) {
 function mergeChecks(checks) {
   for (const check of checks) {
     if (results.some((r) => r.name === check.name)) continue;
-    // MusicGen is the only optional one — Openverse covers music without it.
     results.push({
-      level: check.ok ? "ok" : check.name === "musicgen" ? "warn" : "fail",
+      level: check.ok ? "ok" : check.optional ? "warn" : "fail",
       name: check.name,
       detail: check.detail,
     });

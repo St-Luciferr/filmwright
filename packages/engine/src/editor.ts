@@ -230,7 +230,7 @@ async function startStudio(projectDir: string, port: number): Promise<string | u
   try {
     const { stdout, stderr } = await run(
       "npx",
-      ["--yes", hyperframes, "preview", ".", "--background", "--no-open", "--port", String(port)],
+      ["--yes", "--prefer-offline", hyperframes, "preview", ".", "--background", "--no-open", "--port", String(port)],
       { cwd: projectDir, env: env(), timeout: 180_000, maxBuffer: 1 << 22 },
     );
     return studioLinkCode(`${stdout}\n${stderr}`);
@@ -260,7 +260,7 @@ async function stopStudio(projectDir: string, proxyPid?: number) {
       // Already gone: it exits by itself once the Studio stops answering.
     }
   }
-  await run("npx", ["--yes", hyperframes, "preview", ".", "--stop"], {
+  await run("npx", ["--yes", "--prefer-offline", hyperframes, "preview", ".", "--stop"], {
     cwd: projectDir,
     env: env(),
     timeout: 60_000,

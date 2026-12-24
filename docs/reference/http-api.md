@@ -32,6 +32,9 @@ Create and queue a job.
 
 Only `prompt` is required. → `201` with the `Job`, or `400 { error }`.
 
+`kitId` attaches a [brand kit](#brand-kits) and `followsId` names an earlier job this
+one continues. Both are ids the server looks up; `400` if either no longer exists.
+
 Validation (`parseSpec`): prompt non-empty and ≤ 8000 chars; `workflow` in
 `WORKFLOWS`; `aspect` in `ASPECTS`; `seconds` between 5 and `FILMWRIGHT_MAX_SECONDS` (180), or `"auto"`; `sourceUrl`
 `http(s)` if present.
@@ -127,7 +130,9 @@ the stream closes when the job reaches a terminal state.
 finished jobs.
 
 The server tails `events.ndjson` by byte offset and stops at the last newline, so
-a concurrent append is never parsed half-written.
+a concurrent append is never parsed half-written. That offset is sent as each
+message's `id`, and `Last-Event-ID` is honoured, so a dropped connection resumes
+where it stopped.
 
 ## Interaction
 
@@ -308,9 +313,35 @@ Every toolchain and media-provider check, grouped for the Health page.
 ```
 
 `level` is `ok` · `warn` · `fail`; `warn` means degraded but usable, which
-today is only MusicGen, because Openverse covers music without it. Results are
+covers the optional parts: MusicGen, the Edge voices and the speech model. Results are
 cached for 30s — probing shells a script that pings three endpoints and imports
 torch. `?refresh=1` bypasses the cache.
+
+### `GET /api/worker`
+
+Also carries `waiting`: `[{ id, slug }]`, the runs stopped for a decision.
+
+## Brand kits
+
+### `GET /api/kits` · `POST /api/kits`
+List, or create from `{ name, rules, pronunciations: [{ write, say }], defaults }`.
+`defaults` takes the fields of `POST /api/jobs` except `prompt`. → `201` with the kit.
+
+### `PATCH /api/kits/{id}`
+Change any of those fields, or send `{ "addRule": "…" }` to add one line to the rules.
+
+### `DELETE /api/kits/{id}`
+Videos already made with it keep their copy.
+
+## Publishing
+
+### `GET /api/jobs/{id}/publish?file=srt|vtt|cover`
+Subtitles from the project's captions, or one frame of the finished video as a JPEG.
+`&t=3.5` picks the second; past the end is `404`.
+
+### `POST /api/jobs/{id}/publish`
+Writes a title, caption and hashtags from the approved script, and returns the job with
+`postCopy`. **Costs money** (one short model call), which is added to the job.
 
 ## Conventions
 

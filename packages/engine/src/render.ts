@@ -106,7 +106,10 @@ export const localRenderer: Renderer = {
       await normalizeFootage(projectDir, onLine, signal);
       const { code } = await runCommand(
         "npx",
-        ["--yes", hyperframes, "render", "."],
+        // Every launch of the CLI prefers npm's cached copy. The version is pinned,
+        // so that copy is the right one, and without this each launch waits on
+        // the registry: over a minute when the network is down.
+        ["--yes", "--prefer-offline", hyperframes, "render", "."],
         projectDir,
         quietCliLog(onLine),
         signal,

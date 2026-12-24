@@ -19,6 +19,13 @@ export type Stats = {
 const LIVE = new Set(["running", "queued"]);
 
 /**
+ * Whether a run has stopped for a decision. A run holding its worker while it
+ * waits is as stuck as one that has parked, and is easier to miss.
+ */
+export const needsPerson = (job: Job): boolean =>
+  job.status === "awaiting-input" || (job.status === "running" && Boolean(job.pending));
+
+/**
  * Roll a job list into the numbers the dashboard shows.
  *
  * Adopted examples are excluded from every rate and total: they were not
@@ -53,7 +60,7 @@ export function summarise(jobs: Job[]): Stats {
     succeeded,
     failed,
     live: generated.filter((j) => LIVE.has(j.status)).length,
-    needsYou: generated.filter((j) => j.status === "awaiting-input").length,
+    needsYou: generated.filter(needsPerson).length,
     successRate: settled ? (succeeded / settled) * 100 : null,
     spendUsd: generated.reduce((sum, j) => sum + (j.costUsd ?? 0), 0),
     medianDurationMs: durations.length

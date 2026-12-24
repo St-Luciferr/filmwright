@@ -45,6 +45,9 @@ export const config = {
   answerGraceWatchedMs: 5_000,
   viewerFreshMs: 1_000,
   interactiveByDefault: true,
+  notifyDesktop: false,
+  notifyUrl: undefined,
+  copyModel: "test-copy-model",
   autoContinue: 0,
 } as const;
 

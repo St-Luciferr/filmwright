@@ -123,7 +123,7 @@ export async function buildStoryboard(
   const { code } = await runCommand(
     "npx",
     [
-      "--yes",
+      "--yes", "--prefer-offline",
       hyperframes,
       "snapshot",
       ".",

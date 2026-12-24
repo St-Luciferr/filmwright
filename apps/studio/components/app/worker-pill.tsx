@@ -7,7 +7,13 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/tooltip";
 
-type Status = { running: boolean; currentJobId?: string; sinceMs?: number };
+type Status = {
+  running: boolean;
+  currentJobId?: string;
+  sinceMs?: number;
+  /** Runs stopped for a decision. */
+  waiting?: { id: string; slug: string }[];
+};
 
 /**
  * Whether the half of the platform that actually builds videos is alive.
@@ -36,6 +42,22 @@ export function WorkerPill() {
 
   if (!status) {
     return <div className="h-7 w-28 animate-shimmer rounded-full" aria-hidden />;
+  }
+
+  // Outranks the worker's own state: nothing moves until this is answered.
+  const first = status.waiting?.[0];
+  if (first) {
+    return (
+      <Tooltip label={`${first.slug} has stopped for your decision.`}>
+        <Link
+          href={`/jobs/${first.id}`}
+          className="inline-flex items-center gap-1.5 rounded-full border border-warn/40 bg-warn-dim px-2.5 py-1 text-[12px] font-medium text-warn"
+        >
+          <CircleDot className="size-3 animate-beacon" />
+          {status.waiting!.length === 1 ? "needs you" : `${status.waiting!.length} need you`}
+        </Link>
+      </Tooltip>
+    );
   }
 
   const busy = status.running && status.currentJobId;

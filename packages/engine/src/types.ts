@@ -48,6 +48,39 @@ export type VideoSpec = {
    * fills in the defaults so those jobs still run.
    */
   providers?: MediaProviders;
+  /** The brand kit as it stood when the video was requested (`kits.ts`). */
+  kit?: KitSnapshot;
+  /** The video this one continues or resembles (`follow.ts`). */
+  follows?: { jobId: string; slug: string; projectDir: string };
+};
+
+/** How a term is written, and how the voice should say it. */
+export type Pronunciation = { write: string; say: string };
+
+/** What a job keeps of the kit it was made with. */
+export type KitSnapshot = {
+  id: string;
+  name: string;
+  /** Standing instructions, in the person's words. */
+  rules: string;
+  pronunciations: Pronunciation[];
+};
+
+/** Everything that is true of every video for one brand. */
+export type Kit = KitSnapshot & {
+  createdAt: string;
+  updatedAt: string;
+  /** Settings a new video starts from. */
+  defaults: Omit<VideoSpec, "prompt" | "kit" | "follows">;
+};
+
+/** Text for posting a finished video, written on request (`post-copy.ts`). */
+export type PostCopy = {
+  title: string;
+  caption: string;
+  hashtags: string[];
+  createdAt: string;
+  costUsd: number;
 };
 
 export type JobStatus =
@@ -92,6 +125,8 @@ export type Interaction = {
   artifact?: string;
   /** Frame stills to review, captured for the pre-render gate. */
   storyboard?: StoryboardManifest;
+  /** The runtime this question offers to make the target length (`length.ts`). */
+  proposedSeconds?: number;
 };
 
 /** One timed element on a composition's timeline, read from index.html. */
@@ -290,4 +325,6 @@ export type Job = {
    * failed run's page can point at where the work went.
    */
   retriedBy?: string;
+  /** Title, caption and hashtags for posting it. */
+  postCopy?: PostCopy;
 };

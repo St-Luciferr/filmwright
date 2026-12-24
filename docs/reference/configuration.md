@@ -54,6 +54,9 @@ overrides for one run. Values are parsed in `packages/engine/src/config.ts`.
 | `FILMWRIGHT_ANSWER_GRACE_SECONDS` | `60` | How long a blocking question waits before the run parks, when nobody has the job page open. |
 | `FILMWRIGHT_ANSWER_GRACE_MINUTES` | `10` | The grace used instead while somebody is watching. The job page heartbeats while open, so an attended run is never parked out from under a person mid-decision. |
 | `FILMWRIGHT_VIEWER_FRESH_SECONDS` | `20` | How stale that heartbeat may be and still count as a viewer. |
+| `FILMWRIGHT_NOTIFY` | `true` | Desktop notification when a run needs a decision, finishes or stops (`notify-send` on Linux, `osascript` on macOS). `false` turns it off. |
+| `FILMWRIGHT_NOTIFY_URL` | unset | Also POST each notification, as plain text, to this address, such as an [ntfy](https://ntfy.sh) topic on your phone. It sends the project's name and one line of detail there; see [security](../operations/security.md#credentials). |
+| `FILMWRIGHT_COPY_MODEL` | `claude-sonnet-5-6` | Model that writes the post on the **Publish** tab. One short call, capped at $0.25. |
 
 ## Rendering
 

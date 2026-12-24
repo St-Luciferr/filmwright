@@ -4,6 +4,7 @@ import {
   Activity,
   FolderOpen,
   LayoutDashboard,
+  Palette,
   Settings,
   Sparkles,
 } from "lucide-react";
@@ -23,6 +24,7 @@ type NavItem = {
 export const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/library", label: "Library", icon: FolderOpen },
+  { href: "/kits", label: "Brand kits", icon: Palette },
   { href: "/health", label: "Health", icon: Activity },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

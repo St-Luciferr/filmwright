@@ -67,6 +67,15 @@ The run also pauses at three fixed points:
 Each offers **Approve** or **Request changes**. Changes go back as instructions
 the agent must act on before it can move past that gate.
 
+**Approve** is off while there is anything in the notes box, because approving moves on
+without them. Clear the box, or choose **Request changes**.
+
+When a run stops for you, you get a desktop notification, the browser tab says
+**Needs you**, and the studio's sidebar links to it.
+
+**If the length does not fit**, the run tries once to fix it and then asks whether to
+keep the cut or trim it. Whatever you choose becomes the brief.
+
 ## Sending a note
 
 Under the activity feed there is a composer. Anything you type reaches a running

@@ -35,6 +35,9 @@ Scale your expectations to the note. "Make the logo bigger at 0:08" is a small
 edit. "Add a human character to every frame" is close to a re-illustration and
 will cost like one.
 
+If a note should hold for every later video, press the palette icon beside it to add it
+to the brand kit (shown when the video was made with one).
+
 ## Versions
 
 Every render is kept. When a revision re-renders, the previous MP4 moves into
@@ -87,3 +90,12 @@ and costs nothing.
 Hand edits and notes combine. A revision you ask for afterwards is told what you
 changed by hand and keeps it. If a note asks for something you already set by
 hand, the note wins.
+
+## Publishing it
+
+The **Publish** tab on a finished video has what goes out with it:
+
+- **Cover** — a frame of the video at full size. Type a second to choose another.
+- **Post** — a title, caption and hashtags written from the script. A model call of a cent
+  or two, made only when you press the button.
+- **Subtitles** — SRT or VTT, joined into readable lines, for YouTube and other players.

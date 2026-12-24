@@ -22,9 +22,14 @@ vi.mock("../src/judge", () => ({
 type GateArgs = { stage: string; summary: string; artifact?: string };
 const gate =
   vi.fn<(opts: GateArgs) => Promise<{ approved: boolean; notes?: string }>>();
+const askLength = vi.fn();
 vi.mock("../src/interact", async () => {
   const actual = await vi.importActual<typeof import("../src/interact")>("../src/interact");
-  return { ...actual, runReviewGate: (opts: GateArgs) => gate(opts) };
+  return {
+    ...actual,
+    runReviewGate: (opts: GateArgs) => gate(opts),
+    askLength: (...a: unknown[]) => askLength(...a),
+  };
 });
 
 import { createStageDriver } from "../src/pipeline";
@@ -86,14 +91,19 @@ const job = (over: Record<string, unknown> = {}): Job =>
   }) as unknown as Job;
 
 /** Collect what the driver sends the agent. */
-function harness(projectDir: string, interactive = true, plan?: ReturnType<typeof revisionPlan>) {
+function harness(
+  projectDir: string,
+  interactive = true,
+  plan?: ReturnType<typeof revisionPlan>,
+  theJob: Job = job(),
+) {
   const sent: string[] = [];
   const input = { push: (t: string) => sent.push(t) } as unknown as InputStream;
   const entered: Stage[] = [];
   const doneStages: Stage[] = [];
   const extra: [Stage, number][] = [];
   const driver = createStageDriver({
-    job: job(),
+    job: theJob,
     plan,
     projectDir,
     input,
@@ -110,6 +120,7 @@ function harness(projectDir: string, interactive = true, plan?: ReturnType<typeo
 
 beforeEach(() => {
   gate.mockReset();
+  askLength.mockReset();
   gate.mockResolvedValue({ approved: true });
   check.mockClear();
 });
@@ -315,5 +326,48 @@ describe("the stage driver", () => {
     expect(contractFor("media")!.applies(job({
       spec: { ...job().spec, narration: false, music: false },
     }))).toBe(false);
+  });
+
+  // Four runs on one project failed on "30.5s against a 9s brief" while the
+  // person answered "keep the full episode" every time.
+  describe("a cut that does not fit the brief's length", () => {
+    const nine = () => job({ spec: { ...job().spec, seconds: 9 } });
+
+    it("asks the person after one try, and keeping it lets the run finish", async () => {
+      const theJob = nine();
+      askLength.mockImplementation(async () => {
+        theJob.spec.seconds = 31;
+        return { seconds: 31, words: "Keep 30.5s" };
+      });
+      const { driver, sent } = harness(project({ seconds: 30.5 }), true, undefined, theJob);
+      const start = await driver.begin();
+      expect(start.opening).toMatch(/30\.5s against a 9s brief/);
+      expect(askLength).not.toHaveBeenCalled();
+
+      await driver.onTurnEnd({ ok: true, text: "I left it at 30.5s." });
+      expect(askLength).toHaveBeenCalledOnce();
+      expect(askLength.mock.calls[0]![2]).toMatchObject({ actual: 30.5, target: 9 });
+      expect(sent).toHaveLength(0);
+      expect(driver.done).toBe(true);
+    });
+
+    it("passes on their words when they want the brief's length, and does not ask again", async () => {
+      askLength.mockResolvedValue({ seconds: null, words: "Fit 9s" });
+      const { driver, sent } = harness(project({ seconds: 30.5 }), true, undefined, nine());
+      await driver.begin();
+      await driver.onTurnEnd({ ok: true, text: "" });
+      expect(sent.at(-1)).toMatch(/said: Fit 9s/);
+      await driver.onTurnEnd({ ok: true, text: "" });
+      expect(askLength).toHaveBeenCalledOnce();
+      expect(driver.done).toBe(false);
+    });
+
+    it("has nobody to ask on an unattended run", async () => {
+      const { driver } = harness(project({ seconds: 30.5 }), false, undefined, nine());
+      await driver.begin();
+      for (let i = 0; i < 3; i++) await driver.onTurnEnd({ ok: true, text: "" });
+      await expect(driver.onTurnEnd({ ok: true, text: "" })).rejects.toThrow(/did not pass after 4 attempts/);
+      expect(askLength).not.toHaveBeenCalled();
+    });
   });
 });

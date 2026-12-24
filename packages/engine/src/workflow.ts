@@ -5,6 +5,7 @@ import { ROOT, config, hyperframes } from "./config";
 import { normaliseGsap, projectGsap, gsapUrl } from "./gsap";
 import { designNotes, designProblems, voiceOverruns } from "./design";
 import { runJudge } from "./judge";
+import { durationTolerance, offLength } from "./length";
 import { getRenderer } from "./render";
 import { readTimeline, isFrame } from "./timeline";
 import { missingTracks, silentRender, trackInstruction } from "./tracks";
@@ -220,16 +221,45 @@ export function timelineSeconds(projectDir: string): number | null {
   return Math.max(...frames.map((c) => c.start + c.duration));
 }
 
+/** What STORYBOARD.md's `duration:` lines add up to, or null when one is not a number. */
+export function storyboardSeconds(projectDir: string): number | null {
+  const blocks = storyboardBlocks(projectDir);
+  if (!blocks.length) return null;
+  let total = 0;
+  for (const { block } of blocks) {
+    const seconds = field(block, "duration")?.match(/^[`*~\s]*(\d+(?:\.\d+)?)\s*(?:s|secs?|seconds?)?\b/i);
+    if (!seconds) return null;
+    total += Number(seconds[1]);
+  }
+  return total;
+}
+
 /**
- * How far the wired runtime may sit from the brief before it counts as wrong.
+ * The runtime a stage is being held to the brief on, and the complaint, or null.
  *
- * Proportional rather than absolute: four seconds over on a 25s promo is a
- * different problem from four seconds over on a three-minute lecture. The floor
- * keeps very short pieces from being held to an impossible tolerance. The
- * fraction is `FILMWRIGHT_DURATION_TOLERANCE`; see the note on it in config.
+ * Checked at the storyboard as well as on the finished timeline. It used to be
+ * checked only on the timeline, after the voice and every frame had been paid
+ * for. Once a timeline is wired it is the truth, and the plan's numbers are not
+ * held against it: the voice moves them.
  */
-export function durationTolerance(targetSeconds: number): number {
-  return Math.max(2, targetSeconds * config.durationTolerance);
+export function lengthProblem(
+  stage: Stage,
+  job: Job,
+  projectDir: string,
+): { actual: number; target: number; problem: string } | null {
+  const target = job.spec.seconds;
+  if (target === "auto") return null;
+  const wired = timelineSeconds(projectDir);
+  const actual = stage === "storyboard" && wired === null ? storyboardSeconds(projectDir) : stage === "check" ? wired : null;
+  if (actual === null || !offLength(actual, target)) return null;
+  const what = stage === "storyboard" ? "The storyboard's durations add up to" : "The wired timeline runs";
+  return {
+    actual,
+    target,
+    problem:
+      `${what} ${actual.toFixed(1)}s against a ${target}s brief ` +
+      `(tolerance ±${durationTolerance(target).toFixed(1)}s). Adjust the frame durations to land on target.`,
+  };
 }
 
 const VOICE_EXTS = [".wav", ".mp3"];
@@ -305,7 +335,7 @@ ${
         job.spec.seconds === "auto"
           ? "The length is open, so size each frame to its content — its spoken line, or the time a viewer needs to read it."
           : `The durations must sum to ${job.spec.seconds}s within
-${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this before it renders.`
+${durationTolerance(job.spec.seconds).toFixed(1)}s — the platform checks this as soon as you reply.`
       }
 The platform splits this file on the \`## Frame\` headings to build one worker packet
 per frame, so a frame without \`src:\` cannot be built.
@@ -316,10 +346,10 @@ placed there too: a worker that has to move the text will otherwise break the la
 
 Do not author frame compositions or generate media yet. When it is written,
 reply with a summary of the frame breakdown for sign-off.`,
-    validate: ({ projectDir }) => {
+    validate: ({ projectDir, job }) => {
       const missing = requireDocument(projectDir, "STORYBOARD.md", 200);
       if (missing) return missing;
-      return storyboardProblems(projectDir);
+      return storyboardProblems(projectDir) ?? lengthProblem("storyboard", job, projectDir)?.problem ?? null;
     },
     gateAfter: true,
   },
@@ -456,16 +486,7 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
       if (voice) return voice;
       const design = designProblems(projectDir);
       if (design) return design;
-      const target = job.spec.seconds;
-      if (target === "auto") return null;
-      const slack = durationTolerance(target);
-      if (Math.abs(runtime - target) > slack) {
-        return (
-          `The wired timeline runs ${runtime.toFixed(1)}s against a ${target}s brief ` +
-          `(tolerance ±${slack.toFixed(1)}s). Adjust the frame durations to land on target.`
-        );
-      }
-      return null;
+      return lengthProblem("check", job, projectDir)?.problem ?? null;
     },
   },
   {

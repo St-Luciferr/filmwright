@@ -11,6 +11,8 @@ vi.mock("@filmwright/engine", () => {
     parseSpec: vi.fn(),
     createJob: vi.fn(),
     listJobs: vi.fn(),
+    getJob: vi.fn(),
+    attachContext: vi.fn(async (spec: unknown) => spec),
   };
 });
 

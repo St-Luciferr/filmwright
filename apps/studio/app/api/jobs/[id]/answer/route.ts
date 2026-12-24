@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { BodyTooLarge, readJson } from "@/lib/body";
 import {
   getJob,
-  recordAnswered,
-  updateJob,
+  requeueAnswered,
   writeAnswer,
   type InteractionAnswer,
 } from "@filmwright/engine";
@@ -47,19 +46,7 @@ export async function POST(
   // The running worker polls for this file and picks the answer up in-session.
   await writeAnswer(id, answer);
 
-  // A parked job has no live session, so record the answer here and put it back
-  // on the queue as a resumed run.
-  if (job.status === "awaiting-input") {
-    const pending = job.pending;
-    await recordAnswered(id, pending, answer);
-    await updateJob(id, (j) => {
-      j.status = "queued";
-      j.resume = true;
-      j.error = undefined;
-      j.finishedAt = undefined;
-    });
-    return NextResponse.json({ ok: true, requeued: true });
-  }
-
-  return NextResponse.json({ ok: true, requeued: false });
+  // A parked job has no live session, so this puts it back on the queue. Asked
+  // of the record as it is now: the run may have parked since it was read above.
+  return NextResponse.json({ ok: true, requeued: await requeueAnswered(id) });
 }

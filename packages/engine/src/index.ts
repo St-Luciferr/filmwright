@@ -1,6 +1,9 @@
 export * from "./types";
 export * from "./create";
 export * from "./store";
+export * from "./kits";
+export { subtitles, coverFrame, coverTime } from "./publish";
+export { writePostCopy } from "./post-copy";
 export { config, ROOT, PROJECTS_DIR, DATA_DIR, JOBS_DIR } from "./config";
 export {
   detectStages,
@@ -19,6 +22,7 @@ export {
   type RetryOption,
 } from "./retry";
 export { buildBrief } from "./prompt";
+export { durationTolerance } from "./length";
 export { createStageDriver } from "./pipeline";
 export {
   CaptionError,
@@ -37,7 +41,6 @@ export {
   plannedFrames,
   orphanFrames,
   timelineSeconds,
-  durationTolerance,
   type StageContract,
   type StageContext,
 } from "./workflow";

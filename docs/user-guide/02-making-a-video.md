@@ -36,6 +36,24 @@ the three things a prompt can give that the form cannot.
 | **Media sources** | Where voice, music, imagery and footage come from. See below. |
 | **Involve me in decisions** | Interactive mode. On by default — see [chapter 3](03-while-it-runs.md). |
 
+## Brand kits
+
+If you make more than one video for the same brand, make a kit under **Brand kits**, or
+from a video you like with **⋯ → Save as a brand kit**. It holds:
+
+- **Standing instructions** — facts, wording, the call to action. Every run is told them.
+- **Pronunciation** — `MECEE-BL` said as `M E C E E, B L`. Applied to every voice line;
+  captions keep the written form.
+- **Settings** — length, voice, destination and the rest, filled in for you.
+
+A video keeps the copy of the kit it was queued with.
+
+## The next episode
+
+**⋯ → Make a follow-up** on a finished video opens this form with its settings, and gives
+the new run its script, storyboard and design. Describe only what is new. **New video,
+same settings** copies the settings and nothing else.
+
 ## Media sources
 
 Every option is free and needs no account, key or subscription — that is the

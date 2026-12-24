@@ -29,6 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { alignWords } from "./lib/align-words.mjs";
+import { pronounce, readPronunciations } from "./lib/pronounce.mjs";
 import { normalizeClip, normalizeDir, seekProblems } from "./lib/footage.mjs";
 
 const run = promisify(execFile);
@@ -871,11 +872,37 @@ async function createVenv(name) {
  *   setup --all              everything
  *   setup --only <name>      one component: kokoro | musicgen | edge | sfx
  */
-const DEFAULT_SETUP = ["kokoro", "sfx"];
+const DEFAULT_SETUP = ["kokoro", "sfx", "speech"];
+
+const HYPERFRAMES = `hyperframes@${process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.66"}`;
+const SPEECH_FIX = "run `npm run setup -- --only speech`";
+
+/**
+ * Whether the pinned CLI can time words. Asked of the CLI itself, since a model
+ * that is on disk may still not load under the version in use.
+ */
+async function speechReady() {
+  const { stdout } = await run("npx", ["--yes", "--prefer-offline", HYPERFRAMES, "models", "list", "--json"], { timeout: 180_000 });
+  return JSON.parse(stdout).models.some((m) => m.usedBy === "transcribe" && m.installed);
+}
+
+/** The local speech model that times captions to the voice. */
+async function installSpeech() {
+  if (await speechReady().catch(() => false)) {
+    console.log("speech: ready");
+    return;
+  }
+  console.log("speech: installing the local speech model that times captions (~670 MB, once)");
+  await run("npx", ["--yes", "--prefer-offline", HYPERFRAMES, "models", "install", "parakeet"], {
+    timeout: 30 * 60_000,
+    maxBuffer: 1 << 24,
+  });
+  console.log("speech: ready");
+}
 
 async function cmdSetup(args) {
   const only = typeof args.only === "string" ? args.only : null;
-  const known = [...Object.keys(VENVS), "sfx"];
+  const known = [...Object.keys(VENVS), "speech", "sfx"];
   if (only && !known.includes(only)) {
     throw new Error(`unknown component "${only}". Known: ${known.join(", ")}`);
   }
@@ -889,6 +916,10 @@ async function cmdSetup(args) {
           ...(args["with-edge"] ? ["edge"] : []),
         ];
   for (const name of plan) {
+    if (name === "speech") {
+      await installSpeech();
+      continue;
+    }
     if (name === "sfx") {
       await ensureKenney();
       console.log(`sfx: Kenney CC0 library ready (${kenneyFiles().length} sounds in ${KENNEY_DIR})`);
@@ -905,6 +936,20 @@ async function cmdSetup(args) {
 }
 
 
+/**
+ * Apply the brand kit's pronunciations to a line. The caption keeps the spelling
+ * it had, so what is read stays "MECEE-BL" however it is said.
+ */
+function sayAsKit(args, text) {
+  const line = String(text).trim();
+  const said = pronounce(line, readPronunciations(process.cwd()));
+  if (said !== line) {
+    args.caption ??= line;
+    console.log(`pronunciation: saying "${said}"`);
+  }
+  return said;
+}
+
 async function cmdVoice(args) {
   if ((args.provider ?? "kokoro") === "edge") return edgeVoice(args);
   if (args.provider && args.provider !== "kokoro") die(`unknown voice provider "${args.provider}" (kokoro | edge)`);
@@ -915,6 +960,7 @@ async function cmdVoice(args) {
   let text = args.text;
   if (args["text-file"]) text = await fsp.readFile(args["text-file"], "utf8");
   if (!text || !String(text).trim()) die("--text or --text-file is required");
+  text = sayAsKit(args, text);
 
   const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.66";
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
@@ -954,7 +1000,7 @@ async function cmdVoice(args) {
     const res = await run(
       "npx",
       [
-        "--yes", `hyperframes@${version}`, "tts", String(text).trim(),
+        "--yes", "--prefer-offline", `hyperframes@${version}`, "tts", String(text).trim(),
         "-o", path.resolve(out), "-v", voice, "-s", speed,
       ],
       {
@@ -1022,7 +1068,7 @@ async function voiceWords(args, { out, key, version, voice, speed, text, dur, he
       try {
         await run(
           "npx",
-          ["--yes", `hyperframes@${version}`, "transcribe", path.resolve(out), "--dir", dir, "--json"],
+          ["--yes", "--prefer-offline", `hyperframes@${version}`, "transcribe", path.resolve(out), "--dir", dir, "--json"],
           { timeout: 10 * 60_000, maxBuffer: 1 << 24 },
         );
         const raw = JSON.parse(await fsp.readFile(path.join(dir, "transcript.json"), "utf8"));
@@ -1036,7 +1082,10 @@ async function voiceWords(args, { out, key, version, voice, speed, text, dur, he
       }
     }
   } catch (err) {
-    console.warn(`words: transcription failed, no caption timings for frame ${frame} (${err.message.split("\n")[0]})`);
+    // The CLI says why on stdout, as JSON; the error itself only repeats the command.
+    const missing = /whisper_unavailable/.test(String(err.stdout));
+    const why = missing ? `no speech model: ${SPEECH_FIX}, then this line again` : err.message.split("\n")[0];
+    console.warn(`words: transcription failed, no caption timings for frame ${frame} (${why})`);
     return;
   }
   const words = alignWords(display, heard ?? []);
@@ -1102,7 +1151,7 @@ async function edgeVoice(args) {
   let text = args.text;
   if (args["text-file"]) text = await fsp.readFile(args["text-file"], "utf8");
   if (!text || !String(text).trim()) die("--text or --text-file is required");
-  text = String(text).trim();
+  text = sayAsKit(args, text);
   const pct = Math.round((Number(speed) - 1) * 100);
   const rate = `${pct >= 0 ? "+" : ""}${pct}%`;
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
@@ -1166,7 +1215,10 @@ const RED = "\u001b[31m\u2718\u001b[0m";
 
 async function cmdDoctor(args) {
   const checks = [];
-  const add = (name, ok, detail) => checks.push({ name, ok, detail });
+  // A run can finish without these: Openverse covers music, Kokoro is the default
+  // voice, and captions can be timed by hand.
+  const optional = new Set(["musicgen", "edge", "speech"]);
+  const add = (name, ok, detail) => checks.push({ name, ok, detail, optional: optional.has(name) });
 
   for (const bin of ["ffmpeg", "ffprobe", "python3", "npx"]) {
     try {
@@ -1189,6 +1241,13 @@ async function cmdDoctor(args) {
     } catch {
       add(name, false, `${python} cannot ${VENVS[name].imports} — re-run \`free-media setup --only ${name}\``);
     }
+  }
+
+  try {
+    const ready = await speechReady();
+    add("speech", ready, ready ? "ready, times captions to the voice" : `captions will have no word timings: ${SPEECH_FIX}`);
+  } catch (err) {
+    add("speech", false, `could not ask HyperFrames: ${err.message.split("\n")[0]}`);
   }
 
   const ping = async (name, url) => {
@@ -1216,11 +1275,7 @@ async function cmdDoctor(args) {
       console.log(`  ${c.ok ? GREEN : RED} ${c.name.padEnd(14)} ${c.detail}`);
     }
   }
-  // MusicGen is optional — Openverse covers music without it. Everything else
-  // failing means a provider the user can pick would not actually work.
-  // MusicGen is optional: Openverse covers music without it.
-  const optional = new Set(["musicgen"]);
-  process.exit(checks.some((c) => !c.ok && !optional.has(c.name)) ? 1 : 0);
+  process.exit(checks.some((c) => !c.ok && !c.optional) ? 1 : 0);
 }
 
 // ── the person's own footage ────────────────────────────────────────────────

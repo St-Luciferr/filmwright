@@ -14,6 +14,7 @@ import {
   addNote,
   appendEvent,
   beat,
+  cancelJob,
   claim,
   claimNextJob,
   clearBeat,
@@ -35,6 +36,7 @@ import {
   readSteer,
   readWorkerStatus,
   recordAnswered,
+  requeueAnswered,
   touchViewer,
   viewerActiveWithin,
   releaseClaim,
@@ -558,5 +560,88 @@ describe("viewer presence", () => {
     await fsp.utimes(file, old, old);
     await touchViewer(job.id);
     expect(await viewerActiveWithin(job.id, 5_000)).toBe(true);
+  });
+});
+
+describe("one writer at a time", () => {
+  it("keeps every change when updates overlap", async () => {
+    const job = await saveJob(makeJob());
+    await Promise.all(
+      Array.from({ length: 40 }, (_, i) =>
+        updateJob(job.id, (j) => {
+          j.notes = [...(j.notes ?? []), { id: String(i), createdAt: "", text: "n" }];
+        }),
+      ),
+    );
+    expect((await getJob(job.id))?.notes).toHaveLength(40);
+  });
+
+  it("waits for a lock held by a live process", async () => {
+    const job = await saveJob(makeJob());
+    const lock = path.join(JOBS_DIR, job.id, "job.lock");
+    fs.writeFileSync(lock, `${process.pid}:other`);
+    let done = false;
+    const write = updateJob(job.id, (j) => void (j.slug = "late")).then(() => (done = true));
+    await new Promise((r) => setTimeout(r, 60));
+    expect(done).toBe(false);
+    fs.rmSync(lock);
+    await write;
+    expect((await getJob(job.id))?.slug).toBe("late");
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("takes over a lock whose owner died", async () => {
+    const job = await saveJob(makeJob());
+    fs.writeFileSync(path.join(JOBS_DIR, job.id, "job.lock"), "999999999:gone");
+    await updateJob(job.id, (j) => void (j.slug = "taken"));
+    expect((await getJob(job.id))?.slug).toBe("taken");
+  });
+});
+
+describe("cancelJob", () => {
+  it("retires what no worker holds and signals what one does", async () => {
+    const queued = await saveJob(makeJob());
+    expect(await cancelJob(queued.id)).toMatchObject({ signalled: false, job: { status: "cancelled" } });
+    const running = await saveJob(makeJob({ status: "running" }));
+    expect(await cancelJob(running.id)).toMatchObject({ signalled: true });
+    expect(isCancelRequested(running.id)).toBe(true);
+    expect((await getJob(running.id))?.status).toBe("running");
+    expect(await cancelJob((await saveJob(makeJob({ status: "succeeded" }))).id)).toBeNull();
+  });
+
+  it("never leaves a claimed job marked cancelled", async () => {
+    const job = await saveJob(makeJob({ createdAt: "2000-01-01T00:00:00.000Z" }));
+    const [claimed, cancelled] = await Promise.all([claimNextJob(), cancelJob(job.id)]);
+    const status = (await getJob(job.id))?.status;
+    if (claimed?.id === job.id) {
+      expect(status).toBe("running");
+      expect(cancelled?.signalled).toBe(true);
+    } else expect(status).toBe("cancelled");
+  });
+});
+
+describe("requeueAnswered", () => {
+  const ask: Interaction = {
+    id: "q1",
+    kind: "question",
+    askedAt: "",
+    proposedSeconds: 30.5,
+    questions: [{ header: "Length", question: "?", options: [{ label: "Keep 30.5s" }, { label: "Fit 9s" }] }],
+  };
+  const answer: InteractionAnswer = { id: "q1", answeredAt: "", answers: ["Keep 30.5s"] };
+
+  it("does nothing until the job has parked and been answered", async () => {
+    const job = await saveJob(makeJob({ status: "running", pending: ask }));
+    await writeAnswer(job.id, answer);
+    expect(await requeueAnswered(job.id)).toBe(false);
+    await updateJob(job.id, (j) => void (j.status = "awaiting-input"));
+    // Both sides call it; only one may put the job back.
+    expect((await Promise.all([requeueAnswered(job.id), requeueAnswered(job.id)])).filter(Boolean)).toHaveLength(1);
+    const after = await getJob(job.id);
+    expect(after).toMatchObject({ status: "queued", resume: true });
+    expect(after?.pending).toBeUndefined();
+    expect(after?.answered).toHaveLength(1);
+    // A length settled while parked holds for the run that continues.
+    expect(after?.spec.seconds).toBe(31);
   });
 });

@@ -1,6 +1,7 @@
 node_modules/
 .next/
 data/jobs/
+data/kits/
 data/*.log
 .env
 .env.local

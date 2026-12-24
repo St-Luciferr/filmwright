@@ -1,16 +1,21 @@
 # 7. Testing and verification
 
-There is no unit test suite. This is a deliberate, and debatable, position: the
-system's behaviour lives in an agent session, a CLI subprocess and the
-filesystem, so the parts a unit test could cover cheaply are the parts least
-likely to be wrong.
+`npm test` runs the whole suite in about fifteen seconds. It covers the engine and the
+studio's routes, with the agent session, the browser and the renderer faked. CI runs it
+with the typecheck and the build, on the oldest supported Node and on the one in `.nvmrc`.
 
-What exists instead is a set of verification practices that have caught real
-bugs.
+Engine tests replace `../src/config` with `test/helpers/tmp-config.ts`, which points the
+root at a temporary directory, so nothing reads or writes real jobs. When a run fails in a
+new way, replay it as a test: see "a cut that does not fit the brief's length" in
+`driver.test.ts`.
+
+What the suite cannot tell you is whether a video is good, or whether HyperFrames, the
+Agent SDK and the local models still work together. The practices below are for that.
 
 ## Static checks
 
 ```bash
+npm test             # unit and route tests
 npm run typecheck    # engine + studio
 npm run build        # production build of the studio
 ```
@@ -85,16 +90,3 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 The dev worker runs under `tsx watch` and restarts on save, killing any run in
 progress. Check for a `running` job first — see
 [local setup](02-local-setup.md#the-worker-restarts-on-file-change).
-
-## What a unit suite would be worth
-
-If this grows, the highest-value targets are the pure functions, because they are
-where the subtle bugs have actually been:
-
-- `timeline.ts` — `clipAt` boundaries and overlay precedence
-- `stages.ts` — stage derivation from a fixture directory
-- `slug.ts` — de-duplication
-- `create.ts` — `parseSpec` validation
-- `storyboard.ts` — `sampleTime`, and `isStale` against fixture mtimes
-
-All are dependency-free and would test in milliseconds.

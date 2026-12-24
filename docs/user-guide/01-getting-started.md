@@ -42,6 +42,7 @@ distributions and installing into it either refuses or breaks OS packages:
 | Component | Serves | Size | Installed by default |
 |---|---|---|---|
 | `~/.venvs/kokoro` | Kokoro voice synthesis — the default voiceover path | small | yes |
+| Parakeet speech model | Times captions to the voice | ~670 MB | yes |
 | `~/.cache/filmwright/sfx` | Kenney CC0 sound effects | a few MB | yes |
 | `~/.venvs/musicgen` | MusicGen local music generation | ~2 GB (CPU-only torch) | no — opt in |
 | `~/.venvs/edge-tts` | Edge voices — online, no account; Nepali and Hindi among them | small | no — opt in |
@@ -77,6 +78,7 @@ Everything generation depends on but cannot install for you:
   ✔ python3        on PATH
   ✔ kokoro         ready (/home/you/.venvs/kokoro/bin/python)
   ✔ musicgen       ready (/home/you/.venvs/musicgen/bin/python)
+  ✔ speech         ready, times captions to the voice
   ✔ openverse      reachable, no key needed
   ✔ wikimedia      reachable, no key needed
   ✔ pollinations   reachable, no key needed
@@ -88,8 +90,9 @@ A red ✘ tells you exactly what to fix. Do not skip this — most first-run
 failures are one of these lines, and finding out at the media stage costs a
 half-spent budget rather than a minute.
 
-`musicgen` is the one line that may show as a warning rather than a failure.
-That is expected after a default setup: Openverse covers music without it.
+`musicgen` and `edge` show as warnings after a default setup. That is expected: Openverse
+covers music and Kokoro is the default voice. A `speech` warning is worth fixing, because
+captions then have no word timings: `npm run setup -- --only speech`.
 
 To check just the media providers:
 

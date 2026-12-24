@@ -9,7 +9,6 @@ import {
   WORKFLOW,
   contractFor,
   dispatchInstruction,
-  durationTolerance,
   firstUnsatisfied,
   orphanFrames,
   planFor,
@@ -19,6 +18,7 @@ import {
   timelineSeconds,
   type StageContext,
 } from "../src/workflow";
+import { durationTolerance } from "../src/length";
 import type { Job, VideoSpec } from "../src/types";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "filmwright-workflow-"));
@@ -147,8 +147,14 @@ describe("document stages", () => {
     // An H3 counts for progress but cannot be fanned out.
     write(dir, "STORYBOARD.md", `### 01 Hook\n- src: compositions/frames/01-a.html\n- duration: 4s\n${"x".repeat(300)}`);
     expect(validate("storyboard", dir)).toMatch(/no `## Frame NN — Title` headings/);
-    write(dir, "STORYBOARD.md", storyboard(["01-a"]));
+    write(dir, "STORYBOARD.md", storyboard(["01-a", "02-b"]));
     expect(validate("storyboard", dir)).toBeNull();
+  });
+
+  it("holds the storyboard to the brief's length before any frame is paid for", () => {
+    const dir = project();
+    write(dir, "STORYBOARD.md", storyboard(["01-a"]));
+    expect(validate("storyboard", dir)).toMatch(/add up to 10\.0s against a 25s brief/);
   });
 
   it("requires every frame to carry a src under compositions/frames and a duration", () => {

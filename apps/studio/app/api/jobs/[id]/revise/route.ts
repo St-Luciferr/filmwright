@@ -30,7 +30,9 @@ export async function POST(
     // The notes have been handed to the revision; clear them so the parent page
     // does not look like it still has unsent feedback.
     await updateJob(id, (parent) => {
-      parent.notes = [];
+      // Only the ones that were sent: a note added meanwhile is still unsent.
+      const sent = new Set(notes.map((n) => n.id));
+      parent.notes = (parent.notes ?? []).filter((n) => !sent.has(n.id));
     });
     return NextResponse.json(revision, { status: 201 });
   } catch (err) {

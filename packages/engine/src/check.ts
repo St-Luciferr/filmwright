@@ -73,7 +73,7 @@ export function checkArgs(opts: {
   light?: boolean;
 }): string[] {
   const args = [
-    "--yes",
+    "--yes", "--prefer-offline",
     hyperframes,
     "check",
     ".",

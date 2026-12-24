@@ -1,6 +1,7 @@
 import path from "node:path";
 import { ROOT, config } from "./config";
 import { describeFailure } from "./failure";
+import { notify } from "./notify";
 import { runJob } from "./pipeline";
 import { retryJob } from "./retry";
 import { hasSalvageableWork } from "./stages";
@@ -181,6 +182,15 @@ async function main(): Promise<void> {
     // writes the outcome through the store, and a parked or cancelled run must
     // not be continued behind the person's back.
     const settled = await getJob(job.id);
+    if (settled?.status === "succeeded") {
+      notify({ title: `${settled.slug} is ready`, body: "The video has rendered." });
+    } else if (settled?.status === "failed") {
+      notify({
+        title: `${settled.slug} stopped`,
+        body: settled.failure?.hint ?? settled.error ?? "The run failed.",
+        urgent: true,
+      });
+    }
     if (settled?.status === "failed") await maybeAutoContinue(settled);
 
     await beat();
@@ -192,7 +202,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     if (shuttingDown) process.exit(1);
     shuttingDown = true;
     if (pulse) clearInterval(pulse);
-    console.log("\n[worker] shutting down after the current job");
+    console.log("\n[worker] shutting down — a run in progress can be continued from its page");
     // Drop the heartbeat so the studio reports "stopped" rather than waiting
     // out the staleness window on a worker that is not coming back.
     void clearBeat().finally(() => process.exit(0));

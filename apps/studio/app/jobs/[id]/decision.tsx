@@ -138,15 +138,19 @@ export function Decision({
           {error && <ErrorBox title="Could not send that">{error}</ErrorBox>}
 
           <div className="flex flex-wrap gap-2">
+            {/* Approving moves on with the work as it is, so it would drop
+                anything written here. With notes, asking for them is the action. */}
             <Button
-              variant="primary"
+              variant={compiled ? "secondary" : "primary"}
               loading={busy}
-              onClick={() => send({ decision: "approve", notes: notes || undefined })}
+              disabled={Boolean(compiled)}
+              title={compiled ? "Clear your notes to approve it as it is" : undefined}
+              onClick={() => send({ decision: "approve" })}
             >
               Approve &amp; continue
             </Button>
             <Button
-              variant="secondary"
+              variant={compiled ? "primary" : "secondary"}
               disabled={busy || !compiled}
               onClick={() => send({ decision: "revise", notes: compiled })}
             >

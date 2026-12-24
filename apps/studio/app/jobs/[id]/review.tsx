@@ -1,7 +1,7 @@
 "use client";
 
 import { formatLength, type Clip, type Job, type RevisionNote } from "@filmwright/engine/types";
-import { Check, ChevronDown, Copy, Plus, SlidersHorizontal, Trash2, Wand2 } from "lucide-react";
+import { Check, ChevronDown, Copy, Palette, Plus, SlidersHorizontal, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -92,6 +92,25 @@ export function Review({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Notes already added to the kit from this page. */
+  const [kept, setKept] = useState<string[]>([]);
+  const kit = job.spec.kit;
+  async function keep(note: RevisionNote) {
+    if (!kit) return;
+    setError(null);
+    try {
+      await api(`/api/kits/${kit.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ addRule: note.text }),
+        fallback: "Could not add that to the kit.",
+      });
+      setKept((all) => [...all, note.id]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -278,6 +297,22 @@ export function Review({
                       </span>
                     )}
                   </span>
+                  {kit && (
+                    <button
+                      type="button"
+                      onClick={() => keep(n)}
+                      disabled={kept.includes(n.id)}
+                      title={
+                        kept.includes(n.id)
+                          ? `In ${kit.name}`
+                          : `Always do this: add to ${kit.name}, for every later video`
+                      }
+                      aria-label={`Add note to ${kit.name}`}
+                      className="shrink-0 rounded p-1 text-subtle transition-colors hover:bg-overlay hover:text-fg disabled:text-accent"
+                    >
+                      {kept.includes(n.id) ? <Check className="size-3.5" /> : <Palette className="size-3.5" />}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => drop(n.id)}

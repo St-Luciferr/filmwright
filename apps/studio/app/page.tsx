@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, Progress } from "@/components/ui/feedback";
 import { duration, jobDuration, money } from "@/lib/format";
-import { summarise } from "@/lib/stats";
+import { needsPerson, summarise } from "@/lib/stats";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,8 +24,8 @@ export default async function Dashboard() {
   const [jobs, worker] = await Promise.all([listJobs(), readWorkerStatus()]);
   const stats = summarise(jobs);
 
-  const live = jobs.filter((j) => j.status === "running" || j.status === "queued");
-  const needsYou = jobs.filter((j) => j.status === "awaiting-input");
+  const live = jobs.filter((j) => !needsPerson(j) && (j.status === "running" || j.status === "queued"));
+  const needsYou = jobs.filter(needsPerson);
   const recent = jobs
     .filter((j) => !live.includes(j) && !needsYou.includes(j))
     .slice(0, 6);

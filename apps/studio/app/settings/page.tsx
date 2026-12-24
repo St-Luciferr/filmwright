@@ -86,6 +86,18 @@ export default async function SettingsPage() {
             note="Pinned into every generated project so it re-renders identically later."
           />
           <Row
+            label="Desktop notifications"
+            value={config.notifyDesktop ? "on" : "off"}
+            env="FILMWRIGHT_NOTIFY"
+            note="When a run needs a decision, finishes or stops."
+          />
+          <Row
+            label="Notifications to a phone"
+            value={config.notifyUrl ? "on" : "off"}
+            env="FILMWRIGHT_NOTIFY_URL"
+            note="Any address that takes a plain POST, such as an ntfy.sh topic. Sends the project's name there."
+          />
+          <Row
             label="Interactive by default"
             value={config.interactiveByDefault ? "yes" : "no"}
             env="FILMWRIGHT_INTERACTIVE"

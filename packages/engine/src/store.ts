@@ -3,6 +3,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR, JOBS_DIR, PROJECTS_DIR, ROOT } from "./config";
+import { decidedLength } from "./length";
 import {
   STAGES,
   type Interaction,
@@ -47,18 +48,88 @@ export async function getJob(id: string): Promise<Job | null> {
   }
 }
 
+/** How long a job's lock may be held before it is taken to be abandoned. */
+const LOCK_STALE_MS = 10_000;
+/** The writers in this process, one chain per job. */
+const writers = new Map<string, Promise<unknown>>();
+
 /**
- * Read-modify-write a job. Single-worker by design, so this is a plain
- * sequential update rather than a compare-and-swap.
+ * Run `fn` as the only writer of this job, across processes.
+ *
+ * `job.json` has many writers: the worker's progress poll, its spend updates and
+ * its questions all run on their own timers, and the studio writes answers,
+ * notes and cancellations from another process. Each is a read, a change and a
+ * write, so two that overlapped used to lose one of the changes — a question
+ * that never reached the page, a cost that went back to an older number.
+ *
+ * Within a process the chain orders them; between processes a `wx` lock file
+ * does. A lock left by a dead process, or older than any write could take, is
+ * removed. If the lock cannot be had at all the write goes ahead anyway: losing
+ * a run's outcome because of a stuck lock would be worse than the race.
  */
+async function withJobLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  const previous = writers.get(id) ?? Promise.resolve();
+  const mine = previous.catch(() => {}).then(async () => {
+    const file = path.join(jobDir(id), "job.lock");
+    const token = `${process.pid}:${randomUUID()}`;
+    let held = false;
+    for (const deadline = Date.now() + LOCK_STALE_MS + 1_000; Date.now() < deadline; ) {
+      try {
+        await fsp.writeFile(file, token, { flag: "wx" });
+        held = true;
+        break;
+      } catch (err) {
+        // No job directory: there is nothing to lock, and nothing to write.
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") break;
+      }
+      try {
+        const pid = Number((await fsp.readFile(file, "utf8")).split(":")[0]);
+        const age = Date.now() - (await fsp.stat(file)).mtimeMs;
+        if ((pid && !isProcessAlive(pid)) || age > LOCK_STALE_MS) {
+          await fsp.rm(file, { force: true });
+          continue;
+        }
+      } catch {
+        continue; // released between the two calls
+      }
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    try {
+      return await fn();
+    } finally {
+      // Only our own: a lock taken over from us belongs to someone else now.
+      if (held && (await fsp.readFile(file, "utf8").catch(() => "")) === token) {
+        await fsp.rm(file, { force: true });
+      }
+    }
+  });
+  writers.set(id, mine);
+  try {
+    return await mine;
+  } finally {
+    if (writers.get(id) === mine) writers.delete(id);
+  }
+}
+
+/**
+ * Read-modify-write a job, one writer at a time.
+ *
+ * `mutate` sees the record as it is *now*, not as the caller last read it, so a
+ * change that depends on the job's state must test that state here. Returning
+ * `UNCHANGED` leaves the record alone, and `updateJob` returns null. (A symbol
+ * and not `false`, which `(j) => (j.interactive = false)` returns by accident.)
+ */
+export const UNCHANGED = Symbol("unchanged");
+
 export async function updateJob(
   id: string,
-  mutate: (job: Job) => void,
+  mutate: (job: Job) => unknown,
 ): Promise<Job | null> {
-  const job = await getJob(id);
-  if (!job) return null;
-  mutate(job);
-  return saveJob(job);
+  return withJobLock(id, async () => {
+    const job = await getJob(id);
+    if (!job || mutate(job) === UNCHANGED) return null;
+    return saveJob(job);
+  });
 }
 
 export async function listJobs(): Promise<Job[]> {
@@ -131,17 +202,46 @@ export async function readEvents(
   }
 }
 
-/** Claim the oldest queued job. Returns null when the queue is empty. */
+/**
+ * Claim the oldest queued job. Returns null when the queue is empty.
+ *
+ * The status is tested again under the job's lock: it may have been cancelled,
+ * or taken by a second worker, since the list was read.
+ */
 export async function claimNextJob(): Promise<Job | null> {
   const queued = (await listJobs())
     .filter((j) => j.status === "queued")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const next = queued[0];
-  if (!next) return null;
-  return updateJob(next.id, (job) => {
-    job.status = "running";
-    job.startedAt = new Date().toISOString();
+  for (const next of queued) {
+    const claimed = await updateJob(next.id, (job) => {
+      if (job.status !== "queued") return UNCHANGED;
+      job.status = "running";
+      job.startedAt = new Date().toISOString();
+    });
+    if (claimed) return claimed;
+  }
+  return null;
+}
+
+/**
+ * Stop a job, whatever it is doing. Returns null when it has already settled.
+ *
+ * A queued or parked job has no worker to signal, so it is retired here. The
+ * test and the write share one lock, so a job claimed at the same moment is
+ * signalled instead of being marked cancelled while it runs.
+ */
+export async function cancelJob(id: string): Promise<{ job: Job; signalled: boolean } | null> {
+  const retired = await updateJob(id, (job) => {
+    if (job.status !== "queued" && job.status !== "awaiting-input") return UNCHANGED;
+    job.status = "cancelled";
+    job.pending = undefined;
+    job.finishedAt = new Date().toISOString();
   });
+  if (retired) return { job: retired, signalled: false };
+  const job = await getJob(id);
+  if (job?.status !== "running") return null;
+  await requestCancel(id);
+  return { job, signalled: true };
 }
 
 /** Cancellation is cooperative: the worker polls this flag between steps. */
@@ -368,16 +468,44 @@ export async function readAnswer(
   }
 }
 
+/** Move an answered interaction into the record, and apply what it settled. */
+function settle(job: Job, interaction: Interaction, answer: InteractionAnswer): void {
+  job.answered = [...(job.answered ?? []), { interaction, answer }];
+  job.pending = undefined;
+  const seconds = decidedLength(interaction, answer);
+  if (seconds !== null) job.spec.seconds = seconds;
+}
+
 /** Record a resolved interaction so a resumed run is not asked it again. */
 export async function recordAnswered(
   jobId: string,
   interaction: Interaction,
   answer: InteractionAnswer,
-): Promise<void> {
-  await updateJob(jobId, (job) => {
-    job.answered = [...(job.answered ?? []), { interaction, answer }];
-    job.pending = undefined;
+): Promise<Job | null> {
+  return updateJob(jobId, (job) => settle(job, interaction, answer));
+}
+
+/**
+ * Put a parked job back on the queue if its question has been answered.
+ *
+ * Called by both sides — the studio after writing an answer, the worker after
+ * parking — because either may be first. An answer sent in the second a run was
+ * parking used to be written for a session that was already gone, leaving the
+ * job waiting for an answer it had been given.
+ */
+export async function requeueAnswered(jobId: string): Promise<boolean> {
+  const pending = (await getJob(jobId))?.pending;
+  const answer = pending && (await readAnswer(jobId, pending.id));
+  if (!pending || !answer) return false;
+  const requeued = await updateJob(jobId, (job) => {
+    if (job.status !== "awaiting-input" || job.pending?.id !== pending.id) return UNCHANGED;
+    settle(job, pending, answer);
+    job.status = "queued";
+    job.resume = true;
+    job.error = undefined;
+    job.finishedAt = undefined;
   });
+  return Boolean(requeued);
 }
 
 // ── presence: is anybody actually looking at this job? ─────────────────────

@@ -6,6 +6,7 @@ import {
   Check,
   Circle,
   Download,
+  Link2,
   Loader2,
   MoreHorizontal,
   Square,
@@ -38,6 +39,7 @@ import { Activity } from "./activity";
 import { Captions } from "./captions";
 import { Decision } from "./decision";
 import { HandEdit } from "./hand-edit";
+import { Publish } from "./publish";
 import { Review, Versions } from "./review";
 import { Storyboard } from "./storyboard";
 
@@ -91,16 +93,30 @@ export function JobLive({
     }
 
     const source = new EventSource(`/api/jobs/${initial.id}/events`);
+    // A new stream starts from the beginning, so its first batch replaces what
+    // an earlier one collected. A dropped connection resumes where it left off
+    // (the browser sends the last id back), and only appends.
+    let first = true;
     source.onmessage = (message) => {
       const payload = JSON.parse(message.data) as { job?: Job; events?: JobEvent[] };
       if (payload.job) setJob(payload.job);
-      if (payload.events?.length) {
-        setEvents((prev) => [...prev, ...payload.events!]);
-      }
+      const batch = payload.events ?? [];
+      if (first) setEvents(batch);
+      else if (batch.length) setEvents((prev) => [...prev, ...batch]);
+      first = false;
     };
-    source.onerror = () => source.close();
+    // `onerror` is left alone: the browser reconnects by itself. Closing here
+    // froze the page on any blip, such as the dev server restarting.
     return () => source.close();
   }, [initial.id, isLive, parked]);
+
+  // A run waiting on a decision says so in the tab, where it can be seen from
+  // another one. Set again on every update, because Next writes the page's own
+  // title after this has mounted.
+  const waiting = Boolean(job.pending) && held;
+  useEffect(() => {
+    document.title = waiting ? `● Needs you — ${job.slug}` : `${job.slug} · filmwright`;
+  }, [waiting, job]);
 
   async function cancel() {
     setCancelling(true);
@@ -198,6 +214,20 @@ export function JobLive({
                   View {file}
                 </MenuItem>
               ))}
+              <MenuSeparator />
+              {framesDone && (
+                <MenuItem onSelect={() => router.push(`/new?from=${job.id}&follow=1`)}>
+                  <Link2 />
+                  Make a follow-up…
+                </MenuItem>
+              )}
+              <MenuItem onSelect={() => router.push(`/new?from=${job.id}`)}>
+                New video, same settings…
+              </MenuItem>
+              <MenuItem onSelect={() => router.push(`/kits?from=${job.id}`)}>
+                Save as a brand kit…
+              </MenuItem>
+              <MenuSeparator />
               <MenuItem
                 onSelect={() => {
                   void navigator.clipboard?.writeText(job.projectDir);
@@ -282,6 +312,7 @@ export function JobLive({
           <Tabs defaultValue={edited && editable ? "edit" : finished && job.videoPath ? "preview" : "activity"}>
             <TabsList className="mb-3">
               {job.videoPath && <TabsTrigger value="preview">Preview</TabsTrigger>}
+              {finished && job.videoPath && <TabsTrigger value="publish">Publish</TabsTrigger>}
               {framesDone && <TabsTrigger value="frames">Frames</TabsTrigger>}
               {captionCount > 0 && (
                 <TabsTrigger value="captions">Captions</TabsTrigger>
@@ -305,6 +336,12 @@ export function JobLive({
                     playsInline
                   />
                 )}
+              </TabsContent>
+            )}
+
+            {finished && job.videoPath && (
+              <TabsContent value="publish">
+                <Publish job={job} hasCaptions={captionCount > 0} onJob={setJob} />
               </TabsContent>
             )}
 
@@ -409,6 +446,14 @@ export function JobLive({
                 {formatLength(job.spec.seconds)} · {job.spec.aspect}
               </Spec>
               <Spec label="destination">{job.spec.destination}</Spec>
+              {job.spec.kit && <Spec label="kit">{job.spec.kit.name}</Spec>}
+              {job.spec.follows && (
+                <Spec label="follows">
+                  <Link href={`/jobs/${job.spec.follows.jobId}`} className="text-accent hover:underline">
+                    {job.spec.follows.slug}
+                  </Link>
+                </Spec>
+              )}
               <Spec label="audio">
                 {[
                   job.spec.narration && "vo",

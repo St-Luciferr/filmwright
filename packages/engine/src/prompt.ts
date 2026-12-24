@@ -1,4 +1,6 @@
 import { ROOT, hyperframes } from "./config";
+import { kitSection } from "./kits";
+import { lengthLine } from "./length";
 import { workflowGuide } from "./skills";
 import {
   ASPECTS,
@@ -61,14 +63,10 @@ ${spec.prompt.trim()}
 ## Assets
 
 ${assets}
-
+${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
 ## Customizations
 
-- ${
-    spec.seconds === "auto"
-      ? "Length is open: let the content set it, with no padding and no cuts for time."
-      : `Target length is ${spec.seconds}s.`
-  } Frame is ${width}x${height} for ${spec.destination}.
+- ${lengthLine(spec.seconds)} Frame is ${width}x${height} for ${spec.destination}.
 - Narration: ${spec.narration ? "voiceover required" : "no voiceover — carry the message visually"}.
 - Captions: ${spec.captions ? "burned-in captions required, legible muted" : "no burned-in captions"}.
 - Music: ${spec.music ? "music bed required, ducked under any narration" : "no music bed"}.
@@ -268,7 +266,7 @@ version ${revision.version}.
 ## What the client wants changed
 
 ${revision.notes}
-
+${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
 ## How to do it
 
 1. Read \`STORYBOARD.md\` and \`index.html\` to map each timestamp to the
@@ -371,6 +369,11 @@ assumption wastes far more than a question does.
   still cheap. Do **not** ask about things the brief already answers, or about
   small craft decisions that are yours to make.
 
+- \`mcp__studio__propose_length\` — when the material does not fit the brief's
+  length and cutting it would hurt. This is the only way to change the length:
+  the platform checks the video against its own record, not against BRIEF.md, so
+  an answer to \`ask_user\` or an edit to the brief does not move the target.
+
 You do **not** need to ask for the fixed sign-off points. The platform opens
 those gates itself — after the script, after the storyboard, and before the
 render — using your end-of-stage summary as what it puts in front of them. If
@@ -401,7 +404,8 @@ Budget your questions — aim for at most three \`ask_user\` calls across the ru
   \`npx --yes ${hyperframes} preview --background\` and stop it before you finish.
 - Everything must be deterministic: no \`Date.now()\`, no \`Math.random()\`, no
   network fetches at render time.
-- Stay inside this project directory.
+- Stay inside this project directory. Files the brief points to elsewhere are
+  yours to read, never to change.
 
 When the render exists, reply with a two-line summary: the video's through-line,
 and the output path.`;

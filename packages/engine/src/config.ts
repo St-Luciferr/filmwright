@@ -182,6 +182,17 @@ export const config = {
   durationTolerance: num("FILMWRIGHT_DURATION_TOLERANCE", 0.2),
   /** Maximum allowed video length in seconds. Raise via FILMWRIGHT_MAX_SECONDS in .env. */
   maxSeconds: num("FILMWRIGHT_MAX_SECONDS", 180),
+  /** Show a desktop notification when a run needs a decision or ends. */
+  notifyDesktop: process.env.FILMWRIGHT_NOTIFY !== "false",
+  /**
+   * Also POST each notification to this URL as plain text — an ntfy topic, say.
+   * Unset by default: it sends project names off this machine.
+   */
+  notifyUrl: /^https?:\/\//i.test(process.env.FILMWRIGHT_NOTIFY_URL ?? "")
+    ? process.env.FILMWRIGHT_NOTIFY_URL
+    : undefined,
+  /** Model for the post title, caption and hashtags. One short call, on request. */
+  copyModel: process.env.FILMWRIGHT_COPY_MODEL ?? "claude-sonnet-5-6",
   /** Ask-and-review by default on new jobs. */
   interactiveByDefault: process.env.FILMWRIGHT_INTERACTIVE !== "false",
   /**

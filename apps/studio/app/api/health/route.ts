@@ -83,12 +83,11 @@ async function probe(): Promise<Check[]> {
       // endpoints. It has no use for a credential.
       { timeout: 120_000, maxBuffer: 1 << 24, env: childEnv() },
     );
-    for (const c of JSON.parse(stdout).checks as { name: string; ok: boolean; detail: string }[]) {
+    for (const c of JSON.parse(stdout).checks as MediaCheck[]) {
       checks.push({
         name: c.name,
-        // MusicGen is the one provider with a free alternative, so its absence
-        // degrades rather than breaks.
-        level: c.ok ? "ok" : c.name === "musicgen" ? "warn" : "fail",
+        // A run can do without an optional one, so its absence only degrades.
+        level: c.ok ? "ok" : c.optional ? "warn" : "fail",
         detail: c.detail,
         group: ["ffmpeg", "ffprobe", "python3", "npx"].includes(c.name) ? "toolchain" : "media",
       });
@@ -98,10 +97,10 @@ async function probe(): Promise<Check[]> {
     const out = (err as { stdout?: string }).stdout;
     let parsed = false;
     try {
-      for (const c of JSON.parse(out ?? "").checks as { name: string; ok: boolean; detail: string }[]) {
+      for (const c of JSON.parse(out ?? "").checks as MediaCheck[]) {
         checks.push({
           name: c.name,
-          level: c.ok ? "ok" : c.name === "musicgen" ? "warn" : "fail",
+          level: c.ok ? "ok" : c.optional ? "warn" : "fail",
           detail: c.detail,
           group: ["ffmpeg", "ffprobe", "python3", "npx"].includes(c.name) ? "toolchain" : "media",
         });
@@ -122,6 +121,9 @@ async function probe(): Promise<Check[]> {
 
   return checks;
 }
+
+/** One line of `free-media doctor --json`. */
+type MediaCheck = { name: string; ok: boolean; detail: string; optional?: boolean };
 
 export async function GET(request: Request) {
   // `?refresh` has a real side effect — it shells out to the media probe — so a

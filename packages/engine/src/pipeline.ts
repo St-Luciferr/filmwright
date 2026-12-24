@@ -3,7 +3,9 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { PROJECTS_DIR, ROOT, config, hyperframes } from "./config";
 import { InputStream, runAuthoringSession, type TurnEnd } from "./agent";
-import { Parked, runReviewGate, type GateStage, type InteractContext } from "./interact";
+import { Parked, askLength, runReviewGate, type GateStage, type InteractContext } from "./interact";
+import { describePrevious } from "./follow";
+import { syncBriefLength } from "./length";
 import { quietCliLog } from "./cli-log";
 import { createRunClock, type RunClock } from "./clock";
 import { buildAgentPrompt, buildBrief, buildRevision } from "./prompt";
@@ -25,9 +27,10 @@ import {
   isCancelRequested,
   jobsInProject,
   readSteer,
+  requeueAnswered,
   updateJob,
 } from "./store";
-import { ASPECTS, formatLength, type FailureKind, type Job, type Stage } from "./types";
+import { ASPECTS, formatLength, type FailureKind, type Job, type KitSnapshot, type Stage } from "./types";
 import { isFrame, readTimeline } from "./timeline";
 import { designNotes } from "./design";
 import { judgeNotes } from "./judge";
@@ -40,6 +43,7 @@ import {
   unreportedEdits,
 } from "./editor";
 import {
+  lengthProblem,
   planFor,
   revisionPlan,
   timelineSeconds,
@@ -156,7 +160,7 @@ export async function scaffold(job: Job, log: (m: string) => void, signal: Abort
   const { code } = await runCommand(
     "npx",
     [
-      "--yes",
+      "--yes", "--prefer-offline",
       hyperframes,
       "init",
       slug,
@@ -186,10 +190,20 @@ export async function scaffold(job: Job, log: (m: string) => void, signal: Abort
 
   await fsp.writeFile(
     path.join(projectDir, "BRIEF.md"),
-    buildBrief(job.spec),
+    [buildBrief(job.spec), describePrevious(job.spec.follows)].filter(Boolean).join("\n"),
     "utf8",
   );
   return projectDir;
+}
+
+/** Where the voice helper looks up how this brand's terms are said. */
+function writePronunciations(projectDir: string, kit: KitSnapshot | undefined): void {
+  if (!kit?.pronunciations.length) return;
+  fs.writeFileSync(
+    path.join(projectDir, "pronunciations.json"),
+    `${JSON.stringify(kit.pronunciations, null, 2)}\n`,
+    "utf8",
+  );
 }
 
 /** Mirror filesystem-derived stage progress onto the job record. */
@@ -500,6 +514,8 @@ export function createStageDriver(opts: {
   const attempts = new Map<Stage, number>();
   let index = 0;
   let finished = false;
+  /** The person chose the brief's length over the cut's; not asked twice. */
+  let lengthSettled = false;
   /** The last thing the agent said — the summary a gate asks a person to sign. */
   let gateSummary = "";
   /**
@@ -536,16 +552,40 @@ export function createStageDriver(opts: {
     }
   };
 
-  /** Push a correction and keep the plan on the same stage. */
-  const correct = (contract: StageContract, problem: string) => {
+  /**
+   * Push a correction and keep the plan on the same stage.
+   *
+   * Returns true when nothing needs correcting after all: a length the agent
+   * could not reach in one try is put to the person, and keeping it settles it.
+   */
+  const correct = async (contract: StageContract, problem: string): Promise<boolean> => {
     const n = (attempts.get(contract.stage) ?? 0) + 1;
     attempts.set(contract.stage, n);
+    const gap = interactive && n > 1 ? lengthProblem(contract.stage, job, projectDir) : null;
+    if (gap && gap.problem === problem && !lengthSettled) {
+      log(`Stage "${contract.stage}" not satisfied — ${problem} Asking which length you want.`);
+      const { seconds, words } = await askLength(job.id, ctx, gap);
+      if (seconds !== null) {
+        attempts.delete(contract.stage);
+        return contract.validate(ctxFor()) === null || correct(contract, contract.validate(ctxFor())!);
+      }
+      // They want the brief's length. Do not ask again; give the agent a fresh
+      // set of tries at it, in their words.
+      lengthSettled = true;
+      attempts.set(contract.stage, 1);
+      send(
+        `The person was asked about the length and said: ${words}\n\n${problem}\n\n` +
+          "Make it so, then reply. Do not move on to any later stage.",
+      );
+      return false;
+    }
     if (n > MAX_STAGE_ATTEMPTS) fail(contract.stage, problem);
     log(`Stage "${contract.stage}" not satisfied — ${problem}`);
     send(
       `That stage is not finished yet.\n\n${problem}\n\n` +
         "Fix exactly that, then reply. Do not move on to any later stage.",
     );
+    return false;
   };
 
   /** Open a gate, returning true when the plan may proceed past it. */
@@ -623,16 +663,13 @@ export function createStageDriver(opts: {
       }
 
       const problem = contract.validate(ctxFor());
-      if (problem) {
-        correct(contract, problem);
-        return false;
-      }
+      if (problem && !(await correct(contract, problem))) return false;
       if (contract.run) {
         log(`Stage: ${contract.stage}`);
         const result = await contract.run(ctxFor());
         if (result.costUsd) opts.onExtraCost?.(contract.stage, result.costUsd);
         if (!result.ok) {
-          correct(contract, result.detail);
+          await correct(contract, result.detail);
           return false;
         }
         if (result.detail) log(result.detail);
@@ -696,10 +733,7 @@ export function createStageDriver(opts: {
       if (contract.instruct) {
         // An agent stage advances only once its artifact satisfies the contract.
         const problem = contract.validate(ctxFor());
-        if (problem) {
-          correct(contract, problem);
-          return;
-        }
+        if (problem && !(await correct(contract, problem))) return;
         if (contract.gateAfter && !(await gate(contract, gateSummary))) return;
         attempts.delete(contract.stage);
         onStageDone(contract.stage);
@@ -736,9 +770,15 @@ export async function runJob(job: Job): Promise<void> {
   let activeStage: Stage | undefined;
   /** The session's running cost as of the last turn end. */
   let sessionCost = 0;
+  /**
+   * What this same job spent before it parked. A parked run continues under its
+   * own id in a new session whose cost starts from zero, and writing that over
+   * the record used to erase everything spent up to the question.
+   */
+  const spentBefore = { usd: job.costUsd ?? 0, turns: job.numTurns ?? 0 };
   /** Engine-run model spend outside the session (the visual judge). */
   let extraCost = 0;
-  const stageCosts: Partial<Record<Stage, number>> = {};
+  const stageCosts: Partial<Record<Stage, number>> = { ...job.stageCosts };
   let projectDir = path.join(PROJECTS_DIR, job.slug);
   let poller: NodeJS.Timeout | undefined;
   let steerPoller: NodeJS.Timeout | undefined;
@@ -867,6 +907,10 @@ export async function runJob(job: Job): Promise<void> {
     await updateJob(job.id, (j) => {
       j.projectDir = rel(projectDir);
     });
+    // The length may have been settled while this run was parked, or changed for
+    // this attempt; the brief on disk has to say the same.
+    syncBriefLength(projectDir, job.spec.seconds);
+    writePronunciations(projectDir, job.spec.kit);
     await closeEditorForRun(projectDir, log);
     // A revision is told about every hand edit in its prompt, so none is left
     // for its gates to report again.
@@ -891,6 +935,12 @@ export async function runJob(job: Job): Promise<void> {
       abort: () => abort.abort(),
       parked: null,
       clock,
+      name: job.slug,
+      length: () => job.spec.seconds,
+      onLength: (seconds) => {
+        job.spec.seconds = seconds;
+        syncBriefLength(projectDir, seconds);
+      },
     };
     const input = new InputStream();
 
@@ -950,7 +1000,7 @@ export async function runJob(job: Job): Promise<void> {
         // Also when the driver throws (a failed stage, a park): that is
         // exactly the run whose spend would otherwise go unrecorded.
         await updateJob(job.id, (j) => {
-          j.costUsd = sessionCost + extraCost;
+          j.costUsd = spentBefore.usd + sessionCost + extraCost;
           j.stageCosts = { ...stageCosts };
         });
       }
@@ -1016,8 +1066,8 @@ export async function runJob(job: Job): Promise<void> {
 
     const totalCost = session.costUsd + extraCost;
     await updateJob(job.id, (j) => {
-      j.costUsd = totalCost;
-      j.numTurns = session.numTurns;
+      j.costUsd = spentBefore.usd + totalCost;
+      j.numTurns = spentBefore.turns + session.numTurns;
       j.sessionId = session.sessionId;
       if (Object.keys(stageCosts).length) j.stageCosts = { ...stageCosts };
     });
@@ -1030,6 +1080,7 @@ export async function runJob(job: Job): Promise<void> {
       message:
         `Session finished — ${session.numTurns} turns, $${totalCost.toFixed(2)}` +
         (extraCost ? ` (including $${extraCost.toFixed(2)} of visual review)` : "") +
+        (spentBefore.usd ? `; $${(spentBefore.usd + totalCost).toFixed(2)} for the run so far` : "") +
         (breakdown ? `. By stage: ${breakdown}` : ""),
       data: { costUsd: totalCost, numTurns: session.numTurns, stageCosts },
     });
@@ -1133,6 +1184,10 @@ export async function runJob(job: Job): Promise<void> {
           "Parked awaiting your answer — the worker has moved on. " +
           "Answering on the job page continues this run from where it stopped.",
       });
+      // The answer may have landed while this was being written.
+      if (await requeueAnswered(job.id)) {
+        await appendEvent(job.id, { kind: "log", message: "Your answer arrived — continuing." });
+      }
       return;
     }
     if (restore) {

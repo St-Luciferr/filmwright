@@ -37,6 +37,11 @@ Open <http://localhost:3100>. The studio has a dashboard (spend, success rate,
 what is running), a searchable library, a guided new-video form, a live job page
 with frame-by-frame review, and a health page that preflights every provider.
 
+**Brand kits** hold what is true of every video for a brand (facts, wording, how
+names are said, default settings), so it is written once. **Make a follow-up**
+starts the next episode with the last one's script and design. A finished video
+has a **Publish** tab: cover image, SRT/VTT subtitles, and a caption for the post.
+
 Needs `ffmpeg`, Python 3.10+ and [uv](https://docs.astral.sh/uv/) on top of
 Node 22.19+; full list in
 [getting started](docs/user-guide/01-getting-started.md). No media account of
@@ -212,6 +217,7 @@ an append-only `events.ndjson` that the SSE endpoint tails by byte offset.
 | `npm run doctor` | Preflight: Node, auth, skills, `ffmpeg`, the CLI |
 | `npm run seed` | Adopt existing `projects/*` into the library |
 | `npm run requeue` | List, continue, or restart stopped jobs |
+| `npm test` | Unit and route tests |
 | `npm run typecheck` | Typecheck engine and studio |
 | `npm run build` | Production build |
 
@@ -237,7 +243,7 @@ The values worth knowing: `FILMWRIGHT_MAX_BUDGET_USD` (25), `FILMWRIGHT_TIMEOUT_
 | [Developer guide](docs/developer-guide/README.md) | Architecture, engine, studio, extending it |
 | [Reference](docs/reference/configuration.md) | Configuration, commands, HTTP API, glossary |
 | [Operations](docs/operations/costs.md) | Costs and security |
-| [ADRs](docs/adr/README.md) | Twelve decisions and what each one cost |
+| [ADRs](docs/adr/README.md) | Twenty-one decisions and what each one cost |
 
 ---
 
@@ -264,6 +270,6 @@ The values worth knowing: `FILMWRIGHT_MAX_BUDGET_USD` (25), `FILMWRIGHT_TIMEOUT_
   the existing project, not a continuation of the previous conversation.
 - **Cost varies widely** and is genuinely significant. See
   [Costs](docs/operations/costs.md).
-- **No automated test suite.** Verification is typechecks, probe scripts and
-  HTTP checks — [testing](docs/developer-guide/07-testing.md) explains the
-  approach and where a unit suite would pay off.
+- **Tests stop short of a real run.** The suite covers the engine and the routes
+  with the agent, browser and renderer faked. Whether a video is any good still
+  takes a paid run — see [testing](docs/developer-guide/07-testing.md).
