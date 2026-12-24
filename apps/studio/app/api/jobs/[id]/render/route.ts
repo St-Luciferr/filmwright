@@ -4,6 +4,7 @@ import {
   ProjectPathRefused,
   SpecError,
   createRenderJob,
+  demoTakes,
   getJob,
   jobsInProject,
   projectPath,
@@ -75,7 +76,7 @@ export async function POST(
     );
   }
 
-  let body: { reason?: unknown };
+  let body: { reason?: unknown; rerecord?: unknown };
   try {
     body = await readJson(request, 16_000);
   } catch (err) {
@@ -89,8 +90,14 @@ export async function POST(
       ? body.reason.trim().slice(0, 120)
       : "re-render";
 
+  // Record the product again first, from the steps the project kept.
+  const rerecord = body.rerecord === true;
+  if (rerecord && !demoTakes(dir).length) {
+    return NextResponse.json({ error: "This video has no recorded demo." }, { status: 409 });
+  }
+
   try {
-    return NextResponse.json(await createRenderJob(job, reason), { status: 201 });
+    return NextResponse.json(await createRenderJob(job, reason, rerecord), { status: 201 });
   } catch (err) {
     if (err instanceof SpecError) {
       return NextResponse.json({ error: err.message }, { status: 409 });

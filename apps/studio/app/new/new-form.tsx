@@ -4,7 +4,9 @@ import {
   ASPECTS,
   DEFAULT_PROVIDERS,
   VOICES,
+  DEMO_SIZES,
   MEDIA_KINDS,
+  type Demo,
   PROVIDERS,
   WORKFLOWS,
   formatLength,
@@ -89,6 +91,8 @@ export function NewVideoForm({
   start,
   previous: follows,
   samples,
+  hasBlender,
+  signedIn,
 }: {
   maxBudgetUsd: number;
   interactiveDefault: boolean;
@@ -99,6 +103,9 @@ export function NewVideoForm({
   /** The video this one follows, when it was opened that way. */
   previous: { id: string; slug: string } | null;
   samples: Sample[];
+  hasBlender: boolean;
+  /** Sites the recorder can open signed in. */
+  signedIn: string[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -111,6 +118,11 @@ export function NewVideoForm({
   const [kitId, setKitId] = React.useState(initialKit ?? NO_KIT);
   const [previous, setPrevious] = React.useState(follows);
   const [audience, setAudience] = React.useState(start?.audience ?? "");
+  const [demo, setDemo] = React.useState(Boolean(start?.demo));
+  const [demoUrl, setDemoUrl] = React.useState(start?.demo?.url ?? "");
+  const [demoShow, setDemoShow] = React.useState(start?.demo?.show ?? "");
+  const [demoSize, setDemoSize] = React.useState<Demo["size"]>(start?.demo?.size ?? "phone");
+  const [threeD, setThreeD] = React.useState(Boolean(start?.threeD) && hasBlender);
   const [sourceUrl, setSourceUrl] = React.useState(start?.sourceUrl ?? "");
   const [workflow, setWorkflow] = React.useState<string>(start?.workflow ?? "product-launch-video");
   const [aspect, setAspect] = React.useState<string>(start?.aspect ?? "9:16");
@@ -143,12 +155,17 @@ export function NewVideoForm({
     setCaptions(d.captions);
     setMusic(d.music);
     setInteractive(d.interactive ?? interactiveDefault);
+    setThreeD(Boolean(d.threeD) && hasBlender);
     setProviders({ ...DEFAULT_PROVIDERS, ...d.providers });
   }
 
   const urlInvalid = sourceUrl.trim() !== "" && !/^https?:\/\//i.test(sourceUrl.trim());
   const promptTooShort = prompt.trim().length > 0 && prompt.trim().length < 15;
-  const canSubmit = prompt.trim().length >= 15 && !urlInvalid && !busy;
+  // The site to record is usually the one the video is about.
+  const demoAt = demoUrl.trim() || sourceUrl.trim();
+  const demoHost = URL.canParse(demoAt) ? new URL(demoAt).hostname.replace(/^www\./, "") : null;
+  const demoReady = !demo || (/^https?:\/\//i.test(demoAt) && demoHost !== null && demoShow.trim().length >= 10);
+  const canSubmit = prompt.trim().length >= 15 && !urlInvalid && demoReady && !busy;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -171,6 +188,8 @@ export function NewVideoForm({
           music,
           interactive,
           providers,
+          demo: demo ? { url: demoAt, show: demoShow, size: demoSize } : undefined,
+          threeD,
           kitId: kitId === NO_KIT ? undefined : kitId,
           followsId: previous?.id,
         },
@@ -443,6 +462,81 @@ export function NewVideoForm({
 
         <Section
           step={5}
+          title="Show the product"
+          description="Real footage of your site or app being used, and short 3D shots."
+        >
+          <Checkbox
+            label="Record a demo"
+            description="Opens the site in a browser, does what you describe, and films it."
+            checked={demo}
+            onChange={(e) => setDemo(e.target.checked)}
+          />
+          {demo && (
+            <div className="space-y-4 rounded-control border border-line bg-inset p-4">
+              <Field
+                label="What to show"
+                required
+                htmlFor="demoShow"
+                hint="Say it as you would to a person holding the phone. It will not buy, delete or sign out."
+              >
+                <Textarea
+                  id="demoShow"
+                  rows={3}
+                  maxLength={2000}
+                  value={demoShow}
+                  onChange={(e) => setDemoShow(e.target.value)}
+                  placeholder="Start a mock test, pick a wrong answer, then ask the AI tutor why it is wrong and scroll through the explanation."
+                />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
+                <Field label="Address" htmlFor="demoUrl" hint="Where to start. Only this site is opened.">
+                  <Input
+                    id="demoUrl"
+                    value={demoUrl}
+                    onChange={(e) => setDemoUrl(e.target.value)}
+                    placeholder={sourceUrl.trim() || "https://…"}
+                  />
+                </Field>
+                <Field label="Screen">
+                  <Select value={demoSize} onValueChange={(v) => setDemoSize(v as Demo["size"])}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {DEMO_SIZES.map((s) => (
+                        <SelectItem key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              {demoHost && (
+                <p className="text-[12px] leading-relaxed text-subtle">
+                  {signedIn.some((h) => demoHost === h || demoHost.endsWith(`.${h}`)) ? (
+                    <>Recorded signed in to {demoHost}. Email addresses are blurred.</>
+                  ) : (
+                    <>
+                      Recorded signed out. If the demo needs an account, first run{" "}
+                      <code className="font-mono text-muted">npm run demo:login -- https://{demoHost}</code>
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          )}
+          <Checkbox
+            label="3D shots"
+            description={
+              hasBlender
+                ? "Up to two short Blender shots, such as a logo reveal or a turning phone. Adds render time."
+                : "Needs Blender: run npm run setup -- --only blender, then reload."
+            }
+            checked={threeD}
+            disabled={!hasBlender}
+            onChange={(e) => setThreeD(e.target.checked)}
+          />
+        </Section>
+
+        <Section
+          step={6}
           title="How it runs"
           description="Interactive runs pause for your sign-off; unattended runs decide everything themselves."
         >
@@ -481,7 +575,9 @@ export function NewVideoForm({
             </SummaryRow>
             <SummaryRow label="Music">{music ? providers.music : "—"}</SummaryRow>
             <SummaryRow label="Imagery">{providers.image}</SummaryRow>
-            <SummaryRow label="Footage">{providers.video}</SummaryRow>
+            <SummaryRow label="Footage">
+              {[demo && "demo", threeD && "3D", providers.video].filter(Boolean).join(" · ")}
+            </SummaryRow>
 
             <div className="rounded-control border border-warn/25 bg-warn-dim/30 px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-[12px] font-medium text-warn">

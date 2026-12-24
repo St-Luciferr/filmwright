@@ -36,7 +36,7 @@ type Draft = {
 };
 
 const blank = (from: Partial<VideoSpec> = {}): Draft => {
-  const { prompt: _prompt, kit, follows: _follows, ...defaults } = from;
+  const { prompt: _prompt, kit, follows: _follows, demo: _demo, ...defaults } = from;
   return {
     name: "",
     rules: kit?.rules ?? "",

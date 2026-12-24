@@ -37,6 +37,9 @@ Open <http://localhost:3100>. The studio has a dashboard (spend, success rate,
 what is running), a searchable library, a guided new-video form, a live job page
 with frame-by-frame review, and a health page that preflights every provider.
 
+**Record a demo** films your real site or app being used, from a sentence saying what to
+show, and can film it again when the site changes. **3D shots** adds short Blender renders.
+
 **Brand kits** hold what is true of every video for a brand (facts, wording, how
 names are said, default settings), so it is written once. **Make a follow-up**
 starts the next episode with the last one's script and design. A finished video
@@ -243,7 +246,7 @@ The values worth knowing: `FILMWRIGHT_MAX_BUDGET_USD` (25), `FILMWRIGHT_TIMEOUT_
 | [Developer guide](docs/developer-guide/README.md) | Architecture, engine, studio, extending it |
 | [Reference](docs/reference/configuration.md) | Configuration, commands, HTTP API, glossary |
 | [Operations](docs/operations/costs.md) | Costs and security |
-| [ADRs](docs/adr/README.md) | Twenty-one decisions and what each one cost |
+| [ADRs](docs/adr/README.md) | Twenty-two decisions and what each one cost |
 
 ---
 

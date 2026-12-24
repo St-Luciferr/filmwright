@@ -11,6 +11,8 @@ import {
   saveJob,
 } from "./store";
 import {
+  DEMO_SIZES,
+  type Demo,
   ASPECTS,
   MEDIA_KINDS,
   PROVIDERS,
@@ -47,6 +49,21 @@ const asString = (v: unknown): string | undefined =>
 
 const asBool = (v: unknown, fallback: boolean): boolean =>
   typeof v === "boolean" ? v : fallback;
+
+function parseDemo(raw: unknown): Demo | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const d = raw as Record<string, unknown>;
+  const url = asString(d.url);
+  const show = asString(d.show);
+  if (!url || !URL.canParse(url) || !/^https?:\/\//i.test(url)) {
+    throw new SpecError("The demo needs the address to record, starting with http:// or https://");
+  }
+  if (!show) throw new SpecError("Say what the demo should do on screen.");
+  if (show.length > 2000) throw new SpecError("The demo description is too long (max 2000 characters).");
+  const size = (asString(d.size) ?? "phone") as Demo["size"];
+  if (!DEMO_SIZES.includes(size)) throw new SpecError(`Unknown demo size "${size}".`);
+  return { url, show, size };
+}
 
 /** Validate an untrusted request body into a VideoSpec. */
 export function parseSpec(body: unknown): VideoSpec {
@@ -100,6 +117,8 @@ export function parseSpec(body: unknown): VideoSpec {
     voiceId,
   });
 
+  const demo = parseDemo(b.demo);
+
   return {
     prompt,
     workflow,
@@ -112,6 +131,8 @@ export function parseSpec(body: unknown): VideoSpec {
     music: asBool(b.music, true),
     audience: asString(b.audience),
     sourceUrl,
+    ...(demo ? { demo } : {}),
+    ...(b.threeD === true ? { threeD: true } : {}),
     interactive: asBool(b.interactive, config.interactiveByDefault),
     providers,
   };
@@ -256,6 +277,7 @@ export async function createJob(spec: VideoSpec): Promise<Job> {
 export async function createRenderJob(
   parent: Job,
   reason: string,
+  rerecord = false,
 ): Promise<Job> {
   if (!parent.projectDir) {
     throw new SpecError("That job has no project directory to render.");
@@ -269,7 +291,7 @@ export async function createRenderJob(
   }
   try {
     await refuseIfLive(parent.projectDir);
-    return await queueRender(parent, reason);
+    return await queueRender(parent, reason, rerecord);
   } finally {
     await releaseClaim(key);
   }
@@ -293,7 +315,7 @@ async function refuseIfLive(projectDir: string): Promise<void> {
   }
 }
 
-async function queueRender(parent: Job, reason: string): Promise<Job> {
+async function queueRender(parent: Job, reason: string, rerecord: boolean): Promise<Job> {
   const job: Job = {
     id: randomUUID(),
     slug: parent.slug,
@@ -304,6 +326,7 @@ async function queueRender(parent: Job, reason: string): Promise<Job> {
     stages: emptyStages(),
     kind: "render",
     renderReason: reason,
+    ...(rerecord ? { rerecord } : {}),
     resume: true,
     resumeOf: parent.id,
     revisionOf: parent.id,

@@ -17,6 +17,7 @@
     "build": "npm run build --workspace @filmwright/studio",
     "start": "node scripts/dev.mjs --prod",
     "seed": "node scripts/seed.mjs",
+    "demo:login": "node scripts/demo.mjs login",
     "setup": "node scripts/free-media.mjs setup",
     "typecheck": "tsc -p packages/engine/tsconfig.test.json --noEmit && tsc -p apps/studio/tsconfig.json --noEmit",
     "doctor": "node scripts/doctor.mjs",
@@ -28,5 +29,8 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^4.1.11"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

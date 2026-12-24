@@ -1,4 +1,4 @@
-import { config, getJob, getKit, listJobs, listKits } from "@filmwright/engine";
+import { blenderInstalled, config, getJob, getKit, listJobs, listKits, signedInHosts } from "@filmwright/engine";
 import type { Metadata } from "next";
 import { samplesFrom } from "@/lib/estimate";
 import { NewVideoForm } from "./new-form";
@@ -36,6 +36,8 @@ export default async function NewVideoPage({
       start={from?.spec ?? kit?.defaults ?? null}
       previous={from && query.follow ? { id: from.id, slug: from.slug } : null}
       samples={samplesFrom(jobs)}
+      hasBlender={blenderInstalled()}
+      signedIn={signedInHosts()}
     />
   );
 }

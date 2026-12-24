@@ -1,4 +1,6 @@
 import { ROOT, hyperframes } from "./config";
+import { demoSection } from "./demo";
+import { blenderSection } from "./blender";
 import { kitSection } from "./kits";
 import { lengthLine } from "./length";
 import { workflowGuide } from "./skills";
@@ -53,6 +55,9 @@ export function buildBrief(spec: VideoSpec): string {
   const assets = spec.sourceUrl
     ? `Capture the product's own visuals from ${spec.sourceUrl} and use them for the hero moment.`
     : "No source URL was supplied — design the visuals from the intent above.";
+  const demo = spec.demo
+    ? `\nRecord the real product at ${spec.demo.url} (${spec.demo.size}) and build the video around it:\n\n${spec.demo.show}\n`
+    : "";
 
   return `${front}
 
@@ -63,7 +68,7 @@ ${spec.prompt.trim()}
 ## Assets
 
 ${assets}
-${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
+${demo}${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
 ## Customizations
 
 - ${lengthLine(spec.seconds)} Frame is ${width}x${height} for ${spec.destination}.
@@ -181,6 +186,7 @@ instead. They run from the project directory, write straight into
 record Creative Commons attribution automatically.
 
 ${MEDIA_KINDS.map(recipe).join("\n")}
+${[demoSection(spec), blenderSection(spec)].filter(Boolean).join("\n")}
 ### sfx — Kenney (CC0)
 
 ${ROOT_HELPER} sfx --intent "<what it sounds like: whoosh, ding, click, impact, error>" --out assets/sfx/name.wav

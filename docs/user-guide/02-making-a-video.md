@@ -73,6 +73,24 @@ footage, or a camera move over a still. If you ask for live action and the run
 cannot find footage that fits, it falls back to a moved still and says so rather
 than pretending.
 
+**A demo of your product.** Tick **Record a demo** and say what to show: "start a mock
+test, pick a wrong answer, ask the AI tutor why". The run opens the site in a browser,
+does that, and films it with a visible pointer. Loading and waiting are cut out.
+
+- It opens only the site you name. It will not press anything labelled buy, pay, delete,
+  subscribe or sign out, and is told to do nothing you did not describe.
+- If the demo needs an account, run `npm run demo:login -- https://your-site` once and sign
+  in yourself. Use a demo account if you can. The sign-in stays in `data/sessions/`, out of
+  git. Email addresses are blurred; ask for anything else to be hidden in the description.
+  Some sign-in pages, Google's among them, refuse a browser opened this way.
+- When the site changes, **⋯ → Record the demo again** on the finished video films the same
+  steps and renders the same cut. It costs nothing.
+
+**3D shots.** With Blender installed (`npm run setup -- --only blender`, about 1.5 GB), tick
+**3D shots** to allow up to two short ones, such as a logo reveal or a turning phone. They
+render on the CPU, so a shot is at most 6 seconds and is refused if it would take more than
+20 minutes.
+
 **Your own clips.** Point at them in the prompt — a path such as
 `~/Videos/nepsor/part 3` or a `file://` URL — and the run uses them whatever the
 Footage setting says; that setting only covers footage the run finds itself. Each

@@ -48,10 +48,24 @@ export type VideoSpec = {
    * fills in the defaults so those jobs still run.
    */
   providers?: MediaProviders;
+  /** Record the real product being used, as footage (`demo.ts`). */
+  demo?: Demo;
+  /** Let the run make short 3D shots with Blender (`scripts/blender.mjs`). */
+  threeD?: boolean;
   /** The brand kit as it stood when the video was requested (`kits.ts`). */
   kit?: KitSnapshot;
   /** The video this one continues or resembles (`follow.ts`). */
   follows?: { jobId: string; slug: string; projectDir: string };
+};
+
+export const DEMO_SIZES = ["phone", "desktop", "square"] as const;
+
+/** A recording of a real site or app, described the way a person would. */
+export type Demo = {
+  url: string;
+  /** What to do on screen, in plain words. */
+  show: string;
+  size: (typeof DEMO_SIZES)[number];
 };
 
 /** How a term is written, and how the voice should say it. */
@@ -300,6 +314,8 @@ export type Job = {
   kind?: "authoring" | "render";
   /** Why a `render` job was queued, for the log and the version list. */
   renderReason?: string;
+  /** Record the product demos again before rendering. */
+  rerecord?: boolean;
   /** Job this one revises. */
   revisionOf?: string;
   /** 1 for the first render, 2 for the first revision, and so on. */

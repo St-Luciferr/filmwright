@@ -118,6 +118,20 @@ export function JobLive({
     document.title = waiting ? `● Needs you — ${job.slug}` : `${job.slug} · filmwright`;
   }, [waiting, job]);
 
+  /** For when the site has changed: same steps, same cut, new footage. */
+  async function rerecord() {
+    try {
+      const next = await postJson<{ id: string }>(
+        `/api/jobs/${job.id}/render`,
+        { reason: "demo recorded again", rerecord: true },
+        "Could not record the demo again.",
+      );
+      router.push(`/jobs/${next.id}`);
+    } catch (err) {
+      toast.push("error", "Could not record the demo again", err instanceof Error ? err.message : String(err));
+    }
+  }
+
   async function cancel() {
     setCancelling(true);
     try {
@@ -220,6 +234,9 @@ export function JobLive({
                   <Link2 />
                   Make a follow-up…
                 </MenuItem>
+              )}
+              {finished && job.spec.demo && (
+                <MenuItem onSelect={() => void rerecord()}>Record the demo again…</MenuItem>
               )}
               <MenuItem onSelect={() => router.push(`/new?from=${job.id}`)}>
                 New video, same settings…

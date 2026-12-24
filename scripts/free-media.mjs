@@ -21,7 +21,7 @@
  *   node scripts/free-media.mjs normalize [--dir assets]
  *   node scripts/free-media.mjs doctor
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -900,9 +900,17 @@ async function installSpeech() {
   console.log("speech: ready");
 }
 
+/** Run a step whose own progress is worth seeing. */
+const runLoud = (cmd, argv) =>
+  new Promise((resolve, reject) => {
+    spawn(cmd, argv, { stdio: "inherit" })
+      .on("error", reject)
+      .on("close", (code) => (code === 0 ? resolve() : reject(new Error(`${path.basename(argv[0])} did not finish`))));
+  });
+
 async function cmdSetup(args) {
   const only = typeof args.only === "string" ? args.only : null;
-  const known = [...Object.keys(VENVS), "speech", "sfx"];
+  const known = [...Object.keys(VENVS), "speech", "blender", "sfx"];
   if (only && !known.includes(only)) {
     throw new Error(`unknown component "${only}". Known: ${known.join(", ")}`);
   }
@@ -912,10 +920,15 @@ async function cmdSetup(args) {
       ? known
       : [
           ...DEFAULT_SETUP,
+          ...(args["with-blender"] ? ["blender"] : []),
           ...(args["with-musicgen"] ? ["musicgen"] : []),
           ...(args["with-edge"] ? ["edge"] : []),
         ];
   for (const name of plan) {
+    if (name === "blender") {
+      await runLoud("node", [path.join(import.meta.dirname, "blender.mjs"), "setup"]);
+      continue;
+    }
     if (name === "speech") {
       await installSpeech();
       continue;

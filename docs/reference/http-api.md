@@ -35,6 +35,9 @@ Only `prompt` is required. → `201` with the `Job`, or `400 { error }`.
 `kitId` attaches a [brand kit](#brand-kits) and `followsId` names an earlier job this
 one continues. Both are ids the server looks up; `400` if either no longer exists.
 
+`demo: { url, show, size }` records the product as footage (`size`: `phone`, `desktop` or
+`square`), and `threeD: true` allows Blender shots.
+
 Validation (`parseSpec`): prompt non-empty and ≤ 8000 chars; `workflow` in
 `WORKFLOWS`; `aspect` in `ASPECTS`; `seconds` between 5 and `FILMWRIGHT_MAX_SECONDS` (180), or `"auto"`; `sourceUrl`
 `http(s)` if present.

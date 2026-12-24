@@ -42,7 +42,7 @@ export function parsePronunciations(raw: unknown): Pronunciation[] {
 
 /** The settings a kit pre-fills, checked by the rules a new video is held to. */
 function parseDefaults(raw: unknown): Kit["defaults"] {
-  const { prompt: _p, kit: _k, follows: _f, ...defaults } = parseSpec({
+  const { prompt: _p, kit: _k, follows: _f, demo: _d, ...defaults } = parseSpec({
     ...((raw ?? {}) as object),
     prompt: "(kit defaults)",
   });

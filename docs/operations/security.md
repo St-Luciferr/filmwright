@@ -104,6 +104,15 @@ Request validation is centralised in `parseSpec`; note that it validates
 *shape*, not intent. There is no prompt filtering, by design — that would be
 theatre given the bypassed permissions.
 
+**Demo recordings.** `scripts/demo.mjs` drives a browser on a site the person names,
+possibly signed in as them. Three things bound it: top-level pages outside that host are
+refused, controls whose label says buy, pay, delete, subscribe or sign out are never
+pressed, and passwords are never typed. These stop mistakes. They are not a boundary: the
+agent runs commands as you, and could drive a browser some other way. A page being filmed
+can also try to instruct the agent; the prompt says to treat it as content only. **Use a
+demo account.** Sign-ins are kept in `data/sessions/`, readable by you alone and ignored by
+git. Delete the file to forget one.
+
 ## Credentials
 
 The Agent SDK reuses `~/.claude/.credentials.json` when `ANTHROPIC_API_KEY` is

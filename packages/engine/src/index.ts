@@ -59,3 +59,5 @@ export {
   type EditRecord,
   type EditorSession,
 } from "./editor";
+export { demoTakes, signedInHosts } from "./demo";
+export { blenderInstalled } from "./blender";

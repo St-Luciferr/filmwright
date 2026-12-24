@@ -4,10 +4,12 @@ import path from "node:path";
 import { PROJECTS_DIR, ROOT, config, hyperframes } from "./config";
 import { InputStream, runAuthoringSession, type TurnEnd } from "./agent";
 import { Parked, askLength, runReviewGate, type GateStage, type InteractContext } from "./interact";
+import { rerecordDemos, writeDemoPolicy } from "./demo";
 import { describePrevious } from "./follow";
 import { syncBriefLength } from "./length";
 import { quietCliLog } from "./cli-log";
 import { createRunClock, type RunClock } from "./clock";
+import { isOutage, waitOutOutage } from "./outage";
 import { buildAgentPrompt, buildBrief, buildRevision } from "./prompt";
 import { missingTools } from "./preflight";
 import { skillsReady } from "./skills";
@@ -316,6 +318,8 @@ async function runRenderJob(job: Job): Promise<void> {
   let renderAtStart: string | null = null;
   /** Undo the archive, so a failed re-render does not leave the project cutless. */
   let restore: (() => Promise<void>) | null = null;
+  /** Put the demo clips back too, so the project matches the cut it still has. */
+  let restoreDemos: (() => Promise<void>) | null = null;
 
   try {
     await clearCancel(job.id);
@@ -392,6 +396,7 @@ async function runRenderJob(job: Job): Promise<void> {
       void syncStages(job, projectDir, true);
     }, config.pollMs);
 
+    if (job.rerecord) restoreDemos = await rerecordDemos(projectDir, log, abort.signal);
     const result = await getRenderer().render(projectDir, log, abort.signal);
     if (cancelled || isCancelRequested(job.id)) throw new Cancelled();
     if (!result.ok) {
@@ -413,11 +418,13 @@ async function runRenderJob(job: Job): Promise<void> {
       j.failure = undefined;
     });
     restore = null;
+    restoreDemos = null;
     await appendEvent(job.id, {
       kind: "log",
       message: `Done — ${rel(output)}`,
     });
   } catch (err) {
+    await restoreDemos?.();
     if (restore) {
       await restore();
       await appendEvent(job.id, {
@@ -911,6 +918,7 @@ export async function runJob(job: Job): Promise<void> {
     // this attempt; the brief on disk has to say the same.
     syncBriefLength(projectDir, job.spec.seconds);
     writePronunciations(projectDir, job.spec.kit);
+    writeDemoPolicy(projectDir, job.spec);
     await closeEditorForRun(projectDir, log);
     // A revision is told about every hand edit in its prompt, so none is left
     // for its gates to report again.
@@ -989,13 +997,32 @@ export async function runJob(job: Job): Promise<void> {
     // Attribute each turn's spend to the stage it worked on, and write the
     // running total to the job every turn — a run that dies mid-way (a worker
     // restart, a timeout) otherwise records nothing at all.
+    /** When the connection was lost, while it still is. */
+    let lostAt: number | null = null;
     const onTurnEnd = async (turn: TurnEnd) => {
       const stage = activeStage;
       const delta = Math.max(0, turn.costUsd - sessionCost);
       sessionCost = Math.max(sessionCost, turn.costUsd);
       if (stage && delta) stageCosts[stage] = (stageCosts[stage] ?? 0) + delta;
       try {
-        await driver.onTurnEnd(turn);
+        if (!isOutage(turn.text)) {
+          lostAt = null;
+          await driver.onTurnEnd(turn);
+          return;
+        }
+        // Not the agent's doing, so it costs the stage no attempt and the run
+        // no working time.
+        lostAt ??= Date.now();
+        log("The connection to the AI was lost. Waiting for it to come back; nothing is lost.");
+        clock?.pause();
+        const back = await waitOutOutage(lostAt, abort.signal).finally(() => clock?.resume());
+        if (abort.signal.aborted) return;
+        if (!back) {
+          failureKind = "agent";
+          throw new Error("The connection to the AI did not come back within 3 hours.");
+        }
+        log("The connection is back. Carrying on.");
+        input.push("The connection dropped and is back. Carry on from where you stopped.");
       } finally {
         // Also when the driver throws (a failed stage, a park): that is
         // exactly the run whose spend would otherwise go unrecorded.

@@ -33,6 +33,7 @@ old one and update the status line; do not rewrite history.
 | [0019](0019-own-the-frame-packets.md) | Own the frame packet builder | Accepted |
 | [0020](0020-hand-editing-in-the-hyperframes-studio.md) | Hand editing in HyperFrames' own Studio, with a ledger the assembler re-applies | Accepted |
 | [0021](0021-brand-kits-and-asking-about-length.md) | Brand kits as job snapshots, and asking a person about length | Accepted |
+| [0022](0022-product-demos-and-3d-shots.md) | Product demos from step files, and bounded 3D shots | Accepted |
 
 ## Template
 

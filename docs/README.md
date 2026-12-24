@@ -43,7 +43,7 @@ Running it responsibly.
 
 ## [Architecture Decision Records](adr/README.md)
 
-Twenty-one decisions, with the reasoning and the cost of each. Several were made
+Twenty-two decisions, with the reasoning and the cost of each. Several were made
 after the obvious approach was tried and failed, so they are worth reading
 before changing anything structural.
 
