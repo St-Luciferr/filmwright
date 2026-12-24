@@ -28,4 +28,13 @@ describe("installed skills", () => {
     write("product-launch-video/SKILL.md");
     expect(workflowGuide("product-launch-video")).toBe("Its skill is `/product-launch-video`.");
   });
+
+  it("tells the agent what our own kinds are, and names only guides that exist", () => {
+    write("hyperframes/references/types/explainer.md");
+    const quiz = workflowGuide("quiz");
+    expect(quiz).toMatch(/not a HyperFrames skill/);
+    expect(quiz).toMatch(/countdown/);
+    expect(quiz).toContain("references/types/explainer.md");
+    expect(quiz).not.toContain("vertical.md");
+  });
 });

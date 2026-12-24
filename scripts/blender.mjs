@@ -18,6 +18,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import { encodeArgs } from "./lib/encode.mjs";
 
 const run = promisify(execFile);
 const CACHE = path.join(process.env.FILMWRIGHT_MEDIA_CACHE || path.join(os.homedir(), ".cache", "filmwright"), "blender");
@@ -261,9 +262,7 @@ async function cmdRender(args) {
     const tmp = path.join(path.dirname(path.resolve(out)), `.${path.basename(out, ".mp4")}.rendering.mp4`);
     await run("ffmpeg", [
       "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
-      "-vf", `fps=${FPS},tpad=stop_mode=clone:stop_duration=1,scale=${width}:${height}:flags=lanczos,format=yuv420p`,
-      "-t", seconds.toFixed(3), "-c:v", "libx264", "-preset", "fast", "-crf", "17",
-      "-g", String(FPS), "-keyint_min", String(FPS), "-sc_threshold", "0", "-movflags", "+faststart", tmp,
+      ...encodeArgs({ filters: [`fps=${FPS}`, "tpad=stop_mode=clone:stop_duration=1"], width, height, seconds, fps: FPS }), tmp,
     ], { timeout: 15 * 60_000 });
     await fsp.rename(tmp, out);
     console.log(`rendered ${out} — ${seconds.toFixed(2)}s, ${width}x${height}, in ${((Date.now() - began) / 60_000).toFixed(1)} min`);

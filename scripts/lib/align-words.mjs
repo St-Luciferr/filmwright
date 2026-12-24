@@ -10,9 +10,9 @@
  * subtitles, done as a token alignment rather than a per-line similarity guess.
  *
  * Alignment is a dynamic programme in which one display word may match a span
- * of one to several transcript words, compared in spoken form: "MECEE-BL"
- * against "M E C E B L", "35,000" against "thirty five thousand",
- * "nepsor.com" against "nepser dot com". A matched word takes the span's times;
+ * of one to several transcript words, compared in spoken form: "SQL-92"
+ * against "S Q L ninety two", "35,000" against "thirty five thousand",
+ * "acme.com" against "akme dot com". A matched word takes the span's times;
  * transcript words matched to nothing widen the word before them; display words
  * matched to nothing share the time of their neighbour.
  */

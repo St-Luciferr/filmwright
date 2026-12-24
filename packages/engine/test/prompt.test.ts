@@ -49,7 +49,7 @@ describe("buildBrief", () => {
     const full = buildBrief(spec({ audience: "CTOs", sourceUrl: "https://acme.dev" }));
     expect(full).toContain('audience: "CTOs"');
     expect(full).toContain("source: https://acme.dev");
-    expect(full).toContain("Capture the product's own visuals from https://acme.dev");
+    expect(full).toContain("take the colours, fonts and logo from it");
   });
 
   it("lets the narration toggle beat the voice provider", () => {

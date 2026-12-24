@@ -4,6 +4,7 @@ import { blenderSection } from "./blender";
 import { kitSection } from "./kits";
 import { lengthLine } from "./length";
 import { workflowGuide } from "./skills";
+import { clipsSection } from "./uploads";
 import {
   ASPECTS,
   VOICES,
@@ -53,8 +54,13 @@ export function buildBrief(spec: VideoSpec): string {
     .join("\n");
 
   const assets = spec.sourceUrl
-    ? `Capture the product's own visuals from ${spec.sourceUrl} and use them for the hero moment.`
-    : "No source URL was supplied — design the visuals from the intent above.";
+    ? `Capture ${spec.sourceUrl}. It is the brand's own site: take the colours, fonts and logo from it, ` +
+      "and use the product's real visuals for the hero moment. Where the intent or the standing " +
+      "instructions name a brand detail, they win."
+    : spec.clips?.length
+      ? "No source URL was supplied."
+      : "No source URL was supplied — design the visuals from the intent above.";
+  const clips = clipsSection(spec);
   const demo = spec.demo
     ? `\nRecord the real product at ${spec.demo.url} (${spec.demo.size}) and build the video around it:\n\n${spec.demo.show}\n`
     : "";
@@ -68,7 +74,7 @@ ${spec.prompt.trim()}
 ## Assets
 
 ${assets}
-${demo}${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
+${clips ? `\n${clips}` : ""}${demo}${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
 ## Customizations
 
 - ${lengthLine(spec.seconds)} Frame is ${width}x${height} for ${spec.destination}.
@@ -197,7 +203,7 @@ search needs the HeyGen CLI.
 
 ### The person's own files
 
-When the intent points at files or a folder on this machine (a path such as
+When the brief attaches videos, or the intent points at files or a folder on this machine (a path such as
 \`~/Videos/...\`, \`/home/...\` or a \`file://\` URL), those files are the
 person's own and are the footage, stills or audio for this video. Use them
 without asking — the footage setting above applies only to what you source
@@ -213,7 +219,14 @@ front, a keyframe every second; size, frame rate, length and audio kept).
 Clips as cameras and generators save them freeze frames in the render and can
 stall \`hyperframes check\`; do not \`cp\` a clip into \`assets/\`. The clip's
 own audio is kept: when it carries a character's voice, use it rather than
-synthesising one. Copy their stills and audio files into \`assets/\` as they are.
+synthesising one. For the words spoken in a clip and when each is said:
+
+${ROOT_HELPER} transcribe assets/video/clip1.mp4
+
+It writes \`assets/video/clip1.words.json\`, timed in seconds from the start of that
+clip, and prints the lines. Cut on them and time captions from them; captions show what
+was said, never a tidied version. It hears English and most European languages; for
+another, ask for the text or leave the captions off that clip. Copy their stills and audio files into \`assets/\` as they are.
 
 If a chosen provider fails, do not reach for a paid one. Retry it, then fall
 back within the free set (Pollinations → Openverse for images; MusicGen →

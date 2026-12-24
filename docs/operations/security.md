@@ -26,6 +26,21 @@ job, and therefore can run commands as you.
 - Do not put it on a shared network or behind a tunnel.
 - Treat the prompt box as a shell prompt.
 
+## Attached videos
+
+Uploaded videos are copied to `data/uploads/`, which is not in git, and are never served
+back. Videos used where they are are not copied; only their location is stored there.
+
+To find one, the studio searches the home folder and connected drives for a file matching
+the one you chose, and returns its location. On a server that would be the server's disk, so
+`FILMWRIGHT_DEPLOYMENT=hosted` makes the server refuse it. Unset, a studio opened with `HOST`
+or `FILMWRIGHT_ALLOWED_HOSTS` is `hosted`. Behind a reverse proxy or tunnel on the same
+machine it cannot tell, so **set `hosted` yourself there**. The setting covers only this: it
+adds no login, and a path typed in the prompt is still read.
+
+The name you gave is cleaned before the agent sees it. The frames the agent
+looks at while editing go to the model, like everything else it reads.
+
 ## What bounds a run
 
 | Bound | Mechanism |

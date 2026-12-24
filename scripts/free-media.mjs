@@ -18,6 +18,7 @@
  *   node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4
  *   node scripts/free-media.mjs sfx     --intent "..." --out assets/sfx/whoosh.wav
  *   node scripts/free-media.mjs import  "<the person's clip>" --out assets/video/clip1.mp4
+ *   node scripts/free-media.mjs transcribe assets/video/clip1.mp4
  *   node scripts/free-media.mjs normalize [--dir assets]
  *   node scripts/free-media.mjs doctor
  */
@@ -951,7 +952,7 @@ async function cmdSetup(args) {
 
 /**
  * Apply the brand kit's pronunciations to a line. The caption keeps the spelling
- * it had, so what is read stays "MECEE-BL" however it is said.
+ * it had, so what is read stays "SQL-92" however it is said.
  */
 function sayAsKit(args, text) {
   const line = String(text).trim();
@@ -1056,8 +1057,8 @@ async function cmdVoice(args) {
  * Kokoro's ONNX build reports no timings, so the line is transcribed locally
  * (`hyperframes transcribe`, ~3 s a line) and the transcript is aligned to the
  * text the captions should read — `--caption`, or `--text` when the two are the
- * same. The TTS text is often phonetic ("M-E-C-E-E B-L", "thirty-five
- * thousand"); the caption text is how it should look ("MECEE-BL", "35,000").
+ * same. The TTS text is often phonetic ("S-Q-L ninety-two", "thirty-five
+ * thousand"); the caption text is how it should look ("SQL-92", "35,000").
  * The raw transcript is cached by the same key as the audio.
  *
  * A failure here never fails the voice line: the audio is already on disk, and
@@ -1077,22 +1078,9 @@ async function voiceWords(args, { out, key, version, voice, speed, text, dur, he
     } else if (!args["no-cache"] && fs.existsSync(cachedWords)) {
       heard = JSON.parse(await fsp.readFile(cachedWords, "utf8"));
     } else {
-      const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "filmwright-words-"));
-      try {
-        await run(
-          "npx",
-          ["--yes", "--prefer-offline", `hyperframes@${version}`, "transcribe", path.resolve(out), "--dir", dir, "--json"],
-          { timeout: 10 * 60_000, maxBuffer: 1 << 24 },
-        );
-        const raw = JSON.parse(await fsp.readFile(path.join(dir, "transcript.json"), "utf8"));
-        heard = (Array.isArray(raw) ? raw : raw.words ?? [])
-          .filter((w) => typeof w.start === "number" && typeof w.end === "number")
-          .map((w) => ({ text: String(w.text ?? w.word ?? ""), start: w.start, end: w.end }));
-        await fsp.mkdir(path.dirname(cachedWords), { recursive: true });
-        await fsp.writeFile(cachedWords, JSON.stringify(heard));
-      } finally {
-        await fsp.rm(dir, { recursive: true, force: true });
-      }
+      heard = await hear(out);
+      await fsp.mkdir(path.dirname(cachedWords), { recursive: true });
+      await fsp.writeFile(cachedWords, JSON.stringify(heard));
     }
   } catch (err) {
     // The CLI says why on stdout, as JSON; the error itself only repeats the command.
@@ -1306,11 +1294,63 @@ async function cmdImport(args) {
   const problems = await seekProblems(file).catch(() => ["unprobeable"]);
   const started = Date.now();
   await normalizeClip(file, out);
+  // So a continued run knows it no longer needs the original (`neededClips`).
+  await fsp.mkdir(".media", { recursive: true });
+  await fsp.appendFile(
+    path.join(".media", "imported.jsonl"),
+    `${JSON.stringify({ source: await fsp.realpath(file), file: path.relative(process.cwd(), path.resolve(out)) })}\n`,
+  );
   const dur = await ffprobe(out);
   console.log(
     `${out} — ${dur?.toFixed(2) ?? "?"}s, re-encoded in ${((Date.now() - started) / 1000).toFixed(0)}s` +
       (problems.length ? ` (source had: ${problems.join(", ")})` : ""),
   );
+}
+
+/** Words from a local speech model, timed from the start of the file. */
+async function hear(file) {
+  const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.66";
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "filmwright-words-"));
+  try {
+    await run("npx", ["--yes", "--prefer-offline", `hyperframes@${version}`, "transcribe", path.resolve(file), "--dir", dir, "--json"], { timeout: 20 * 60_000, maxBuffer: 1 << 24 });
+    const raw = JSON.parse(await fsp.readFile(path.join(dir, "transcript.json"), "utf8"));
+    return (Array.isArray(raw) ? raw : raw.words ?? [])
+      .filter((w) => typeof w.start === "number" && typeof w.end === "number")
+      .map((w) => ({ text: String(w.text ?? w.word ?? "").trim(), start: w.start, end: w.end }));
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** What is said in a clip, beside it as `<clip>.words.json`. */
+async function cmdTranscribe(args) {
+  const src = args._[1] || die("usage: transcribe assets/video/clip.mp4");
+  if (!fs.existsSync(src)) die(`no such file: ${src}`);
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "filmwright-sound-"));
+  let words;
+  try {
+    const wav = path.join(dir, "sound.wav");
+    // Sound can start after the picture; silence is put there so the times still match the clip.
+    await run("ffmpeg", ["-v", "error", "-y", "-i", src, "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", wav], { timeout: 10 * 60_000 }).catch(() => die(`${src} has no sound`));
+    words = await hear(wav);
+  } catch (err) {
+    die(/whisper_unavailable/.test(String(err.stdout)) ? `no speech model: ${SPEECH_FIX}` : `transcription failed: ${err.message.split("\n")[0]}`);
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+  if (!words.length) return console.log(`${src} — no speech heard`);
+  const out = `${src.slice(0, -path.extname(src).length)}.words.json`;
+  await fsp.writeFile(out, `${JSON.stringify({ source: src, words }, null, 1)}\n`);
+  console.log(`${words.length} words → ${out}`);
+  // A line ends with its sentence, or where the speaker stops for breath.
+  let line = [];
+  words.forEach((w, i) => {
+    line.push(w);
+    const next = words[i + 1];
+    if (next && !/[.?!]$/.test(w.text) && next.start - w.end < 0.7) return;
+    console.log(`  ${line[0].start.toFixed(2)}–${w.end.toFixed(2)}  ${line.map((x) => x.text).join(" ")}`);
+    line = [];
+  });
 }
 
 /** Fix, in place, every clip under a directory that is not seekable. */
@@ -1331,6 +1371,7 @@ const COMMANDS = {
   sfx: cmdSfx,
   import: cmdImport,
   normalize: cmdNormalize,
+  transcribe: cmdTranscribe,
   setup: cmdSetup,
   doctor: cmdDoctor,
 };

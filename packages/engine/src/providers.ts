@@ -50,11 +50,12 @@ export const PROVIDERS: Record<MediaKind, Provider[]> = {
       recipe: `${HELPER} voice --text "<line as it should be said>" --out assets/voice/01.wav --voice <voiceId> --speed 1.0 --frame 1 --caption "<line as it should read>"
 \`--frame N\` also writes the line's caption word timings into audio_meta.json
 (transcribed locally, then aligned to the text), so do not transcribe or patch
-words yourself. Pass \`--caption\` when the spoken text is phonetic — "M-E-C-E-E B-L",
-"thirty-five thousand", "nepsor dot com" — so captions read "MECEE-BL", "35,000",
-"nepsor.com"; omit it when the two are the same.
+words yourself. Pass \`--caption\` when the spoken text is phonetic — "S-Q-L",
+"thirty-five thousand", "example dot com" — so captions read "SQL", "35,000",
+"example.com"; omit it when the two are the same.
 Voices: af_heart, af_nova, af_sky, am_adam, am_michael, bf_emma, bf_isabella,
-bm_george, ef_dora, ff_siwis, jf_alpha, zf_xiaobei. Use ONE voice for the whole
+bm_george, ef_dora, ff_siwis, jf_alpha, zf_xiaobei. jf_alpha misreads kanji:
+give it \`--text\` in kana and the normal spelling in \`--caption\`. Use ONE voice for the whole
 piece. First call downloads the model (slow); later calls are fast.`,
     },
     {

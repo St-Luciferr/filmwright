@@ -89,7 +89,7 @@ export function parseSpec(body: unknown): VideoSpec {
 
   const sourceUrl = asString(b.sourceUrl);
   if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) {
-    throw new SpecError("Source URL must start with http:// or https://");
+    throw new SpecError("The brand website must start with http:// or https://");
   }
 
   // An unknown provider is a typo or a stale client, not something to paper

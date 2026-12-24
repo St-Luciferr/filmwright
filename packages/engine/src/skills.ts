@@ -35,11 +35,94 @@ const FOLDED_INTO: Partial<Record<Workflow, string>> = {
 };
 
 /**
+ * The kinds that are ours: which of the installed guides cover each, and what
+ * makes a video that kind rather than a promo with a different title.
+ */
+const KINDS: Partial<Record<Workflow, { guides: string[]; shape: string }>> = {
+  "product-demo": {
+    guides: ["types/launch.md", "types/explainer.md"],
+    shape:
+      "One real task in the product, from the first tap to the result. Say what the viewer will be able to do, do it, show it done. " +
+      "Every screen is the real product: the recorded demo, an attached clip or a capture. Point at the control before it is used, and hold each result long enough to read.",
+  },
+  "social-ad": {
+    guides: ["types/vertical.md", "types/launch.md"],
+    shape:
+      "A paid ad. The problem or the result is on screen in the first second; then one benefit, one piece of proof, one call to action held for at least two seconds. " +
+      "One message only. Claim nothing the brief or the source does not support, and invent no price, review, number or deadline.",
+  },
+  "event-promo": {
+    guides: ["types/launch.md"],
+    shape:
+      "What, when, where, and what to do next. The date and the action are the largest things on their frames and return on the last one. " +
+      "Use only the details given; where one is missing, leave it out rather than guess it.",
+  },
+  tutorial: {
+    guides: ["types/explainer.md"],
+    shape:
+      "Show the finished result first, then the steps that reach it, numbered, one action a frame, in the order they are done. " +
+      "Each step shows the action happening, not a sentence about it. End on the result, with the one mistake to avoid if the material gives one.",
+  },
+  quiz: {
+    guides: ["types/explainer.md", "types/vertical.md"],
+    shape:
+      "Question, time to think, answer, reason. Keep the question and its options on screen together, with a visible countdown of three to five seconds that no voice talks over. " +
+      "Nothing before the reveal may hint at the answer. Then mark the right option and spend the longest frame on why it is right, and why the tempting one is not. " +
+      "Check the answer before writing the script: a wrong one is worse than no video.",
+  },
+  "tips-list": {
+    guides: ["types/explainer.md", "types/vertical.md"],
+    shape:
+      "Three to seven points, each with its number, one line and one picture of its own. Open by promising the best one, and put it last. " +
+      "Keep the counter in one place and give every point the same rhythm, but not the same layout.",
+  },
+  "data-story": {
+    guides: ["types/data.md"],
+    shape:
+      "One claim, proved by the figures given. Use only numbers from the brief or its source, name the source on screen, and start bar axes at zero.",
+  },
+  "footage-edit": {
+    guides: ["overlays.md", "sound.md", "types/vertical.md"],
+    shape:
+      "The person's footage is the video; graphics only help it. Look through every clip first and list the usable moments with their times. " +
+      "Open on the strongest one, cut on movement or on the beat, and trim every shot to where something happens. " +
+      "Each frame is a clip at full size with at most a title or a label over it. Keep the clips' own sound where it carries the moment.",
+  },
+  "talking-head": {
+    guides: ["overlays.md", "captions.md", "sound.md"],
+    shape:
+      "The speaker is the video. Transcribe the clip and cut only at the ends of sentences, taking out false starts, long pauses and repeats without changing what was meant. " +
+      "Use the speaker's own audio, in sync with their lips. Punch in on emphasis, and add a graphic only where it shows what is being said. Nothing covers the face.",
+  },
+  testimonial: {
+    guides: ["overlays.md", "captions.md", "sound.md"],
+    shape:
+      "The customer's own words: the problem, the change, the result. Transcribe first and build it from the most concrete sentences, open on the strongest, and name the speaker once if the brief does. " +
+      "Never write, reword or voice a quote, and never join parts of sentences into something they did not say. With no recording and no real quote in the brief, make the case without one and say so.",
+  },
+  "character-story": {
+    guides: ["types/character.md"],
+    shape:
+      "One character who wants something, meets a problem, and is changed by the end. The action carries the story; words come second.",
+  },
+};
+
+/**
  * Where this workflow's guidance lives, as a line for the prompt. Naming a
  * skill that is not installed costs the agent turns looking for it; one run
  * spent 56 s installing one part-way through.
  */
 export function workflowGuide(workflow: Workflow): string {
+  const kind = KINDS[workflow];
+  if (kind) {
+    const guides = kind.guides
+      .map((g) => path.join(config.skillsDir, "hyperframes/references", g))
+      .filter((g) => fs.existsSync(g));
+    return (
+      `This is a kind of video defined by the platform, not a HyperFrames skill; do not look for one. ${kind.shape}` +
+      (guides.length ? ` Craft guidance: ${guides.map((g) => `\`${g}\``).join(", ")}.` : "")
+    );
+  }
   if (fs.existsSync(path.join(config.skillsDir, workflow, "SKILL.md"))) {
     return `Its skill is \`/${workflow}\`.`;
   }

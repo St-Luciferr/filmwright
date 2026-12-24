@@ -9,10 +9,13 @@ import {
   type Demo,
   PROVIDERS,
   WORKFLOWS,
+  WORKFLOW_GROUPS,
+  WORKFLOW_INFO,
   formatLength,
   type Kit,
   type MediaKind,
   type VideoSpec,
+  type Workflow,
 } from "@filmwright/engine/types";
 import { AlertCircle, Link2, Sparkles, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -25,7 +28,9 @@ import { ErrorBox } from "@/components/ui/feedback";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -34,15 +39,8 @@ import { postJson } from "@/lib/api";
 import { statedSeconds } from "@/lib/brief";
 import { estimate, type Sample } from "@/lib/estimate";
 import { duration, money } from "@/lib/format";
-
-const WORKFLOW_LABELS: Record<string, string> = {
-  "product-launch-video": "Product launch / promo",
-  "faceless-explainer": "Faceless explainer",
-  "motion-graphics": "Motion graphic",
-  "music-to-video": "Music / beat-synced",
-  "general-video": "General video",
-  slideshow: "Slideshow / deck",
-};
+import { VoicePicker } from "@/components/app/voice-picker";
+import { ClipsField, useClips } from "./clips-field";
 
 const MEDIA_LABELS: Record<MediaKind, string> = {
   voice: "Voiceover",
@@ -91,6 +89,7 @@ export function NewVideoForm({
   start,
   previous: follows,
   samples,
+  attachByPath,
   hasBlender,
   signedIn,
 }: {
@@ -103,6 +102,8 @@ export function NewVideoForm({
   /** The video this one follows, when it was opened that way. */
   previous: { id: string; slug: string } | null;
   samples: Sample[];
+  /** Videos can be used where they are on this computer. */
+  attachByPath: boolean;
   hasBlender: boolean;
   /** Sites the recorder can open signed in. */
   signedIn: string[];
@@ -124,7 +125,7 @@ export function NewVideoForm({
   const [demoSize, setDemoSize] = React.useState<Demo["size"]>(start?.demo?.size ?? "phone");
   const [threeD, setThreeD] = React.useState(Boolean(start?.threeD) && hasBlender);
   const [sourceUrl, setSourceUrl] = React.useState(start?.sourceUrl ?? "");
-  const [workflow, setWorkflow] = React.useState<string>(start?.workflow ?? "product-launch-video");
+  const [workflow, setWorkflow] = React.useState<Workflow>(start?.workflow ?? "product-launch-video");
   const [aspect, setAspect] = React.useState<string>(start?.aspect ?? "9:16");
   const [seconds, setSeconds] = React.useState<VideoSpec["seconds"]>(start?.seconds ?? 25);
   const [destination, setDestination] = React.useState(start?.destination ?? "tiktok");
@@ -139,6 +140,25 @@ export function NewVideoForm({
   });
   const likely = React.useMemo(() => estimate(samples, seconds), [samples, seconds]);
 
+  const clips = useClips(attachByPath);
+  const kind = WORKFLOW_INFO[workflow];
+  /** Set when choosing a type turned the voiceover off, so leaving it can turn it back on. */
+  const mutedByType = React.useRef(false);
+
+  /** People speak for themselves in their own footage, so a voiceover starts off there. */
+  function chooseWorkflow(next: Workflow) {
+    setWorkflow(next);
+    if (WORKFLOW_INFO[next].footage) {
+      if (narration) {
+        mutedByType.current = true;
+        setNarration(false);
+      }
+    } else if (mutedByType.current) {
+      mutedByType.current = false;
+      setNarration(true);
+    }
+  }
+
   /** Picking a kit brings its settings with it; dropping one leaves them. */
   function chooseKit(id: string) {
     setKitId(id);
@@ -151,6 +171,7 @@ export function NewVideoForm({
     setSeconds(d.seconds);
     setDestination(d.destination);
     setLanguage(d.language);
+    mutedByType.current = false;
     setNarration(d.narration);
     setCaptions(d.captions);
     setMusic(d.music);
@@ -165,7 +186,7 @@ export function NewVideoForm({
   const demoAt = demoUrl.trim() || sourceUrl.trim();
   const demoHost = URL.canParse(demoAt) ? new URL(demoAt).hostname.replace(/^www\./, "") : null;
   const demoReady = !demo || (/^https?:\/\//i.test(demoAt) && demoHost !== null && demoShow.trim().length >= 10);
-  const canSubmit = prompt.trim().length >= 15 && !urlInvalid && demoReady && !busy;
+  const canSubmit = prompt.trim().length >= 15 && !urlInvalid && demoReady && clips.ready && !busy;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -190,6 +211,7 @@ export function NewVideoForm({
           providers,
           demo: demo ? { url: demoAt, show: demoShow, size: demoSize } : undefined,
           threeD,
+          clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })),
           kitId: kitId === NO_KIT ? undefined : kitId,
           followsId: previous?.id,
         },
@@ -268,35 +290,37 @@ export function NewVideoForm({
               onChange={(e) => setPrompt(e.target.value)}
               invalid={promptTooShort}
               rows={5}
-              placeholder="A 25s TikTok promo for a MECEE-BL mock-test platform. Negative marking is a gremlin that bites a quarter mark off every guess — the app starves it. Fast, funny-anxious, then decisive. Must stop a thumb in the first 0.6s and stay legible muted."
+              placeholder="A 30s promo for a meal-planning app. One idea: dinner is decided before you get home. Start on the 6pm fridge stare, end on a calm kitchen. Warm, quick, a little funny. It must make sense with the sound off."
             />
           </Field>
+
+          <ClipsField clips={clips} wanted={Boolean(kind.footage)} byPath={attachByPath} />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="Audience"
               htmlFor="audience"
-              hint="Optional, but high value — it changes the writing more than the workflow does."
+              hint="Optional, but high value — it changes the writing more than the type does."
             >
               <Input
                 id="audience"
                 value={audience}
                 onChange={(e) => setAudience(e.target.value)}
-                placeholder="Nepali MBBS aspirants, 16–20, and their parents"
+                placeholder="Busy parents, 30–45, who cook on weeknights"
               />
             </Field>
             <Field
-              label="Source URL"
+              label="Brand website"
               htmlFor="sourceUrl"
               error={urlInvalid ? "Must start with http:// or https://" : null}
-              hint="Optional. The workflow captures the site's own visuals and uses them."
+              hint="Optional. The video takes its colours, fonts, logo and pictures from this page, so use your own site."
             >
               <Input
                 id="sourceUrl"
                 value={sourceUrl}
                 onChange={(e) => setSourceUrl(e.target.value)}
                 invalid={urlInvalid}
-                placeholder="https://…"
+                placeholder="https://yourproduct.com"
               />
             </Field>
           </div>
@@ -305,17 +329,22 @@ export function NewVideoForm({
         <Section
           step={2}
           title="Format"
-          description="Pick the workflow by what the video is, not by its subject."
+          description="Pick the type by what the video is, not by its subject."
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Workflow">
-              <Select value={workflow} onValueChange={setWorkflow}>
+            <Field label="Type of video" hint={kind.about}>
+              <Select value={workflow} onValueChange={(v) => chooseWorkflow(v as Workflow)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {WORKFLOWS.map((w) => (
-                    <SelectItem key={w} value={w}>
-                      {WORKFLOW_LABELS[w] ?? w}
-                    </SelectItem>
+                  {WORKFLOW_GROUPS.map((group) => (
+                    <SelectGroup key={group}>
+                      <SelectLabel>{group}</SelectLabel>
+                      {WORKFLOWS.filter((w) => WORKFLOW_INFO[w].group === group).map((w) => (
+                        <SelectItem key={w} value={w}>
+                          {WORKFLOW_INFO[w].label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   ))}
                 </SelectContent>
               </Select>
@@ -333,6 +362,84 @@ export function NewVideoForm({
               </Select>
             </Field>
           </div>
+
+          <fieldset className="space-y-4 border-y border-line py-4">
+            <legend className="sr-only">Show the product</legend>
+            <div aria-hidden>
+              <p className="text-[13px] font-medium text-fg">Show the product</p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-subtle">
+                Real footage of your site or app being used, and short 3D shots.
+              </p>
+            </div>
+            <Checkbox
+              label="Record a demo"
+              description="Opens the site in a browser, does what you describe, and films it."
+              checked={demo}
+              onChange={(e) => setDemo(e.target.checked)}
+            />
+            {demo && (
+              <div className="space-y-4 rounded-control border border-line bg-inset p-4">
+                <Field
+                  label="What to show"
+                  required
+                  htmlFor="demoShow"
+                  hint="Say it as you would to a person holding the phone. It will not buy, delete or sign out."
+                >
+                  <Textarea
+                    id="demoShow"
+                    rows={3}
+                    maxLength={2000}
+                    value={demoShow}
+                    onChange={(e) => setDemoShow(e.target.value)}
+                    placeholder="Search for a product, open the first result, add it to the basket and show the total."
+                  />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
+                  <Field label="Address" htmlFor="demoUrl" hint="Where to start. Only this site is opened.">
+                    <Input
+                      id="demoUrl"
+                      value={demoUrl}
+                      onChange={(e) => setDemoUrl(e.target.value)}
+                      placeholder={sourceUrl.trim() || "https://…"}
+                    />
+                  </Field>
+                  <Field label="Screen">
+                    <Select value={demoSize} onValueChange={(v) => setDemoSize(v as Demo["size"])}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {DEMO_SIZES.map((s) => (
+                          <SelectItem key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+                {demoHost && (
+                  <p className="text-[12px] leading-relaxed text-subtle">
+                    {signedIn.some((h) => demoHost === h || demoHost.endsWith(`.${h}`)) ? (
+                      <>Recorded signed in to {demoHost}. Email addresses are blurred.</>
+                    ) : (
+                      <>
+                        Recorded signed out. If the demo needs an account, first run{" "}
+                        <code className="font-mono text-muted">npm run demo:login -- https://{demoHost}</code>
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
+            <Checkbox
+              label="3D shots"
+              description={
+                hasBlender
+                  ? "Up to two short Blender shots, such as a logo reveal or a turning phone. Adds render time."
+                  : "Needs Blender: run npm run setup -- --only blender, then reload."
+              }
+              checked={threeD}
+              disabled={!hasBlender}
+              onChange={(e) => setThreeD(e.target.checked)}
+            />
+          </fieldset>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <LengthField
@@ -442,101 +549,18 @@ export function NewVideoForm({
           </div>
 
           {narration && VOICES[providers.voice] && (
-            <Field label="Voice" hint="Used for the whole piece.">
-              <Select
+            <Field label="Voice" hint="Open the list and press play to hear each one. Used for the whole piece.">
+              <VoicePicker
+                provider={providers.voice}
                 value={providers.voiceId ?? VOICES[providers.voice]!.fallback}
-                onValueChange={(v) => setProviders((p) => ({ ...p, voiceId: v }))}
-              >
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {VOICES[providers.voice]!.voices.map((v) => (
-                    <SelectItem key={v.id} value={v.id}>
-                      {v.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(v) => setProviders((p) => ({ ...p, voiceId: v }))}
+              />
             </Field>
           )}
         </Section>
 
         <Section
           step={5}
-          title="Show the product"
-          description="Real footage of your site or app being used, and short 3D shots."
-        >
-          <Checkbox
-            label="Record a demo"
-            description="Opens the site in a browser, does what you describe, and films it."
-            checked={demo}
-            onChange={(e) => setDemo(e.target.checked)}
-          />
-          {demo && (
-            <div className="space-y-4 rounded-control border border-line bg-inset p-4">
-              <Field
-                label="What to show"
-                required
-                htmlFor="demoShow"
-                hint="Say it as you would to a person holding the phone. It will not buy, delete or sign out."
-              >
-                <Textarea
-                  id="demoShow"
-                  rows={3}
-                  maxLength={2000}
-                  value={demoShow}
-                  onChange={(e) => setDemoShow(e.target.value)}
-                  placeholder="Start a mock test, pick a wrong answer, then ask the AI tutor why it is wrong and scroll through the explanation."
-                />
-              </Field>
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px]">
-                <Field label="Address" htmlFor="demoUrl" hint="Where to start. Only this site is opened.">
-                  <Input
-                    id="demoUrl"
-                    value={demoUrl}
-                    onChange={(e) => setDemoUrl(e.target.value)}
-                    placeholder={sourceUrl.trim() || "https://…"}
-                  />
-                </Field>
-                <Field label="Screen">
-                  <Select value={demoSize} onValueChange={(v) => setDemoSize(v as Demo["size"])}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {DEMO_SIZES.map((s) => (
-                        <SelectItem key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-              {demoHost && (
-                <p className="text-[12px] leading-relaxed text-subtle">
-                  {signedIn.some((h) => demoHost === h || demoHost.endsWith(`.${h}`)) ? (
-                    <>Recorded signed in to {demoHost}. Email addresses are blurred.</>
-                  ) : (
-                    <>
-                      Recorded signed out. If the demo needs an account, first run{" "}
-                      <code className="font-mono text-muted">npm run demo:login -- https://{demoHost}</code>
-                    </>
-                  )}
-                </p>
-              )}
-            </div>
-          )}
-          <Checkbox
-            label="3D shots"
-            description={
-              hasBlender
-                ? "Up to two short Blender shots, such as a logo reveal or a turning phone. Adds render time."
-                : "Needs Blender: run npm run setup -- --only blender, then reload."
-            }
-            checked={threeD}
-            disabled={!hasBlender}
-            onChange={(e) => setThreeD(e.target.checked)}
-          />
-        </Section>
-
-        <Section
-          step={6}
           title="How it runs"
           description="Interactive runs pause for your sign-off; unattended runs decide everything themselves."
         >
@@ -558,8 +582,8 @@ export function NewVideoForm({
             <SummaryRow label="Format">
               {formatLength(seconds)} · {aspect} · {destination}
             </SummaryRow>
-            <SummaryRow label="Workflow">
-              {WORKFLOW_LABELS[workflow] ?? workflow}
+            <SummaryRow label="Type">
+              {kind.label}
             </SummaryRow>
             <SummaryRow label="Audio">
               {[narration && "voiceover", music && "music", captions && "captions"]
@@ -576,7 +600,7 @@ export function NewVideoForm({
             <SummaryRow label="Music">{music ? providers.music : "—"}</SummaryRow>
             <SummaryRow label="Imagery">{providers.image}</SummaryRow>
             <SummaryRow label="Footage">
-              {[demo && "demo", threeD && "3D", providers.video].filter(Boolean).join(" · ")}
+              {[clips.items.length > 0 && `${clips.items.length} of yours`, demo && "demo", threeD && "3D", providers.video].filter(Boolean).join(" · ")}
             </SummaryRow>
 
             <div className="rounded-control border border-warn/25 bg-warn-dim/30 px-3 py-2.5">

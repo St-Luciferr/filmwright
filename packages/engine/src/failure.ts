@@ -47,6 +47,12 @@ const REMEDY: Record<FailureKind, { resumable: boolean; hint: string }> = {
       "The project directory is gone, so there is nothing left to continue. " +
       "Starting over builds it again from the original prompt.",
   },
+  "missing-clip": {
+    resumable: true,
+    hint:
+      "Put the video back where it was, then continue. If it has a new location, " +
+      "make a new video and attach it from there.",
+  },
   agent: {
     resumable: true,
     hint:
@@ -101,8 +107,10 @@ export function describeFailure(
     // A kind that would normally be resumable but left nothing behind needs its
     // own advice: offering to continue an empty directory only fails again.
     hint:
-      remedy.resumable && !opts.hasWork
-        ? "Nothing usable was left on disk, so this run can only be started over."
-        : remedy.hint,
+      kind === "missing-clip" && !opts.hasWork
+        ? "Nothing was spent. Put the video back where it was and start over, or make a new video and attach it from its new location."
+        : remedy.resumable && !opts.hasWork
+          ? "Nothing usable was left on disk, so this run can only be started over."
+          : remedy.hint,
   };
 }

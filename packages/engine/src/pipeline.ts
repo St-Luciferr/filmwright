@@ -14,6 +14,7 @@ import { buildAgentPrompt, buildBrief, buildRevision } from "./prompt";
 import { missingTools } from "./preflight";
 import { skillsReady } from "./skills";
 import { freeSlug } from "./slug";
+import { missingClips, neededClips } from "./uploads";
 import { describeFailure } from "./failure";
 import { getRenderer, renderStamp, runCommand } from "./render";
 import {
@@ -836,6 +837,21 @@ export async function runJob(job: Job): Promise<void> {
       // continuable once FFmpeg is there; only a fresh run has nothing to keep.
       failureKind = job.resume || job.appliedNotes?.length ? "unknown" : "scaffold";
       throw new Error(missing);
+    }
+
+    // Before anything is spent. A run that already brought its footage in can
+    // carry on without the originals.
+    const needed = neededClips(job, path.resolve(ROOT, job.projectDir));
+    if (needed.length) {
+      failureKind = "missing-clip";
+      throw new Error(`An attached video has been moved, renamed or deleted. No longer there: ${needed.join(", ")}`);
+    }
+    const gone = missingClips(job.spec);
+    if (gone.length) {
+      await appendEvent(job.id, {
+        kind: "log",
+        message: `No longer there: ${gone.join(", ")}. Working from what is already in the project.`,
+      });
     }
 
     let existing: string | undefined;

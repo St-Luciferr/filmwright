@@ -2,6 +2,8 @@ node_modules/
 .next/
 data/jobs/
 data/kits/
+data/uploads/
+data/voices/
 data/sessions/
 data/*.log
 .env

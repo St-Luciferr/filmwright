@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { MAX_SECONDS, SIZES, forbidden, hostAllowed, parseSteps, timeline } from "./lib/demo.mjs";
+import { encodeArgs } from "./lib/encode.mjs";
 
 const run = promisify(execFile);
 const ROOT = path.join(import.meta.dirname, "..");
@@ -438,9 +439,7 @@ async function cmdRecord(args) {
     const tmp = path.join(path.dirname(path.resolve(out)), `.${path.basename(out, ".mp4")}.recording.mp4`);
     await run("ffmpeg", [
       "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list,
-      "-vf", `fps=${FPS},tpad=stop_mode=clone:stop_duration=${before ? 30 : 1},scale=${width * scale}:${height * scale}:flags=lanczos,format=yuv420p`,
-      "-t", seconds.toFixed(3), "-c:v", "libx264", "-preset", "fast", "-crf", "17",
-      "-g", String(FPS), "-keyint_min", String(FPS), "-sc_threshold", "0", "-movflags", "+faststart", tmp,
+      ...encodeArgs({ filters: [`fps=${FPS}`, `tpad=stop_mode=clone:stop_duration=${before ? 30 : 1}`], width: width * scale, height: height * scale, seconds, fps: FPS }), tmp,
     ], { timeout: 5 * 60_000 });
     await fsp.rename(tmp, out);
     const round = (n) => Math.round(n * 100) / 100;

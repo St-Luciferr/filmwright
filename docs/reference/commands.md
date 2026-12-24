@@ -42,6 +42,7 @@ node scripts/free-media.mjs image   --intent "..." --out assets/images/f01.jpg [
 node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4 [--provider wikimedia|archive]
 node scripts/free-media.mjs sfx     --intent "whoosh" --out assets/sfx/whoosh.wav [--provider kenney|openverse]
 node scripts/free-media.mjs import  "~/Videos/my clip.mp4" --out assets/video/clip1.mp4   # your own clip, made seekable
+node scripts/free-media.mjs transcribe assets/video/clip1.mp4                              # what is said in it, and when
 node scripts/free-media.mjs normalize [--dir assets]   # fix every clip in place that is not seekable
 ```
 
@@ -55,8 +56,8 @@ copied instead of synthesised again.
 `--frame N` also writes the line's caption word timings into `audio_meta.json`.
 Kokoro lines are transcribed locally (~3 s) and Edge lines carry their own word
 boundaries; either way the words are aligned to `--caption` (or `--text`), so the
-captions read the approved text even when the audio was misheard — "Nepser"
-shows as "Nepsor". Use `--caption` when the spoken text is phonetic: say
+captions read the approved text even when the audio was misheard — "Akme"
+shows as "Acme". Use `--caption` when the spoken text is phonetic: say
 "thirty-five thousand", show "35,000".
 
 `import` and `normalize` are for footage you supply. Clips saved by cameras and

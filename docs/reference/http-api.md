@@ -21,7 +21,7 @@ Create and queue a job.
   "seconds": 25,
   "destination": "tiktok",
   "language": "en",
-  "audience": "Nepali MBBS aspirants, 16-20",
+  "audience": "Busy parents, 30-45",
   "sourceUrl": "https://example.com",
   "narration": true,
   "captions": true,
@@ -38,9 +38,30 @@ one continues. Both are ids the server looks up; `400` if either no longer exist
 `demo: { url, show, size }` records the product as footage (`size`: `phone`, `desktop` or
 `square`), and `threeD: true` allows Blender shots.
 
+`clips: [{ id, note? }]` attaches videos, by the ids `POST /api/uploads` or
+`POST /api/uploads/link` gave. `400` if a linked file has moved.
+
 Validation (`parseSpec`): prompt non-empty and ≤ 8000 chars; `workflow` in
 `WORKFLOWS`; `aspect` in `ASPECTS`; `seconds` between 5 and `FILMWRIGHT_MAX_SECONDS` (180), or `"auto"`; `sourceUrl`
 `http(s)` if present.
+
+### `POST /api/uploads`
+Start attaching a video: `{ "name": "clip.mp4", "size": 48211034 }` → `201 { id }`. Up to
+2 GB; `.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`.
+
+### `POST /api/uploads/link`
+Use a video where it is, without copying: `{ name, size, modified, sample }`, as the browser
+knows it, where `sample` is the SHA-256 of its first and last 64 KB → `201` with the clip.
+`204` if no such file is in the home folder or a connected drive, and `403` on a
+[hosted](configuration.md) studio.
+
+### `PUT /api/uploads/{id}?offset=0`
+The next piece, as raw bytes, at most 8 MB. → `{ received }`, and with the last piece
+`clip` (length, size, whether it has sound). `409 { received }` says where to carry on from;
+`422` means the file is not a readable video.
+
+### `DELETE /api/uploads/{id}`
+Remove an upload, or forget a linked video without touching the file. `422` if a video uses it. Uploads no video uses are cleared after a week.
 
 ### `GET /api/jobs/{id}`
 → `Job` or `404`.
@@ -196,7 +217,7 @@ The cues currently burned into the project's caption track.
 
 ```json
 { "cues": [{ "id": "caption-group-31", "start": 23.218, "end": 24.565,
-             "text": "Entrance dot nepsor" }],
+             "text": "Acme dot com" }],
   "editable": true }
 ```
 
@@ -207,7 +228,7 @@ A project with no caption track returns an empty list and a reason.
 ### `PUT /api/jobs/{id}/captions`
 
 ```json
-{ "edits": [{ "id": "caption-group-31", "text": "Entrance dot Nepsor" }] }
+{ "edits": [{ "id": "caption-group-31", "text": "Acme.com" }] }
 ```
 
 Rewrites cue text in `compositions/captions.html` — the literal the renderer
@@ -323,6 +344,11 @@ torch. `?refresh=1` bypasses the cache.
 ### `GET /api/worker`
 
 Also carries `waiting`: `[{ id, slug }]`, the runs stopped for a decision.
+
+### `GET /api/voices/{id}`
+A few seconds of a voice, as MP3. On-device voices ship with theirs in `assets/voices/`. An
+Edge voice is recorded the first time and kept in `data/voices/`; `422` says why it could not
+be, such as Edge voices not being installed.
 
 ## Brand kits
 

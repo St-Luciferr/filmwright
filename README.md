@@ -202,6 +202,7 @@ packages/engine/      the generation engine
   └── worker.ts       queue loop
 projects/<slug>/      one HyperFrames project per video — the real deliverable
 data/jobs/<id>/       job.json + events.ndjson  (gitignored)
+data/uploads/<id>/    attached videos: a copy, or where the original is  (gitignored)
 docs/                 documentation and ADRs
 scripts/              dev launcher · doctor · seed · requeue
 ```

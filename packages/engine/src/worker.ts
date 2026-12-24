@@ -31,7 +31,7 @@ const workOnDisk = (job: Job) =>
  * Failures that will recur identically on the next attempt. Continuing past a
  * ceiling without raising it just spends the ceiling again.
  */
-const NEVER_AUTOMATIC = new Set<FailureKind>(["budget", "timeout"]);
+const NEVER_AUTOMATIC = new Set<FailureKind>(["budget", "timeout", "missing-clip"]);
 
 /**
  * Put a resumable failure back on the queue without waiting for a person.

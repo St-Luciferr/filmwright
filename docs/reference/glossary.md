@@ -45,8 +45,9 @@ turn ([ADR-0010](../adr/0010-streaming-input-for-steering.md)).
 written plan. The **storyboard grid** is captured stills, one per frame
 ([ADR-0011](../adr/0011-storyboard-from-real-stills.md)).
 
-**Workflow** — A HyperFrames authoring skill (`product-launch-video`,
-`motion-graphics`, …) selected on the form and named in the brief.
+**Workflow** (shown as **Type of video**) — What kind of video to make (`product-launch-video`,
+`tutorial`, …), selected on the form and named in the brief. Some are HyperFrames authoring
+skills; the rest are ours, described in `packages/engine/src/skills.ts`.
 
 **Worker** — The process that claims jobs and runs sessions. Serial, and the only
 half that spends money.

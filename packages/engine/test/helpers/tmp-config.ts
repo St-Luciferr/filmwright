@@ -20,6 +20,8 @@ fs.mkdirSync(PROJECTS_DIR, { recursive: true });
 fs.mkdirSync(JOBS_DIR, { recursive: true });
 
 export const config = {
+  deployment: "local",
+  attachByPath: true,
   model: "test-model",
   effort: "high",
   workerModel: "test-worker-model",

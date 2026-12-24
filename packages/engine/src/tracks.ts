@@ -34,7 +34,8 @@ const HOW: Record<Track, (spec: Wants) => string> = {
   captions: ({ aspect }) =>
     "**Captions** — `compositions/captions.html`, placed for the whole video on a clip with " +
     '`id="captions"`, `data-composition-id="captions"` and `data-track-kind="captions"`, above the frames. ' +
-    "Take the wording from SCRIPT.md and the timing from the `words` in `audio_meta.json`, or for a line that has none, " +
+    "Take the wording from SCRIPT.md and the timing from the `words` in `audio_meta.json`, or for speech in the " +
+    "person's own clip from its `assets/video/*.words.json` moved to where the clip plays, or for a line that has neither, " +
     `from its voice file (\`npx --yes ${hyperframes} transcribe\`), ` +
     `and keep the text below y = ${Math.round(ASPECTS[aspect].height * 0.83)}px. ` +
     "Follow `references/captions.md` in the hyperframes skill. Hold every cue in one inline " +

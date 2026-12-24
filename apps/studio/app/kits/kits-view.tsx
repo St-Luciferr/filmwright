@@ -12,6 +12,7 @@ import { Palette, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { LengthField, useMaxSeconds } from "@/components/app/length-field";
+import { VoicePicker } from "@/components/app/voice-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -36,7 +37,7 @@ type Draft = {
 };
 
 const blank = (from: Partial<VideoSpec> = {}): Draft => {
-  const { prompt: _prompt, kit, follows: _follows, demo: _demo, ...defaults } = from;
+  const { prompt: _prompt, kit, follows: _follows, demo: _demo, clips: _clips, ...defaults } = from;
   return {
     name: "",
     rules: kit?.rules ?? "",
@@ -246,7 +247,7 @@ function KitForm({
               maxLength={4000}
               value={draft.rules}
               onChange={(e) => setDraft({ ...draft, rules: e.target.value })}
-              placeholder={"- Say “AI tutor”, never “AI mocks”.\n- Some mock tests are free, others need a subscription.\n- End on the website address."}
+              placeholder={"- Say “workspace”, never “dashboard”.\n- The free plan covers three projects; the rest need a subscription.\n- End on the website address."}
             />
           </Field>
 
@@ -259,13 +260,13 @@ function KitForm({
               <div key={i} className="flex items-center gap-2">
                 <Input
                   aria-label={`Term ${i + 1} as written`}
-                  placeholder="Written: MECEE-BL"
+                  placeholder="Written: SQLite"
                   value={t.write}
                   onChange={(e) => setTerm(i, { write: e.target.value })}
                 />
                 <Input
                   aria-label={`Term ${i + 1} as said`}
-                  placeholder="Said: M E C E E, B L"
+                  placeholder="Said: S Q L ite"
                   value={t.say}
                   onChange={(e) => setTerm(i, { say: e.target.value })}
                 />
@@ -298,18 +299,12 @@ function KitForm({
               <Input id="kit-destination" value={d.destination ?? ""} onChange={(e) => set({ destination: e.target.value })} />
             </Field>
             {voices && (
-              <Field label="Voice">
-                <Select
+              <Field label="Voice" hint="Open the list and press play to hear each one.">
+                <VoicePicker
+                  provider={d.providers?.voice ?? "kokoro"}
                   value={d.providers?.voiceId ?? voices.fallback}
-                  onValueChange={(voiceId) =>
-                    set({ providers: { ...d.providers, voiceId } as VideoSpec["providers"] })
-                  }
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {voices.voices.map((v) => <SelectItem key={v.id} value={v.id}>{v.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                  onChange={(voiceId) => set({ providers: { ...d.providers, voiceId } as VideoSpec["providers"] })}
+                />
               </Field>
             )}
           </div>

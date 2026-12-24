@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { behaviours, readDeployment } from "./deployment";
 import { loadEnvironment } from "./env";
 
 /** Repo root — three levels up from packages/engine/src. */
@@ -67,7 +68,13 @@ function effort(name: string, fallback: Effort): Effort {
   return fallback;
 }
 
+const { deployment, warning } = readDeployment(process.env);
+if (warning) console.warn(`[filmwright] ${warning}`);
+
 export const config = {
+  /** `local` or `hosted`. Check a named behaviour below, not this. */
+  deployment,
+  ...behaviours(deployment),
   /**
    * Model that orchestrates the run: script, storyboard, media, dispatch, fixes.
    */

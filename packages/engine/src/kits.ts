@@ -3,6 +3,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR } from "./config";
 import { SpecError, parseSpec } from "./create";
+import { attachedClips } from "./uploads";
 import type { Job, Kit, KitSnapshot, Pronunciation, VideoSpec } from "./types";
 
 /**
@@ -151,6 +152,8 @@ export async function attachContext(
     if (!previous?.projectDir) throw new SpecError("The video to follow no longer exists.");
     out.follows = { jobId: previous.id, slug: previous.slug, projectDir: previous.projectDir };
   }
+  const clips = await attachedClips(b.clips);
+  if (clips.length) out.clips = clips;
   return out;
 }
 

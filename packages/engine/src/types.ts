@@ -2,16 +2,63 @@ import type { MediaProviders } from "./providers";
 
 export * from "./providers";
 
-/** The authoring workflows the HyperFrames skill router can enter. */
+/**
+ * The kinds of video a run can make.
+ *
+ * The first six are HyperFrames workflows. The rest are shapes of our own, built
+ * from the same guides (`skills.ts` says which, and what each kind must do).
+ */
 export const WORKFLOWS = [
   "product-launch-video",
+  "product-demo",
+  "social-ad",
+  "testimonial",
+  "event-promo",
   "faceless-explainer",
+  "tutorial",
+  "quiz",
+  "tips-list",
+  "data-story",
+  "footage-edit",
+  "talking-head",
+  "character-story",
   "motion-graphics",
   "music-to-video",
-  "general-video",
   "slideshow",
+  "general-video",
 ] as const;
 export type Workflow = (typeof WORKFLOWS)[number];
+
+export const WORKFLOW_GROUPS = ["Promote", "Teach", "From your footage", "Design and story", "Anything else"] as const;
+
+export type WorkflowInfo = {
+  label: string;
+  group: (typeof WORKFLOW_GROUPS)[number];
+  /** When to pick it, for the person choosing. */
+  about: string;
+  /** Made from the person's own videos. */
+  footage?: true;
+};
+
+export const WORKFLOW_INFO: Record<Workflow, WorkflowInfo> = {
+  "product-launch-video": { label: "Product launch / promo", group: "Promote", about: "A product, feature or company. The right choice for most commercial sites." },
+  "product-demo": { label: "Product demo", group: "Promote", about: "One real task done in your product, start to finish. Goes well with Record a demo." },
+  "social-ad": { label: "Social ad", group: "Promote", about: "A short paid ad: a hook in the first second, one benefit, one call to action." },
+  "event-promo": { label: "Event / announcement", group: "Promote", about: "A date, an offer, an opening or news. What, when, where and what to do." },
+  "faceless-explainer": { label: "Explainer", group: "Teach", about: "Explains a topic from text, with no site to capture." },
+  tutorial: { label: "Tutorial / how-to", group: "Teach", about: "Numbered steps the viewer can follow, ending on the finished result." },
+  quiz: { label: "Quiz / question", group: "Teach", about: "Asks a question, gives time to think, then reveals and explains the answer." },
+  "tips-list": { label: "Tips / top list", group: "Teach", about: "Three to seven short points, counted, with the best one last." },
+  "data-story": { label: "Data story", group: "Teach", about: "Your numbers as charts that make one point. Put the figures in the prompt." },
+  "footage-edit": { label: "Edit my footage", group: "From your footage", about: "Cuts the videos you attach into one: a highlight reel, a recap, a montage.", footage: true },
+  "talking-head": { label: "Talking head", group: "From your footage", about: "A person speaking to camera, tightened, with captions and graphics added.", footage: true },
+  testimonial: { label: "Testimonial", group: "From your footage", about: "A customer in their own words: the problem, the change, the result.", footage: true },
+  "motion-graphics": { label: "Motion graphic", group: "Design and story", about: "Short and design-led: a logo sting, a stat, moving type." },
+  "music-to-video": { label: "Music / beat-synced", group: "Design and story", about: "A track sets the pace and the cuts." },
+  "character-story": { label: "Character story", group: "Design and story", about: "A drawn character or mascot acts out a short story." },
+  slideshow: { label: "Slideshow / deck", group: "Design and story", about: "A sequence of slides to present." },
+  "general-video": { label: "General video", group: "Anything else", about: "Anything the others do not describe, at any length." },
+};
 
 export const ASPECTS = {
   "9:16": { width: 1080, height: 1920, resolution: "portrait" },
@@ -52,6 +99,8 @@ export type VideoSpec = {
   demo?: Demo;
   /** Let the run make short 3D shots with Blender (`scripts/blender.mjs`). */
   threeD?: boolean;
+  /** Videos attached to the prompt. Never part of a kit: they belong to one video. */
+  clips?: AttachedClip[];
   /** The brand kit as it stood when the video was requested (`kits.ts`). */
   kit?: KitSnapshot;
   /** The video this one continues or resembles (`follow.ts`). */
@@ -67,6 +116,35 @@ export type Demo = {
   show: string;
   size: (typeof DEMO_SIZES)[number];
 };
+
+export const CLIP_EXTS = [".mp4", ".mov", ".m4v", ".webm", ".mkv"] as const;
+export const MAX_CLIPS = 10;
+export const MAX_CLIP_BYTES = 2_000_000_000;
+/** One piece of an upload. Under the 10 MB at which the studio's request guard cuts a body off. */
+export const UPLOAD_CHUNK = 8 * 1024 * 1024;
+
+/** A video the person attached to the prompt (`uploads.ts`). */
+export type AttachedClip = {
+  id: string;
+  /** What the file was called. */
+  name: string;
+  /** Where the run reads it, absolute: our copy, or the person's own file when `linked`. */
+  path: string;
+  /** Used where it is, not copied. */
+  linked?: boolean;
+  seconds: number;
+  width: number;
+  height: number;
+  audio: boolean;
+  /** What is in it, or how to use it, in the person's words. */
+  note?: string;
+};
+
+/** Bytes read from each end of a chosen file to recognise it on disk. */
+export const PICK_SAMPLE = 64 * 1024;
+
+/** What a browser tells about a chosen or dropped file. `sample` is SHA-256 of both ends. */
+export type PickedFile = { name: string; size: number; modified: number; sample: string };
 
 /** How a term is written, and how the voice should say it. */
 export type Pronunciation = { write: string; say: string };
@@ -246,6 +324,8 @@ export const FAILURE_KINDS = [
   "render",
   /** A resumed run pointed at a directory that is no longer there. */
   "missing-project",
+  /** An attached video is no longer where it was. */
+  "missing-clip",
   /** The authoring session itself ended early. */
   "agent",
   "unknown",

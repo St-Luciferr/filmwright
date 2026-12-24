@@ -35,6 +35,7 @@ export const FAILURE_LABEL: Record<FailureKind, string> = {
   scaffold: "The project could not be created",
   render: "The render failed",
   "missing-project": "The project directory is gone",
+  "missing-clip": "An attached video has moved",
   agent: "The authoring session ended early",
   unknown: "This run failed",
 };

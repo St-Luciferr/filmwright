@@ -1,7 +1,7 @@
 "use client";
 
 import type { Job } from "@filmwright/engine/types";
-import { WORKFLOWS, formatLength } from "@filmwright/engine/types";
+import { WORKFLOWS, WORKFLOW_INFO, formatLength } from "@filmwright/engine/types";
 import {
   ChevronDown,
   LayoutGrid,
@@ -136,14 +136,14 @@ export function LibraryView({ jobs }: { jobs: Job[] }) {
         </Select>
 
         <Select value={workflow} onValueChange={setWorkflow}>
-          <SelectTrigger className="w-44" aria-label="Filter by workflow">
+          <SelectTrigger className="w-44" aria-label="Filter by type">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Any workflow</SelectItem>
+            <SelectItem value="all">Any type</SelectItem>
             {WORKFLOWS.map((w) => (
               <SelectItem key={w} value={w}>
-                {w}
+                {WORKFLOW_INFO[w].label}
               </SelectItem>
             ))}
           </SelectContent>
