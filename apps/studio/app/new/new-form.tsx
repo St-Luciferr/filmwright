@@ -23,6 +23,7 @@ import {
   type Workflow,
 } from "@filmwright/engine/types";
 import { ChevronDown, CircleDollarSign, Link2, Sparkles, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { LengthField, useMaxSeconds } from "@/components/app/length-field";
@@ -48,6 +49,7 @@ import { LANGUAGES } from "@/lib/languages";
 import { startChoices, whenText } from "@/lib/when";
 import { estimate, type Sample } from "@/lib/estimate";
 import { duration, money } from "@/lib/format";
+import { LogoImage } from "@/components/app/logo-picker";
 import { VoicePicker } from "@/components/app/voice-picker";
 import { ClipsField, useClips } from "./clips-field";
 
@@ -158,6 +160,11 @@ export function NewVideoForm({
   const stated = React.useMemo(() => statedSeconds(prompt, maxSeconds), [prompt, maxSeconds]);
   const [kitId, setKitId] = React.useState(initialKit ?? NO_KIT);
   const [previous, setPrevious] = React.useState(follows);
+  const kit = kits.find((k) => k.id === kitId);
+  // An earlier video says whether it had one; otherwise the kit does.
+  const [watermark, setWatermark] = React.useState(
+    start && "prompt" in start ? Boolean(start.watermark) : Boolean(kits.find((k) => k.id === initialKit)?.watermark),
+  );
   const [audience, setAudience] = React.useState(start?.audience ?? "");
   const [demo, setDemo] = React.useState(Boolean(start?.demo));
   const [demoUrl, setDemoUrl] = React.useState(start?.demo?.url ?? "");
@@ -259,7 +266,9 @@ export function NewVideoForm({
   /** Picking a kit brings its settings with it; dropping one leaves them. */
   function chooseKit(id: string) {
     setKitId(id);
-    const d = kits.find((k) => k.id === id)?.defaults;
+    const chosen = kits.find((k) => k.id === id);
+    setWatermark(Boolean(chosen?.watermark));
+    const d = chosen?.defaults;
     if (!d) return;
     setAudience(d.audience ?? "");
     setSourceUrl(d.sourceUrl ?? "");
@@ -331,6 +340,7 @@ export function NewVideoForm({
           threeD,
           clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })),
           kitId: kitId === NO_KIT ? undefined : kitId,
+          watermark: Boolean(kit?.logo) && watermark,
           followsId: previous?.id,
           translate: Boolean(previous && translate) || undefined,
           startAfter,
@@ -478,6 +488,30 @@ export function NewVideoForm({
               )}
             </div>
           )}
+
+          <div className="flex items-start gap-3">
+            <Checkbox
+              className="flex-1"
+              label="Logo in the corner"
+              description={
+                !kit?.logo
+                  ? "Shows your logo at the bottom right for the whole video. Choose a brand kit that has a logo to use this."
+                  : watermark && aspect === "9:16" && ["tiktok", "instagram-reels", "youtube-shorts"].includes(destination)
+                    ? `Bottom right for the whole video. ${DESTINATIONS[destination]} may cover part of it with its own buttons and text.`
+                    : "Bottom right for the whole video."
+              }
+              disabled={!kit?.logo}
+              checked={Boolean(kit?.logo) && watermark}
+              onChange={(e) => setWatermark(e.target.checked)}
+            />
+            {kit?.logo ? (
+              <LogoImage logo={kit.logo} name={kit.name} />
+            ) : (
+              <Button asChild variant="ghost" size="sm" className="mt-2">
+                <Link href="/kits">Brand kits</Link>
+              </Button>
+            )}
+          </div>
 
           <ClipsField clips={clips} wanted={Boolean(kind.footage) && videos === 0 && !translate} byPath={attachByPath} />
 

@@ -17,6 +17,7 @@ import {
   Link2,
   Loader2,
   Languages,
+  Stamp,
   MoreHorizontal,
   PauseCircle,
   Square,
@@ -52,6 +53,7 @@ import { Decision } from "./decision";
 import { HandEdit } from "./hand-edit";
 import { Publish } from "./publish";
 import { Review, Versions } from "./review";
+import { CornerLogo } from "./corner-logo";
 import { SoundPanel } from "./sound";
 import { Storyboard } from "./storyboard";
 import { Translate } from "./translate";
@@ -88,6 +90,7 @@ export function JobLive({
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [translating, setTranslating] = useState(false);
+  const [logoOpen, setLogoOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const isLive = LIVE.has(job.status);
   const parked = job.status === "awaiting-input";
@@ -278,6 +281,12 @@ export function JobLive({
                   Make it in another language…
                 </MenuItem>
               )}
+              {finished && job.videoPath && job.status !== "imported" && (
+                <MenuItem onSelect={() => setLogoOpen(true)}>
+                  <Stamp />
+                  Logo in the corner…
+                </MenuItem>
+              )}
               {finished && job.spec.demo && (
                 <MenuItem onSelect={() => void rerecord()}>Record the demo again…</MenuItem>
               )}
@@ -312,6 +321,8 @@ export function JobLive({
           </Menu>
         </div>
       </div>
+
+      <CornerLogo job={job} open={logoOpen} onOpenChange={setLogoOpen} />
 
       <Translate job={job} open={translating} onOpenChange={setTranslating} />
 
@@ -547,6 +558,7 @@ export function JobLive({
                 <Spec label="Voice">{voiceLabel(job.spec.providers.voiceId)}</Spec>
               )}
               {job.spec.kit && <Spec label="Brand kit">{job.spec.kit.name}</Spec>}
+              {job.spec.watermark && <Spec label="Logo">Bottom right corner</Spec>}
               {job.spec.follows && (
                 <Spec label="Follows">
                   <Link href={`/jobs/${job.spec.follows.jobId}`} className="text-accent hover:underline">

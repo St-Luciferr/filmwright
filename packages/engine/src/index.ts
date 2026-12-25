@@ -5,6 +5,7 @@ export * from "./kits";
 export { UploadOffset, appendUpload, beginUpload, dropUpload, linkClip } from "./uploads";
 export { applySound, searchMusic, soundOf, type Sound, type SoundChange } from "./music";
 export { exportVideo } from "./export";
+export { logoFile } from "./logo";
 export { sampleLine, voiceSample } from "./voices";
 export { NotLocal, findPicked } from "./files";
 export { subtitles, coverFrame, coverTime } from "./publish";

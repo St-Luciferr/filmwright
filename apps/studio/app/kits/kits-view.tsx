@@ -12,12 +12,13 @@ import { Palette, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { LengthField, useMaxSeconds } from "@/components/app/length-field";
+import { LogoImage, LogoPicker } from "@/components/app/logo-picker";
 import { VoicePicker } from "@/components/app/voice-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { EmptyState, ErrorBox } from "@/components/ui/feedback";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -33,15 +34,20 @@ type Draft = {
   name: string;
   rules: string;
   pronunciations: Pronunciation[];
+  /** Its id once saved, or the picture itself when just chosen. */
+  logo?: string;
+  watermark?: boolean;
   defaults: Partial<VideoSpec>;
 };
 
 const blank = (from: Partial<VideoSpec> = {}): Draft => {
-  const { prompt: _prompt, kit, follows: _follows, demo: _demo, clips: _clips, ...defaults } = from;
+  const { prompt: _prompt, kit, follows: _follows, demo: _demo, clips: _clips, watermark, ...defaults } = from;
   return {
     name: "",
     rules: kit?.rules ?? "",
     pronunciations: kit?.pronunciations ?? [],
+    logo: kit?.logo ?? watermark,
+    watermark: !kit?.logo || Boolean(watermark),
     defaults: { aspect: "9:16", seconds: 30, destination: "tiktok", language: "en", ...defaults },
   };
 };
@@ -116,6 +122,7 @@ export function KitsView({ initial, from }: { initial: Kit[]; from: VideoSpec | 
                 </p>
               </CardHeader>
               <CardContent className="space-y-3 pt-0">
+                {kit.logo && <LogoImage logo={kit.logo} name={kit.name} />}
                 {kit.rules && (
                   <p className="line-clamp-5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-muted">
                     {kit.rules}
@@ -199,6 +206,8 @@ function KitForm({
             name: draft.name,
             rules: draft.rules,
             pronunciations: terms,
+            logo: draft.logo ?? null,
+            watermark: draft.watermark !== false,
             defaults: draft.defaults,
           }),
           fallback: "Could not save the kit.",
@@ -250,6 +259,18 @@ function KitForm({
               placeholder={"- Say “workspace”, never “dashboard”.\n- The free plan covers three projects; the rest need a subscription.\n- End on the website address."}
             />
           </Field>
+
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <LogoPicker logo={draft.logo} name={draft.name} onChange={(logo) => setDraft((prev) => ({ ...prev, logo }))} />
+            {draft.logo && (
+              <Checkbox
+                label="Show it in the corner of every video"
+                description="Bottom right, from start to end. You can turn it off for one video."
+                checked={draft.watermark !== false}
+                onChange={(e) => setDraft({ ...draft, watermark: e.target.checked })}
+              />
+            )}
+          </div>
 
           <fieldset className="space-y-2">
             <legend className="text-[13px] font-medium text-fg">Pronunciation</legend>

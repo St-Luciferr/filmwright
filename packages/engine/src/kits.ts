@@ -3,8 +3,9 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR } from "./config";
 import { SpecError, parseSpec } from "./create";
+import { LogoError, PROJECT_LOGO, cornerRule, logoFile, saveLogo } from "./logo";
 import { attachedClips } from "./uploads";
-import type { Job, Kit, KitSnapshot, Pronunciation, VideoSpec } from "./types";
+import type { Aspect, Job, Kit, KitSnapshot, Pronunciation, VideoSpec } from "./types";
 
 /**
  * Brand kits: what is true of every video for one brand.
@@ -50,19 +51,32 @@ function parseDefaults(raw: unknown): Kit["defaults"] {
   return defaults;
 }
 
-function parseKit(raw: unknown): Pick<Kit, "name" | "rules" | "pronunciations" | "defaults"> {
+/** A new picture is saved, one already stored is kept, and null takes it away. */
+async function parseLogo(raw: unknown): Promise<string | undefined> {
+  if (typeof raw !== "string" || !raw) return undefined;
+  if (logoFile(raw)) return raw;
+  try {
+    return await saveLogo(raw);
+  } catch (err) {
+    throw err instanceof LogoError ? new SpecError(err.message) : err;
+  }
+}
+
+async function parseKit(raw: unknown): Promise<Pick<Kit, "name" | "rules" | "pronunciations" | "defaults" | "logo" | "watermark">> {
   const b = (raw ?? {}) as Record<string, unknown>;
   const name = text(b.name, 60);
   if (!name) throw new SpecError("A kit needs a name.");
   if (typeof b.rules === "string" && b.rules.trim().length > MAX_RULES) {
     throw new SpecError(`Standing instructions are too long (max ${MAX_RULES} characters).`);
   }
-  return {
+  const kit = {
     name,
     rules: text(b.rules, MAX_RULES),
     pronunciations: parsePronunciations(b.pronunciations),
     defaults: parseDefaults(b.defaults),
   };
+  const logo = await parseLogo(b.logo);
+  return { ...kit, logo, watermark: logo ? b.watermark !== false : undefined };
 }
 
 const kitFile = (id: string) => path.join(KITS_DIR, `${id}.json`);
@@ -95,7 +109,7 @@ async function write(kit: Kit): Promise<Kit> {
 
 export async function createKit(raw: unknown): Promise<Kit> {
   const now = new Date().toISOString();
-  return write({ id: randomUUID(), createdAt: now, updatedAt: now, ...parseKit(raw) });
+  return write({ id: randomUUID(), createdAt: now, updatedAt: now, ...(await parseKit(raw)) });
 }
 
 /** Change a kit. Keys left out keep their value. */
@@ -103,7 +117,7 @@ export async function updateKit(id: string, raw: unknown): Promise<Kit | null> {
   const kit = await getKit(id);
   if (!kit) return null;
   const changes = (raw ?? {}) as Record<string, unknown>;
-  return write({ ...kit, ...parseKit({ ...kit, ...changes }), updatedAt: new Date().toISOString() });
+  return write({ ...kit, ...(await parseKit({ ...kit, ...changes })), updatedAt: new Date().toISOString() });
 }
 
 /** Add one standing instruction, unless the kit already says it. */
@@ -127,6 +141,7 @@ export const snapshot = (kit: Kit): KitSnapshot => ({
   name: kit.name,
   rules: kit.rules,
   pronunciations: kit.pronunciations,
+  ...(kit.logo ? { logo: kit.logo } : {}),
 });
 
 /**
@@ -146,6 +161,7 @@ export async function attachContext(
     const kit = await getKit(b.kitId);
     if (!kit) throw new SpecError("That brand kit no longer exists.");
     out.kit = snapshot(kit);
+    if (b.watermark === true && kit.logo) out.watermark = kit.logo;
   }
   if (typeof b.followsId === "string" && b.followsId) {
     const previous = await findJob(b.followsId);
@@ -158,13 +174,18 @@ export async function attachContext(
 }
 
 /** The kit as the agent reads it, or an empty string. */
-export function kitSection(kit: KitSnapshot | undefined): string {
-  if (!kit || (!kit.rules && !kit.pronunciations.length)) return "";
+export function kitSection({ kit, aspect, watermark }: { kit?: KitSnapshot; aspect: Aspect; watermark?: string }): string {
+  const corner = watermark ? cornerRule(aspect) : "";
+  if (!kit || (!kit.rules && !kit.pronunciations.length && !kit.logo)) return corner && `## Logo\n\n${corner}`;
   const said = kit.pronunciations.map((p) => `- "${p.write}" is said "${p.say}"`).join("\n");
   return [
     `## Standing instructions — ${kit.name}`,
     "These hold for every video made for this brand. Where the intent says otherwise, the intent wins.",
     kit.rules,
+    kit.logo &&
+      `The brand's logo is \`${PROJECT_LOGO}\`. Where a scene calls for the logo, such as the closing one, ` +
+        "use that file as it is: never redraw, recolour or stretch it.",
+    corner,
     said &&
       `Pronunciation (the platform applies these when it synthesises a line, so write the ` +
         `normal spelling in \`--text\`, the script and the captions):\n${said}`,

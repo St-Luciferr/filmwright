@@ -6,7 +6,7 @@ import { normaliseGsap, projectGsap, gsapUrl } from "./gsap";
 import { designNotes, designProblems, voiceOverruns } from "./design";
 import { runJudge } from "./judge";
 import { durationTolerance, offLength } from "./length";
-import { getRenderer } from "./render";
+import { renderVideo } from "./logo";
 import { readTimeline, isFrame } from "./timeline";
 import { missingTracks, silentRender, trackInstruction } from "./tracks";
 import { ASPECTS, STAGES, type Job, type Stage } from "./types";
@@ -498,8 +498,8 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
     // Performed by the engine's renderer. The gate in front of it is the one
     // the prompt used to ask for and never got.
     gateBefore: true,
-    run: async ({ projectDir, signal, log }) => {
-      const result = await getRenderer().render(projectDir, log, signal);
+    run: async ({ projectDir, job, signal, log }) => {
+      const result = await renderVideo(projectDir, job.spec, log, signal);
       if (!result.ok) {
         return { ok: false, detail: result.error ?? "The render produced no mp4." };
       }

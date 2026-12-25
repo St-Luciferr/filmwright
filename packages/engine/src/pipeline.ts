@@ -19,7 +19,8 @@ import { skillsReady } from "./skills";
 import { freeSlug } from "./slug";
 import { missingClips, neededClips } from "./uploads";
 import { describeFailure } from "./failure";
-import { getRenderer, renderStamp, runCommand } from "./render";
+import { placeLogo, renderVideo } from "./logo";
+import { renderStamp, runCommand } from "./render";
 import {
   describeExisting,
   detectStages,
@@ -401,7 +402,7 @@ async function runRenderJob(job: Job): Promise<void> {
     }, config.pollMs);
 
     if (job.rerecord) restoreDemos = await rerecordDemos(projectDir, log, abort.signal);
-    const result = await getRenderer().render(projectDir, log, abort.signal);
+    const result = await renderVideo(projectDir, job.spec, log, abort.signal);
     if (cancelled || isCancelRequested(job.id)) throw new Cancelled();
     if (!result.ok) {
       failureKind ??= "render";
@@ -949,6 +950,7 @@ export async function runJob(job: Job): Promise<void> {
     // this attempt; the brief on disk has to say the same.
     syncBriefLength(projectDir, job.spec.seconds);
     writePronunciations(projectDir, job.spec.kit);
+    placeLogo(projectDir, job.spec.kit?.logo);
     writeDemoPolicy(projectDir, job.spec);
     await closeEditorForRun(projectDir, log);
     // A revision is told about every hand edit in its prompt, so none is left
@@ -1224,7 +1226,7 @@ export async function runJob(job: Job): Promise<void> {
         kind: "log",
         message: "No render found — rendering with the local driver",
       });
-      const result = await getRenderer().render(projectDir, log, abort.signal);
+      const result = await renderVideo(projectDir, job.spec, log, abort.signal);
       if (!result.ok) {
         failureKind ??= "render";
         throw new Error(result.error ?? "render failed");

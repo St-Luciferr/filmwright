@@ -119,6 +119,8 @@ export type VideoSpec = {
   clips?: AttachedClip[];
   /** The brand kit as it stood when the video was requested (`kits.ts`). */
   kit?: KitSnapshot;
+  /** The logo shown in the bottom right corner throughout (`logo.ts`). */
+  watermark?: string;
   /** The video this one continues or resembles (`follow.ts`). */
   follows?: {
     jobId: string;
@@ -193,14 +195,18 @@ export type KitSnapshot = {
   /** Standing instructions, in the person's words. */
   rules: string;
   pronunciations: Pronunciation[];
+  /** The brand logo, by its id in `logo.ts`. */
+  logo?: string;
 };
 
 /** Everything that is true of every video for one brand. */
 export type Kit = KitSnapshot & {
   createdAt: string;
   updatedAt: string;
+  /** New videos start with the logo in their corner. */
+  watermark?: boolean;
   /** Settings a new video starts from. */
-  defaults: Omit<VideoSpec, "prompt" | "kit" | "follows">;
+  defaults: Omit<VideoSpec, "prompt" | "kit" | "follows" | "watermark">;
 };
 
 /** Text for posting a finished video, written on request (`post-copy.ts`). */

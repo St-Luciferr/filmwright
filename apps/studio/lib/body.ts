@@ -12,6 +12,9 @@
  */
 export class BodyTooLarge extends Error {}
 
+/** A brand kit, with room for a 2 MB logo written as text. */
+export const KIT_BYTES = 3_000_000;
+
 export async function readJson<T>(
   request: Request,
   maxBytes = 256_000,

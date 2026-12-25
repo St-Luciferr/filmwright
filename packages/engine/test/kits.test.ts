@@ -62,7 +62,7 @@ describe("kits", () => {
   });
 
   it("adds nothing to a brief without one", () => {
-    expect(kitSection(undefined)).toBe("");
+    expect(kitSection({ aspect: "9:16" })).toBe("");
     expect(buildBrief(parseSpec({ prompt: "p" }))).not.toMatch(/Standing/);
   });
 });

@@ -296,6 +296,8 @@ export async function createRenderJob(
   rerecord = false,
   /** Changes the project first. Only runs once nothing else can be using it. */
   prepare?: () => Promise<void>,
+  /** The settings to render with, when they differ from the parent's. */
+  spec: VideoSpec = parent.spec,
 ): Promise<Job> {
   if (!parent.projectDir) {
     throw new SpecError("That job has no project directory to render.");
@@ -310,7 +312,7 @@ export async function createRenderJob(
   try {
     await refuseIfLive(parent.projectDir);
     await prepare?.();
-    return await queueRender(parent, reason, rerecord);
+    return await queueRender(parent, reason, rerecord, spec);
   } finally {
     await releaseClaim(key);
   }
@@ -334,13 +336,13 @@ async function refuseIfLive(projectDir: string): Promise<void> {
   }
 }
 
-async function queueRender(parent: Job, reason: string, rerecord: boolean): Promise<Job> {
+async function queueRender(parent: Job, reason: string, rerecord: boolean, spec: VideoSpec): Promise<Job> {
   const job: Job = {
     id: randomUUID(),
     slug: parent.slug,
     title: parent.title,
     status: "queued",
-    spec: parent.spec,
+    spec,
     createdAt: new Date().toISOString(),
     projectDir: parent.projectDir,
     stages: emptyStages(),

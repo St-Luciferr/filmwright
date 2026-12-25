@@ -48,9 +48,16 @@ from a video you like with **⋯ → Save as a brand kit**. It holds:
 - **Standing instructions** — facts, wording, the call to action. Every run is told them.
 - **Pronunciation** — `SQLite` said as `S Q L ite`. Applied to every voice line;
   captions keep the written form.
+- **Logo** — PNG, SVG, JPG or WebP; a see-through background looks best. Videos can use it in
+  their scenes, and in the corner (below).
 - **Settings** — length, voice, destination and the rest, filled in for you.
 
 A video keeps the copy of the kit it was queued with.
+
+**Logo in the corner**, under the prompt, shows the kit's logo at the bottom right for the whole
+video. The kit decides whether it starts ticked. It is laid over the finished render, so scenes
+cannot cover it and a revision keeps it. On a finished video, **⋯ → Logo in the corner…** adds,
+changes or removes it for free. TikTok, Reels and Shorts may cover part of that corner with their own buttons.
 
 ## The next episode
 

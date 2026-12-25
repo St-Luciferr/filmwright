@@ -1,6 +1,6 @@
 import { SpecError, addRule, deleteKit, updateKit } from "@filmwright/engine";
 import { NextResponse } from "next/server";
-import { BodyTooLarge, readJson } from "@/lib/body";
+import { BodyTooLarge, KIT_BYTES, readJson } from "@/lib/body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ const gone = () => NextResponse.json({ error: "That brand kit no longer exists."
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params;
   try {
-    const body = await readJson<Record<string, unknown>>(request, 64_000);
+    const body = await readJson<Record<string, unknown>>(request, KIT_BYTES);
     const kit =
       typeof body.addRule === "string" ? await addRule(id, body.addRule) : await updateKit(id, body);
     return kit ? NextResponse.json(kit) : gone();

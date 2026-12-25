@@ -38,6 +38,8 @@ one continues. Both are ids the server looks up; `400` if either no longer exist
 `demo: { url, show, size }` records the product as footage (`size`: `phone`, `desktop` or
 `square`), and `threeD: true` allows Blender shots.
 
+`watermark: true` shows the logo of that kit in the bottom right corner throughout.
+
 `startAfter` (an ISO time, at most two weeks ahead) keeps the job queued until then.
 
 `translate: true` with `followsId` makes that same video in `language`.
@@ -55,6 +57,14 @@ Tracks from the music library that fit. → `{ tracks }`
 ### `GET|POST /api/jobs/{id}/sound`
 The video's music, and changing it: `{ track }`, `{ upload }` or `{ original: true }`, and/or
 `{ level }` in dB (-18 to 12) or `"off"`. → `201` with a render-only job. No model call.
+
+### `POST /api/jobs/{id}/logo`
+Show a kit's logo in the corner of a finished video, `{ kitId }`, or take it off, `{ kitId: null }`.
+→ `201` with a render-only job. No model call.
+
+### `GET /api/logos/{id}`
+A kit's logo as a PNG. A kit's `logo` is this id; to change it, send a PNG data URL of at most
+2 MB as `logo` when saving the kit, or `null` to remove it.
 
 ### `POST|GET /api/jobs/{id}/export?as=square`
 Make, then download, another form of the video: `vertical`, `portrait`, `square`, `wide`, `small`,

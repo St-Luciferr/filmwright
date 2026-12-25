@@ -43,7 +43,7 @@ export function postCopyPrompt(job: Job, script: string): string {
 
 Use only facts in the script and the instructions below. Do not invent numbers, prices, dates or claims.
 ${job.spec.audience ? `\nAudience: ${job.spec.audience}\n` : ""}
-${kitSection(job.spec.kit)}
+${kitSection({ aspect: job.spec.aspect, kit: job.spec.kit && { ...job.spec.kit, logo: undefined } })}
 
 <script>
 ${script || job.spec.prompt}

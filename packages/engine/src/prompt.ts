@@ -61,6 +61,7 @@ export function buildBrief(spec: VideoSpec): string {
       ? "No source URL was supplied."
       : "No source URL was supplied — design the visuals from the intent above.";
   const clips = clipsSection(spec);
+  const brand = kitSection(spec);
   const demo = spec.demo
     ? `\nRecord the real product at ${spec.demo.url} (${spec.demo.size}) and build the video around it:\n\n${spec.demo.show}\n`
     : "";
@@ -74,7 +75,7 @@ ${spec.prompt.trim()}
 ## Assets
 
 ${assets}
-${clips ? `\n${clips}` : ""}${demo}${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
+${clips ? `\n${clips}` : ""}${demo}${brand ? `\n${brand}\n` : ""}
 ## Customizations
 
 - ${lengthLine(spec.seconds)} Frame is ${width}x${height} for ${spec.destination}.
@@ -276,6 +277,7 @@ still missing and spend the budget there.`
   // and the job is to change specific things about it without disturbing the
   // rest. Saying so up front stops the agent re-running the whole workflow.
   if (revision) {
+    const brand = kitSection(spec);
     return `You are making a **revision** to a video that is already finished and rendered.
 
 The working directory is the HyperFrames project "${slug}" (${width}x${height}).
@@ -285,7 +287,7 @@ version ${revision.version}.
 ## What the client wants changed
 
 ${revision.notes}
-${spec.kit ? `\n${kitSection(spec.kit)}\n` : ""}
+${brand ? `\n${brand}\n` : ""}
 ## How to do it
 
 1. Read \`STORYBOARD.md\` and \`index.html\` to map each timestamp to the
