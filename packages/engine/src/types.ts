@@ -273,6 +273,8 @@ export type Interaction = {
   artifact?: string;
   /** Frame stills to review, captured for the look and pre-render gates. */
   storyboard?: StoryboardManifest;
+  /** There is a rough film of the whole video to watch. */
+  film?: boolean;
   /** The runtime this question offers to make the target length (`length.ts`). */
   proposedSeconds?: number;
 };

@@ -61,7 +61,7 @@ class Person:
         self.skin, self.cloth = clay(name + " skin", c["skin"], 0.55, 0.05), clay(name + " cloth", c["cloth"], 0.8, 0.07, 30)
         self.trim, self.hair = clay(name + " trim", c["trim"], 0.5, 0.08), clay(name + " hair", c["hair"], 0.55, 0.10, 16)
         legs, shoes = clay(name + " legs", c["legs"], 0.8, 0.12, 26), clay(name + " shoes", c["shoes"], 0.6, 0.08)
-        ink, white = clay("ink", INK, 0.16, 0), clay("eye white", (0.93, 0.91, 0.87), 0.2, 0)
+        ink, lash, white = clay("ink", INK, 0.16, 0), clay(name + " lash", c.get("lash", INK), 0.16, 0), clay("eye white", (0.93, 0.91, 0.87), 0.2, 0)
         self.arms = {s: dict(arm=Tube("arm", self.skin), sleeve=Tube("sleeve", self.cloth, 10), cuff=Tube("cuff", self.trim, 5), bangle=Tube("bangle", self.trim, 4), hand=self._hand(s)) for s in (-1, 1)}
         self.legs = {s: dict(leg=Tube("leg", legs), foot=self._foot(s, shoes)) for s in (-1, 1)}
         self._dress()
@@ -105,8 +105,8 @@ class Person:
             lid = ball("lid", 1, self.skin, shell, seg=40, rings=28, keep=0.5)
             n = 40
             edge = [(math.cos(2 * math.pi * k / n) * r, math.sin(2 * math.pi * k / n) * r, dz) for r, dz in ((1.0, 0.07), (1.075, -0.02), (1.0, -0.11)) for k in range(n)]
-            mesh("lash", edge, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(2) for k in range(n)], ink, lid)
-            smile = Tube("smile eye", ink, 12, 10, h)
+            mesh("lash", edge, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(2) for k in range(n)], lash, lid)
+            smile = Tube("smile eye", lash, 12, 10, h)
             pts = [Vector((x + 0.052 * math.cos(a), front(x + 0.052 * math.cos(a), z - 0.018 + 0.045 * math.sin(a)) - 0.004, z - 0.018 + 0.045 * math.sin(a))) for a in (math.pi * (0.06 + 0.88 * k / 11) for k in range(12))]
             smile.along(pts, [0.0045 + 0.0055 * math.sin(math.pi * k / 11) for k in range(12)])
             brow = ball("brow", (0.046, 0.013, 0.011), self.hair, h)

@@ -93,6 +93,9 @@ Each entry is `who`, `at`, and one or more of:
 person (and `hand`) or `at` one of the `tops`, or `[x, y, height]`. Things do not
 carry over: in the next shot, say again who holds what.
 
+`events` in a shot are what happens in the place itself, if the world has any for it: `"events": [{ "what": "opens", "at": "09:end+0.4" }]`. A later
+shot where it is already over says `"at": -60`; a shot that leaves it out shows it not yet begun.
+
 ## Camera
 
 `frame`: `wide` (the place), `full` (head to foot), `medium` (waist up), `close` (the face). `on`: who it frames, at the

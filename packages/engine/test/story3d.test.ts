@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { createJob } from "../src/create";
 import { readCaptions } from "../src/captions";
 import { attachContext } from "../src/kits";
 import { compileEpisode, type Episode, type Voice } from "../src/episode";
-import { drawDesign, finishEstimate, finishStory, hasNewDesigns, placeStory, prepareStory, readStory, storyProblem, storyStills, worldProblem, worldSheets, writeStory } from "../src/story3d";
+import { cues, drawDesign, finishEstimate, roughFile, roughFilm, finishStory, hasNewDesigns, placeStory, prepareStory, readStory, storyProblem, storyStills, worldProblem, worldSheets, writeStory } from "../src/story3d";
 import { readTimeline } from "../src/timeline";
 import { missingTracks } from "../src/tracks";
 import type { Job, VideoSpec } from "../src/types";
@@ -332,6 +333,49 @@ const problemsOf = (change: (w: typeof BAY) => void, code?: [string, string]) =>
   if (code) put(dir, ...code);
   return readWorld(path.join(dir, "world")).problems.join("\n");
 };
+
+describe("what the first real story taught", () => {
+  const cut = (line: string) => cues(line.split(" ").map((t, i) => word(t, i)), 60).map((c) => c.map((w) => w.text).join(" "));
+  it("cuts captions between sentences, not just before the last word of one", () => {
+    expect(cut("That's a moonflower, Drip. It only opens at night.")).toEqual(["That's a moonflower, Drip.", "It only opens at night."]);
+    expect(cut("When the sun goes down, all of the flowers wake up.")).toEqual(["When the sun goes down,", "all of the flowers wake up."]);
+  });
+
+  it("makes something happen in a place at a moment of the shot", () => {
+    const dir = designed((w) => void ((w.sets.bay as { events?: object }).events = { tide: "the sea comes in" }));
+    expect(readWorld(path.join(dir, "world")).problems.join()).toMatch(/event "tide" is not in `world\/sets\/bay\.py`/);
+    put(dir, "world/sets/bay.py", "def build(time):\n    pass\n\n\ndef live(t, since):\n    since(\"tide\")\n");
+    const world = readWorld(path.join(dir, "world")).world!;
+    const at = (events?: Episode["shots"][0]["events"]) => compileEpisode({ title: "x", shots: [{ id: "shot-01", title: "t", scene: "s", set: "bay", stage: { pim: { at: "centre" } }, ...(events ? { events } : {}) }] }, { width: 1920, height: 1080, captions: false, voices: new Map(), mouth: () => [], world });
+    expect(at().shots[0]!.data.events).toEqual({ tide: null });
+    const now = at([{ what: "tide", at: 2 }]).shots[0]!;
+    expect(now.data.events).toEqual({ tide: 2 });
+    expect(now.seconds).toBeGreaterThanOrEqual(2.9);
+    expect(now.print).not.toBe(at().shots[0]!.print);
+    expect(at([{ what: "tide", at: -60 }]).problems).toEqual([]);
+    expect(at([{ what: "storm", at: 1 }]).problems.join()).toMatch(/what can happen is "tide"/);
+  });
+
+  it("joins the drawn shots and their sound into a film to watch, until the timeline changes", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "story-"));
+    made.push(dir);
+    const run = (...a: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a]);
+    fs.mkdirSync(path.join(dir, "assets/video"), { recursive: true });
+    fs.mkdirSync(path.join(dir, ".story3d"));
+    for (const n of ["a", "b"]) run("-f", "lavfi", "-i", "color=red:s=192x108:r=24:d=1", path.join(dir, `assets/video/${n}.mp4`));
+    run("-f", "lavfi", "-i", "sine=d=1", path.join(dir, "assets/v.wav"));
+    const shot = (n: string, at: number) => `<div data-composition-src="compositions/frames/${n}.html" data-start="${at}" data-duration="1"></div>`;
+    put(dir, "index.html", `${shot("a", 0)}${shot("b", 1)}<audio src="assets/v.wav" data-start="0.5" data-duration="1" data-volume="1"></audio>`);
+    const signal = new AbortController().signal;
+    expect(await roughFilm(dir, signal)).toBe(true);
+    const film = roughFile(dir)!;
+    expect(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "csv=p=0", film], { encoding: "utf8" })).toMatch(/video,2\.0+[\s\S]*audio,[12]\./);
+    fs.utimesSync(path.join(dir, "index.html"), new Date(), new Date(Date.now() + 5000));
+    expect(roughFile(dir)).toBeNull();
+    fs.rmSync(path.join(dir, "assets/video/b.mp4"));
+    expect(await roughFilm(dir, signal)).toBe(false);
+  });
+});
 
 describe("a story world", () => {
   it("has a picture of everything in the ready-made one", () => {

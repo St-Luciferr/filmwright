@@ -218,6 +218,9 @@ characters.
 Streams the MP4. Supports `Range` (needed for scrubbing) and returns `206` with
 `Content-Range`. `?download=1` sets `Content-Disposition`.
 
+### `GET /api/jobs/{id}/film`
+The rough film of a 3D story, to watch before its long drawing. `404` once the timeline has changed since.
+
 ### `GET /api/jobs/{id}/artifact?path=SCRIPT.md`
 Text file from inside the job's project directory. Confined to that directory —
 traversal returns `403`. Files over 512 KB return `413`.

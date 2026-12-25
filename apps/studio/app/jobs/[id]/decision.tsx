@@ -43,6 +43,36 @@ function Artifact({ jobId, file }: { jobId: string; file: string }) {
   );
 }
 
+/** The whole video as it is now, roughly drawn, with its sound and captions. */
+function RoughFilm({ jobId }: { jobId: string }) {
+  const [gone, setGone] = useState(false);
+  if (gone) {
+    return (
+      <p className="rounded-control border border-line bg-inset px-3 py-2.5 text-[13px] text-muted">
+        The rough film no longer matches the timeline. Open the editor below to watch it with your changes.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <h3 className="text-[13px] font-semibold text-fg">Watch the rough film</h3>
+      <video
+        className="max-h-[70vh] w-full rounded-card border border-line bg-black"
+        src={`/api/jobs/${jobId}/film`}
+        controls
+        playsInline
+        preload="metadata"
+        onError={() => setGone(true)}
+      >
+        <track default kind="captions" label="Captions" src={`/api/jobs/${jobId}/publish?file=vtt`} />
+      </video>
+      <p className="text-[12px] text-subtle">
+        Check that the mouths follow the voices and that the sound is right. The pictures get sharper in the finished video.
+      </p>
+    </div>
+  );
+}
+
 /** The banner every decision card shares: what is waiting, and why. */
 function DecisionHead({ label, parked }: { label: string; parked: boolean }) {
   return (
@@ -112,6 +142,8 @@ export function Decision({
           <p className="whitespace-pre-line text-[14px] leading-relaxed text-fg">{interaction.summary}</p>
 
           {interaction.artifact && <Artifact jobId={jobId} file={interaction.artifact} />}
+
+          {interaction.film && <RoughFilm jobId={jobId} />}
 
           {(interaction.stage === "pre-render" || interaction.stage === "look" || interaction.storyboard) && (
             <Storyboard

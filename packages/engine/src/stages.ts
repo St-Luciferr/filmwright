@@ -89,8 +89,12 @@ export function detectStages(
   opts: { checkRan: boolean },
 ): StageState[] {
   const framesDir = path.join(projectDir, "compositions", "frames");
-  const frameCount = countFiles(framesDir, ".html");
-  const planned = plannedFrameCount(projectDir);
+  // A 3D story's files are all written while its shots are still being directed
+  // (`story3d.ts`): there, the shots are agreed first, and a scene is one that is drawn.
+  const story = exists(path.join(projectDir, ".story3d", "spec.json"));
+  const written = countFiles(framesDir, ".html");
+  const frameCount = story ? Math.min(written, countFiles(path.join(projectDir, "assets", "video"), ".mp4")) : written;
+  const planned = story ? written || null : plannedFrameCount(projectDir);
 
   const assets = (name: string) =>
     dirHasFiles(path.join(projectDir, "assets", name));
@@ -106,7 +110,7 @@ export function detectStages(
     scaffold: { done: exists(path.join(projectDir, "hyperframes.json")) },
     brief: { done: exists(path.join(projectDir, "BRIEF.md")) },
     script: { done: exists(path.join(projectDir, "SCRIPT.md")) },
-    storyboard: { done: exists(path.join(projectDir, "STORYBOARD.md")) },
+    storyboard: { done: exists(path.join(projectDir, "STORYBOARD.md")) && (!story || frameCount > 0 || exists(path.join(projectDir, ".story3d", "agreed"))) },
     frames: {
       done: frameCount > 0 && (planned === null || frameCount >= planned),
       detail: frameCount

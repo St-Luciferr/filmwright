@@ -2,6 +2,7 @@ node_modules/
 .next/
 data/jobs/
 data/kits/
+data/worlds/
 data/logos/
 data/exports/
 data/uploads/

@@ -28,6 +28,9 @@ const PUPPET = path.join(KIT, "..", "character", "puppet.js");
 export const EPISODE = "episode.json";
 /** Everything the platform keeps about a story: unfinished drawings, stills, what each clip shows. */
 const DIR = ".story3d";
+const ROUGH = `${DIR}/rough.mp4`;
+/** There once the shots are agreed (`stages.ts`). */
+const AGREED = `${DIR}/agreed`;
 const TOOL = `${ROOT}/node_modules/.bin/tsx ${ROOT}/scripts/story3d.ts`;
 
 type Spec = Pick<VideoSpec, "workflow" | "aspect" | "destination" | "phoneSafe" | "captions" | "music" | "language">;
@@ -260,6 +263,7 @@ function placeFont(dir: string, language: string): boolean {
   return true;
 }
 
+const ENDS = /[.!?…।]$/;
 /** Lines cut into cues short enough to read, at a pause or a comma where there is one. */
 export function cues(words: Word[], longest: number): Word[][] {
   const out: Word[][] = [];
@@ -272,7 +276,11 @@ export function cues(words: Word[], longest: number): Word[][] {
     }
     now.push(w);
     const left = words.slice(i + 1).reduce((n, x) => n + x.text.length + 1, 0);
-    if (/[.!?…।,;:]$/.test(w.text) && now.length > 2 && left > 8) {
+    // "That's a moonflower, Drip." stays whole: a comma is no place to stop when the sentence is about to end.
+    const end = words.findIndex((x, k) => k > i && ENDS.test(x.text));
+    const rest = words.slice(i + 1, end + 1);
+    const nearly = /[,;:]$/.test(w.text) && end > 0 && rest.length <= 2 && [...now, ...rest].reduce((n, x) => n + x.text.length + 1, 0) <= longest;
+    if (/[.!?…।,;:]$/.test(w.text) && now.length > 2 && left > 8 && !nearly) {
       out.push(now);
       now = [];
     }
@@ -443,7 +451,9 @@ function looksAt(world: World, d: Design): { size: [number, number]; across: num
     const { marks } = world.sets[d.name]!;
     const other = Object.entries(marks).filter(([n]) => n !== "centre" && !n.startsWith("off")).sort(([, a], [, b]) => Math.abs(Math.hypot(a[0] - marks.centre![0], a[1] - marks.centre![1]) - 1.5) - Math.abs(Math.hypot(b[0] - marks.centre![0], b[1] - marks.centre![1]) - 1.5))[0]![0];
     const stage = Object.fromEntries(people.slice(0, 2).map((n, i) => [n, { at: i ? other : "centre" }]));
-    const view = (time: string, angle: number): Look => ({ shot: { set: d.name, time, seconds: 1, stage, camera: { frame: "wide", angle } }, at: [0.5] });
+    // By night, everything that can happen here has happened: both sides of it are on the sheet.
+    const events = Object.keys(world.sets[d.name]!.events ?? {}).map((what) => ({ what, at: -1000 }));
+    const view = (time: string, angle: number): Look => ({ shot: { set: d.name, time, seconds: 1, stage, camera: { frame: "wide", angle }, ...(time === "night" && events.length ? { events } : {}) }, at: [0.5] });
     return { size: [960, 540], across: 2, looks: [view("morning", 0), view("morning", 35), view("day", -35), view("night", 0)] };
   }
   const who = actor ?? people[0]!;
@@ -647,8 +657,46 @@ export async function prepareStory(dir: string, spec: Spec, opts: DrawOptions): 
   writeStory(dir, story, spec);
   // The shots are agreed by now, so the next episode can have what is in them.
   saveWorld(dir);
+  save(at(dir, AGREED), "");
   await drawShots(dir, story, "rough", opts);
   return { ok: true, detail: `${story.shots.length} shots are drawn.` };
+}
+
+/**
+ * The whole story as it is drawn now, with its sound, for the person who decides
+ * on the long drawing. Captions are not in it: the player shows them. False when
+ * there is nothing to join, or a shot is missing.
+ */
+export async function roughFilm(dir: string, signal: AbortSignal): Promise<boolean> {
+  const html = text(at(dir, "index.html"));
+  if (!html) return false;
+  const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
+  const number = (tag: string, name: string, otherwise: number) => (Number.isFinite(parseFloat(attr(tag, name))) ? parseFloat(attr(tag, name)) : otherwise);
+  const shots = [...html.matchAll(/<div\b[^>]*data-composition-src="compositions\/frames\/[^>]*>/g)].map(([t]) => ({ file: CLIP(path.basename(attr(t, "data-composition-src"), ".html")), start: number(t, "data-start", 0), length: number(t, "data-duration", 0) })).sort((a, b) => a.start - b.start);
+  const sounds = [...html.matchAll(/<audio\b[^>]*>/g)].map(([t]) => ({ file: attr(t, "src"), start: number(t, "data-start", 0), from: number(t, "data-media-start", 0), length: number(t, "data-duration", 0), volume: number(t, "data-volume", 1) })).filter((s) => s.length > 0);
+  if (!shots.length || [...shots, ...sounds].some((x) => !fs.existsSync(at(dir, x.file)))) return false;
+  const total = s3(shots.reduce((n, c) => n + c.length, 0));
+  const graph = [
+    ...shots.map((c, i) => `[${i}:v]trim=0:${c.length},setpts=PTS-STARTPTS[v${i}]`),
+    `${shots.map((_, i) => `[v${i}]`).join("")}concat=n=${shots.length}:v=1:a=0,scale=trunc(iw/3)*2:-2[v]`,
+    ...sounds.map((s, i) => `[${shots.length + i}:a]atrim=${s.from}:${s3(s.from + s.length)},asetpts=PTS-STARTPTS,volume=${s.volume},aformat=sample_rates=48000:channel_layouts=stereo,adelay=${Math.round(s.start * 1000)}:all=1[a${i}]`),
+    ...(sounds.length ? [`${sounds.map((_, i) => `[a${i}]`).join("")}amix=inputs=${sounds.length}:normalize=0:duration=longest,loudnorm=I=-14:TP=-1.5,atrim=0:${total}[a]`] : []),
+  ].join(";");
+  const part = at(dir, DIR, "rough.part.mp4");
+  const { code } = await runCommand("ffmpeg", ["-y", "-v", "error", ...[...shots, ...sounds].flatMap((x) => ["-i", path.resolve(dir, x.file)]), "-filter_complex", graph, "-map", "[v]", ...(sounds.length ? ["-map", "[a]", "-c:a", "aac", "-ar", "48000"] : []), "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", path.resolve(part)], dir, () => {}, signal);
+  if (code !== 0) return false;
+  fs.renameSync(part, at(dir, ROUGH));
+  return true;
+}
+
+/** The film made by `roughFilm`, unless the timeline was changed after it. */
+export function roughFile(dir: string): string | null {
+  try {
+    const film = at(dir, ROUGH);
+    return fs.statSync(film).mtimeMs >= fs.statSync(at(dir, "index.html")).mtimeMs ? film : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Before a render: every shot at full quality. Nothing to do for other videos, or when they are drawn. */
@@ -666,7 +714,7 @@ export function finishEstimate(dir: string, spec: Spec): string {
   const state = readState(dir);
   const left = story.shots.filter((c) => !isDrawn(dir, state, c, "full")).reduce((n, c) => n + Number(c.data.frames), 0);
   return left
-    ? `These stills are quick, small drawings. The finished video is sharper and moves more smoothly. Drawing it takes ${minutes(left * (state.each ?? 11))} on this computer and costs nothing; it can go on while you do something else.`
+    ? `This is a quick, small drawing. The finished video is sharper and cleaner. Drawing it takes ${minutes(left * (state.each ?? 11))} on this computer and costs nothing; it can go on while you do something else.`
     : "";
 }
 

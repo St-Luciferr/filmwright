@@ -42,6 +42,17 @@ describe("detectStages", () => {
     expect(s.script.status).toBe("active");
   });
 
+  it("follows a 3D story by what is agreed and drawn, not by files written early", () => {
+    const dir = project();
+    for (const f of ["hyperframes.json", "BRIEF.md", "SCRIPT.md", "STORYBOARD.md", ".story3d/spec.json", "assets/voice/01.wav", "compositions/frames/shot-01.html", "compositions/frames/shot-02.html"]) touch(dir, f);
+    expect(byStage(dir)).toMatchObject({ storyboard: { status: "active" }, frames: { status: "pending" }, check: { status: "pending" } });
+    touch(dir, ".story3d/agreed");
+    touch(dir, "assets/video/shot-01.mp4");
+    expect(byStage(dir)).toMatchObject({ storyboard: { status: "done" }, frames: { status: "active" } });
+    touch(dir, "assets/video/shot-02.mp4");
+    expect(byStage(dir)).toMatchObject({ frames: { status: "done", detail: "2/2 frames" }, check: { status: "active" } });
+  });
+
   it("counts frames against the storyboard's plan", () => {
     const dir = project();
     touch(dir, "STORYBOARD.md", "## Frame 01 — hero\n## Frame 02 — features\n## Frame 03 — cta\n");

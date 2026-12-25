@@ -128,6 +128,8 @@ export function readWorld(dir: string): { world: World | null; problems: string[
       if (x < x1 || x > x2 || y < y1 || y > y2) wrong(`the mark "${m}" is outside \`bounds\`.`);
       for (const [what, b] of Object.entries(set.solid ?? {})) if (x > b[0] && x < b[2] && y > b[1] && y < b[3]) wrong(`the mark "${m}" is inside ${what}.`);
     }
+    if (set.events !== undefined && (!isObject(set.events) || Object.values(set.events).some((v) => typeof v !== "string"))) wrong('`events` is what can happen here, each with a few words: { "opens": "the flower opens" }.');
+    else for (const e of Object.keys(set.events ?? {})) if (!fs.readFileSync(code[`sets/${n}`]!.file, "utf8").includes(`since("${e}")`)) wrong(`the event "${e}" is not in \`world/sets/${n}.py\`. Use \`since("${e}")\` in \`live(t, since)\`.`);
     if (set.seats !== undefined && (!Array.isArray(set.seats) || set.seats.some((s) => !set.marks[s]))) wrong("`seats` lists marks where people can sit.");
   }
   for (const [n, g] of Object.entries(world.gestures)) {

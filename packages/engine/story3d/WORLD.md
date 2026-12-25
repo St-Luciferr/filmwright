@@ -49,6 +49,7 @@ turnip. (`goat` is a ready-made goat, with colours only.) `look` takes everythin
 | `build` 0.75 to 1.6, `limbs` 0.7 to 1.5 | how broad the body, how thick the arms and legs |
 | `eyes` 0.75 to 1.15, `nose` 0 to 2.5 | `nose` 0 for none, when you make your own |
 | `iris`, `lip`, `blush` | colours. `skin` can be any colour: fur, metal, leaf |
+| `lash` | the lines of lashes and of closed, laughing eyes. Dark; make it light if the face round the eyes is dark |
 | `wear` | `dress`, `shirt`, or `robe` to the ankles |
 | `above` 0 to 0.6 | how far ears or a hat rise over the hair, so that the camera leaves room |
 
@@ -89,7 +90,7 @@ def move(p, t, pose):
 ## Places: `sets`
 
 Write `world/sets/<name>.py` with `build(time)`, where time is `morning`, `day`, `evening` or `night`, and `live(t)` for what
-moves: leaves, smoke, water, a sign. `live` sets positions from `t` alone.
+moves: leaves, smoke, water, a sign. `live` sets positions from `t` alone, and `t` starts somewhere else in every shot.
 
 - x runs left to right, y away from the camera, z up, in metres. **The floor people walk on is flat, at z = 0.** The camera
   looks from y -5 to -9 towards y 0, up to 45 degrees round either side: leave the front open, and make the back wide enough
@@ -99,6 +100,10 @@ moves: leaves, smoke, water, a sign. `live` sets positions from `t` alone.
   thing worth standing at. `places`: what can be looked and pointed at, at its real height. `tops`: where things can be put
   down. `seats`: marks to sit on: the hips go to about 0.22 high and 0.2 behind the mark, so put a low stool or a rock there.
 - `solid`: what nobody can walk through, as boxes. The platform measures the place and tells you which are missing.
+- `events`: what can happen here at a moment the story chooses, such as `{ "opens": "the moonflower opens" }`. Then write
+  `live(t, since)`: `since("opens")` is the seconds since it happened, below 0 before that, and a very large negative number in a shot
+  where it never does. `k = smooth(since("opens") / 1.5)` opens it over a second and a half. Never time a story moment with `t`. The
+  platform calls `live` before the first picture; `build` need not.
 - `light`: leave it out for daylight and a sky. `soft` is even light for a room; add lamps and windows of your own. With `own`,
   your code makes all of it. `sky`: three colours of your own, low, a little higher, overhead; or by time of day.
 - Read `time` where it matters: windows glow at night.
@@ -137,10 +142,10 @@ file stands alone: it cannot import another of yours, read files, or use `random
 
 ## Looking at the sheets
 
-A character: front, side, back, happy, then two close-ups. A place: from the front, from both sides, at night. Ask:
+A character: front, side, back, happy, then two close-ups. A place: from the front, from both sides, at night with its `events` over. Ask:
 
 - Is anything floating, sunk into something, or cutting through the face, the arms or the clothes? From the back too?
-- Is the mouth clear in the close-ups? Do both eyes show?
+- Is the mouth clear in the close-ups? Do both eyes show, and when they are closed in a laugh?
 - Do the people stand out from what is behind them, by day and at night? Does the edge of the world show?
 - Beside each other, do the sheets look like one place?
 

@@ -7,6 +7,7 @@ stopped and started again. Prints FRAME lines, which the engine reads.
 """
 import json
 import importlib.util
+import inspect
 import math
 import os
 import sys
@@ -48,6 +49,16 @@ def design(file):
     return m
 
 
+def live(t):
+    """Move what lives in the place. `since(event)` is the seconds since it happened: below 0 when it has not yet."""
+    if not hasattr(scenery, "live"):
+        return
+    if len(inspect.signature(scenery.live).parameters) < 2:
+        return scenery.live(t + shot["clock"])
+    events = shot.get("events", {})
+    scenery.live(t + shot["clock"], lambda what: -1e6 if events[what] is None else t - events[what])
+
+
 scenery = design(shot["set_file"])
 scenery.build(shot["time"])
 if shot["light"] == "sky":
@@ -55,8 +66,7 @@ if shot["light"] == "sky":
 elif shot["light"] == "soft":
     sky.inside(shot["time"])
 if opt("--measure"):
-    if hasattr(scenery, "live"):
-        scenery.live(shot["clock"])
+    live(0)
     bpy.context.view_layer.update()
     print("MEASURED " + json.dumps(measure.place(json.loads(opt("--measure")))), flush=True)
 perform.learn(shot.get("gestures", {}))
@@ -178,8 +188,7 @@ def aim_camera(t):
 
 def at_time(t):
     aim_camera(t)
-    if hasattr(scenery, "live"):
-        scenery.live(t + shot["clock"])
+    live(t)
     for want in (Goat, Person):
         for n, b in bodies.items():
             if isinstance(b, want):

@@ -5,7 +5,7 @@ import { config } from "./config";
 import type { RunClock } from "./clock";
 import { decidedLength, lengthQuestion } from "./length";
 import { notify } from "./notify";
-import { storyStills, worldSheets } from "./story3d";
+import { roughFilm, storySpec, storyStills, worldSheets } from "./story3d";
 import { buildStoryboard, isStale, readManifest } from "./storyboard";
 import {
   appendEvent,
@@ -159,6 +159,10 @@ export async function runReviewGate(opts: {
         }`,
       });
     }
+  }
+
+  if (stage === "pre-render" && storySpec(projectDir)) {
+    interaction.film = await roughFilm(projectDir, ctx.signal).catch(() => false);
   }
 
   // A 3D story has a picture of every shot by now; nothing else has any yet.

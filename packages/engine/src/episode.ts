@@ -30,6 +30,8 @@ export type Place = {
   tops?: Record<string, XYZ>;
   bounds: Box;
   solid?: Record<string, Box>;
+  /** What can happen here, such as a flower opening, and what it looks like. A shot says when. */
+  events?: Record<string, string>;
   /** How far back the camera can go, along y. */
   back: number;
 };
@@ -76,7 +78,7 @@ export const MOODS: Record<string, Channels> = {
   happy: { ...CALM, smile: 1, brow: 0.3 },
   laughing: { ...CALM, happy: 1, smile: 1, stretch: 0.02, nod: -5, gape: 0.35 },
   proud: { ...CALM, happy: 1, smile: 1, stretch: 0.02, nod: -5, head_tilt: 5 },
-  surprised: { ...CALM, eyes: 1.16, brow: 1, smile: -0.1 },
+  surprised: { ...CALM, eyes: 1.16, brow: 1, smile: 0.2, gape: 0.45 },
   cross: { ...CALM, worry: -1, brow: -0.5, smile: -0.7, lid: 0.4, lean: -5, head_tilt: 4 },
   sad: { ...CALM, worry: 0.9, brow: 0.1, smile: -0.6, lid: 0.35, nod: 9, crouch: 0.012 },
   worried: { ...CALM, worry: 0.9, brow: 0.5, smile: -0.3 },
@@ -139,6 +141,8 @@ export type Shot = {
   lines?: { id: string; who: string; at?: When }[];
   acting?: Act[];
   sounds?: { file: string; at?: When; volume?: number }[];
+  /** What happens in the place itself, and when. Before 0: it has already happened. */
+  events?: { what: string; at: When }[];
 };
 export type Episode = {
   title: string;
@@ -198,7 +202,7 @@ export function castOf(world: World, episode: Episode): Record<string, Part> {
 export function readLook(name: string, part: Part, say: (p: string) => void): Look {
   const raw = part.look ?? {};
   const goat = part.kind === "goat";
-  const known = goat ? ["size", "coat", "patch", "collar", "horns"] : ["size", "skin", "hair", "style", "wear", "cloth", "trim", "legs", "shoes", "hat", "flower", "earrings", "glasses", "beard", "moustache", "iris", "lip", "blush", ...Object.keys(SHAPE)];
+  const known = goat ? ["size", "coat", "patch", "collar", "horns"] : ["size", "skin", "hair", "style", "wear", "cloth", "trim", "legs", "shoes", "hat", "flower", "earrings", "glasses", "beard", "moustache", "iris", "lip", "blush", "lash", ...Object.keys(SHAPE)];
   for (const k of Object.keys(raw)) if (!known.includes(k)) say(`cast "${name}": \`look.${k}\` is not something that can be set. Use ${list(known)}.`);
   const colour = (key: string, fallback: string): XYZ => {
     const v = raw[key] === undefined ? fallback : String(raw[key]);
@@ -218,7 +222,7 @@ export function readLook(name: string, part: Part, say: (p: string) => void): Lo
     size, skin: colour("skin", "brown"), hair: colour("hair", "black"), cloth: colour("cloth", "#d63c70"), trim: colour("trim", "#f9be44"),
     legs: colour("legs", "#359595"), shoes: colour("shoes", "#8b593b"), style: oneOf("style", HAIR, "short"), wear: oneOf("wear", ["dress", "shirt", "robe"], "shirt"),
     ...(raw.hat ? { hat: oneOf("hat", HATS) } : {}),
-    ...Object.fromEntries(["iris", "lip", "blush"].filter((k) => raw[k] !== undefined).map((k) => [k, colour(k, "")])),
+    ...Object.fromEntries(["iris", "lip", "blush", "lash"].filter((k) => raw[k] !== undefined).map((k) => [k, colour(k, "")])),
     ...Object.fromEntries(Object.entries(SHAPE).filter(([k]) => raw[k] !== undefined).map(([k, [lo, hi]]) => {
       const v = Number(raw[k]);
       if (!(v >= lo && v <= hi)) say(`cast "${name}": \`look.${k}\` is ${JSON.stringify(raw[k])}. Use a number from ${lo} to ${hi}.`);
@@ -371,12 +375,20 @@ export function compileShot(
 
   // ── how long ──────────────────────────────────────────────────────────────
   const timed = acting.map((a) => ({ a, at: round(Math.max(0, a.walk !== undefined && legs.get(a.who)?.length ? when(a.at ?? 0, "a walk") : when(a.at, `what "${a.who}" does`))) }));
+  const events = new Map<string, number>();
+  for (const e of Array.isArray(shot.events) ? shot.events : []) {
+    if (!Object.hasOwn(set.events ?? {}, String(e.what))) say(`\`events\` has "${e.what}". ${Object.keys(set.events ?? {}).length ? `In the ${shot.set}, what can happen is ${list(Object.keys(set.events!))}.` : `Nothing is set up to happen in the ${shot.set}.`}`);
+    else if (e.at === undefined) say(`the event "${e.what}" needs \`at\`, the time it happens.`);
+    else if (events.has(e.what)) say(`the event "${e.what}" is there twice. It can happen once in a shot.`);
+    else events.set(e.what, round(when(e.at, `the event "${e.what}"`)));
+  }
   const talkEnd = Math.max(0, ...lines.map((l) => startOf(l.id) + (opts.voices.get(l.id)?.seconds ?? 0)));
   const walkEnd = Math.max(0, ...[...legs.values()].flat().map((l) => l.end));
   const least = Math.max(1, talkEnd + 0.15);
-  const seconds = Math.ceil((typeof shot.seconds === "number" ? shot.seconds : Math.max(1.5, talkEnd + 0.5, walkEnd + 0.4, ...timed.map((x) => x.at + 0.9))) * FPS - 1e-6) / FPS;
+  const seconds = Math.ceil((typeof shot.seconds === "number" ? shot.seconds : Math.max(1.5, talkEnd + 0.5, walkEnd + 0.4, ...timed.map((x) => x.at + 0.9), ...[...events.values()].map((x) => x + 0.9))) * FPS - 1e-6) / FPS;
   if (seconds < least) say(`it lasts ${round(seconds, 100)} s, but its lines end at ${round(talkEnd, 100)} s. Leave \`seconds\` out, or give it at least ${round(least, 100)}.`);
   if (seconds > 30) say(`it lasts ${round(seconds, 10)} s. Keep a shot under 30 s: cut to another view.`);
+  for (const [what, at] of events) if (at > seconds) say(`"${what}" happens at ${round(at, 100)} s, after the shot ends at ${round(seconds, 100)} s.`);
   for (const { a, at } of timed) if (at > seconds) say(`"${a.who}" does something at ${round(at, 100)} s, after the shot ends at ${round(seconds, 100)} s.`);
 
   // ── the camera, whose angle "facing the camera" depends on ─────────────────
@@ -732,6 +744,7 @@ export function compileShot(
   const data = {
     set: shot.set, set_file: world.code[`sets/${shot.set}`]?.file, light: set.light ?? "sky", ...(sky ? { sky: sky.map(linear) } : {}),
     gestures: Object.fromEntries(usesGesture.map(([g, how]) => [g, { hand: how.hand, elbow: how.elbow, curl: how.curl ?? 0.3, point: how.point ?? false, twist: how.twist ?? 0, ...(how.beat ? { beat: how.beat } : {}) }])),
+    ...(set.events ? { events: Object.fromEntries(Object.keys(set.events).map((e) => [e, events.get(e) ?? null])) } : {}),
     time, fps: FPS, frames, seconds, width: opts.width, height: opts.height,
     middle: [aim[0], aim[1]], places: set.places, cast,
     props: [...things.values()].map((th) => ({ ...th, ...(world.code[`things/${th.kind}`] ? { file: world.code[`things/${th.kind}`]!.file } : {}), track: th.track.sort((a, b) => a.t - b.t) })),

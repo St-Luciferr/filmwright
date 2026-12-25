@@ -114,7 +114,7 @@ studio moves the characters and draws the film.
 - **Characters and places** says where it is set. *Design new ones* makes them for this story. Or choose a world from an
   earlier story, or the ready-made hill village; someone or somewhere new is added if the story needs it.
 - You approve the script, then pictures of the new characters and places, then a picture of every shot,
-  then a quick, rough version of the whole story: stills, and the editor plays it. The rough version takes
+  then a quick, rough version of the whole story, which you watch on the page with its sound and captions. The rough version takes
   about 12 minutes for each finished minute.
 - Approving that starts the drawing at full quality: about two hours for each finished minute on
   an ordinary computer. It costs nothing, does not count towards the run's time limit, and goes on from
