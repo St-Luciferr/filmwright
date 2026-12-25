@@ -1,13 +1,14 @@
 "use client";
 
 import type { Job } from "@filmwright/engine/types";
-import { Check, Copy, Download, PenLine } from "lucide-react";
-import { useState } from "react";
+import { Check, Copy, Download, PenLine, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { Rights } from "@filmwright/engine";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorBox } from "@/components/ui/feedback";
 import { Field, Input } from "@/components/ui/field";
-import { postJson } from "@/lib/api";
+import { api, postJson } from "@/lib/api";
 import { money } from "@/lib/format";
 
 /** What goes out with the video: a cover, subtitles, and the words of the post. */
@@ -40,12 +41,45 @@ export function Publish({
     }
   }
 
+  const [rights, setRights] = useState<Rights | null>(null);
+  useEffect(() => {
+    api<Rights>(`/api/jobs/${job.id}/publish?file=rights`).then(setRights).catch(() => {});
+  }, [job.id]);
+
   return (
     <div className="grid gap-4 md:grid-cols-2">
+      {rights && rights.limits.length + rights.credits.length > 0 && (
+        <Card className={rights.limits.length ? "border-warn/30 md:col-span-2" : "md:col-span-2"}>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {rights.limits.length > 0 && <TriangleAlert className="size-4 text-warn" />}
+              Before you post
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 pt-0">
+            {rights.limits.map((l) => (
+              <p key={l.what + l.why} className="text-[13px] leading-relaxed text-muted">
+                <span className="font-medium text-fg">{l.what} has a restriction.</span> {l.why}
+              </p>
+            ))}
+            {rights.limits.some((l) => l.what === "The music") && (
+              <p className="text-[12.5px] text-subtle">
+                To change it, add a note in Preview such as “Use different music that is free for commercial use”.
+              </p>
+            )}
+            {rights.credits.length > 0 && (
+              <>
+                <p className="text-[13px] text-muted">These need a credit. Paste this into the description:</p>
+                <CopyBlock label="Credits" text={rights.credits.join("\n")} />
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>Cover</CardTitle>
-          <p className="mt-0.5 text-[12.5px] text-subtle">A frame of the finished video, at full size.</p>
+          <p className="mt-0.5 text-[12.5px] text-subtle">The still picture people see before they press play.</p>
         </CardHeader>
         <CardContent className="space-y-3 pt-0">
           {badCover ? (
@@ -70,14 +104,14 @@ export function Publish({
               setShown(at);
             }}
           >
-            <Field label="Second" htmlFor="cover-at" className="w-28">
+            <Field label="At second" htmlFor="cover-at" className="w-28">
               <Input
                 id="cover-at"
                 type="number"
                 min={0}
                 step={0.1}
                 value={at}
-                placeholder="hook"
+                placeholder="auto"
                 onChange={(e) => setAt(e.target.value)}
               />
             </Field>
@@ -97,7 +131,7 @@ export function Publish({
           <CardHeader>
             <CardTitle>Post</CardTitle>
             <p className="mt-0.5 text-[12.5px] text-subtle">
-              Title, caption and hashtags, written from the approved script.
+              Title, caption and hashtags, written from this video’s script.
             </p>
           </CardHeader>
           <CardContent className="space-y-3 pt-0">
@@ -114,7 +148,7 @@ export function Publish({
                 {busy ? "Writing…" : post ? "Write another" : "Write the post"}
               </Button>
               <span className="text-[12px] text-subtle">
-                {post ? `That one cost ${money(post.costUsd)}.` : "One short model call, capped at $0.25."}
+                {post ? `That one cost ${money(post.costUsd)}.` : "Costs a few cents, never more than $0.25."}
               </span>
             </div>
           </CardContent>
@@ -125,7 +159,7 @@ export function Publish({
             <CardHeader>
               <CardTitle>Subtitles</CardTitle>
               <p className="mt-0.5 text-[12.5px] text-subtle">
-                The project&apos;s current captions, as a file for YouTube and other players.
+                The captions as a file, for YouTube and other players. Most take SRT.
               </p>
             </CardHeader>
             <CardContent className="flex gap-2 pt-0">

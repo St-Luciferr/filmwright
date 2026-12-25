@@ -17,6 +17,8 @@ export type TurnEnd = {
   ok: boolean;
   /** The agent's closing message for this turn — the stage summary to sign off. */
   text: string;
+  /** The session stopped because it reached its spending limit. */
+  overBudget?: boolean;
   /** The session's running cost so far, as the SDK reports it at this turn's end. */
   costUsd: number;
 };
@@ -155,6 +157,8 @@ export async function runAuthoringSession(opts: {
   projectDir: string;
   prompt: string;
   abortController: AbortController;
+  /** Stop the session when it has cost this much. */
+  maxUsd?: number;
   handlers: SessionHandlers;
   /** Present when the run may consult a person. */
   interact?: { jobId: string; ctx: InteractContext };
@@ -182,7 +186,7 @@ export async function runAuthoringSession(opts: {
     model: config.model,
     effort: config.effort,
     abortController,
-    maxBudgetUsd: config.maxBudgetUsd,
+    maxBudgetUsd: opts.maxUsd ?? config.maxBudgetUsd,
     // A person at a review gate routinely takes longer than the 5-minute
     // cache window (gate waits measured 2-7 min mean, up to 33). Losing the
     // cache there re-bills the whole transcript at the uncached rate.
@@ -321,6 +325,7 @@ export async function runAuthoringSession(opts: {
           await opts.onTurnEnd?.({
             ok: message.subtype === "success",
             text: message.subtype === "success" ? message.result : "",
+            overBudget: message.subtype === "error_max_budget_usd",
             costUsd,
           });
           // Nothing more to say to the model — closing the input ends the query.

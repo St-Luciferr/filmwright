@@ -16,7 +16,8 @@ import {
   readWorkerStatus,
   updateJob,
 } from "./store";
-import type { FailureKind, Job } from "./types";
+import { nameOldJobs } from "./title";
+import { titleOf, type FailureKind, type Job } from "./types";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,7 +32,7 @@ const workOnDisk = (job: Job) =>
  * Failures that will recur identically on the next attempt. Continuing past a
  * ceiling without raising it just spends the ceiling again.
  */
-const NEVER_AUTOMATIC = new Set<FailureKind>(["budget", "timeout", "missing-clip"]);
+const NEVER_AUTOMATIC = new Set<FailureKind>(["budget", "limit", "timeout", "missing-clip"]);
 
 /**
  * Put a resumable failure back on the queue without waiting for a person.
@@ -48,7 +49,7 @@ async function maybeAutoContinue(job: Job): Promise<void> {
 
   if ((job.attempt ?? 1) > config.autoContinue) {
     await appendEvent(job.id, {
-      kind: "log",
+      kind: "note",
       message:
         `Automatic continuation is exhausted after ${job.attempt ?? 1} attempts — ` +
         "continue it from the job page when you have looked at why.",
@@ -59,7 +60,7 @@ async function maybeAutoContinue(job: Job): Promise<void> {
   try {
     const next = await retryJob(job, "resume");
     await appendEvent(job.id, {
-      kind: "log",
+      kind: "note",
       message: `Continuing automatically as attempt ${next.attempt} (${next.id}).`,
     });
     console.log(`[worker] auto-continuing ${job.id} as ${next.id}`);
@@ -130,6 +131,7 @@ async function main(): Promise<void> {
     `[worker] model=${config.model} effort=${config.effort} renderer=${config.renderer} hyperframes=${config.hyperframesVersion}`,
   );
   await reclaimOrphans();
+  await nameOldJobs(ROOT).catch((err) => console.error("[worker] could not name older videos:", err));
   console.log("[worker] waiting for jobs");
 
   while (!shuttingDown) {
@@ -183,10 +185,10 @@ async function main(): Promise<void> {
     // not be continued behind the person's back.
     const settled = await getJob(job.id);
     if (settled?.status === "succeeded") {
-      notify({ title: `${settled.slug} is ready`, body: "The video has rendered." });
+      notify({ title: `${titleOf(settled)} is ready`, body: "The video has rendered." });
     } else if (settled?.status === "failed") {
       notify({
-        title: `${settled.slug} stopped`,
+        title: `${titleOf(settled)} stopped`,
         body: settled.failure?.hint ?? settled.error ?? "The run failed.",
         urgent: true,
       });

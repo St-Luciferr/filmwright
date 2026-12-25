@@ -66,6 +66,9 @@ Remove an upload, or forget a linked video without touching the file. `422` if a
 ### `GET /api/jobs/{id}`
 → `Job` or `404`.
 
+### `PATCH /api/jobs/{id}`
+`{ "title": "…" }`, up to 80 characters, renames the video in all its versions. → `Job`.
+
 ### `POST /api/jobs/{id}/cancel`
 `queued` and `awaiting-input` → retired immediately, since neither is held by a
 live session. `running` → writes the cancel marker the worker polls. Anything
@@ -364,9 +367,11 @@ Videos already made with it keep their copy.
 
 ## Publishing
 
-### `GET /api/jobs/{id}/publish?file=srt|vtt|cover`
+### `GET /api/jobs/{id}/publish?file=srt|vtt|cover|rights`
 Subtitles from the project's captions, or one frame of the finished video as a JPEG.
-`&t=3.5` picks the second; past the end is `404`.
+`&t=3.5` picks the second; past the end is `404`. `rights` is JSON:
+`{ "credits": ["…"], "limits": [{ "what": "The music", "why": "…" }] }`, for the media the
+video uses.
 
 ### `POST /api/jobs/{id}/publish`
 Writes a title, caption and hashtags from the approved script, and returns the job with

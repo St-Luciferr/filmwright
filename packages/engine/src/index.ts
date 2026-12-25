@@ -15,6 +15,8 @@ export {
   hasSalvageableWork,
 } from "./stages";
 export { classifyKind, describeFailure } from "./failure";
+export { rightsOf, type Rights } from "./rights";
+export { MAX_TITLE } from "./title";
 export { childEnv, localPython } from "./env";
 export {
   RetryRefused,

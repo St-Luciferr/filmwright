@@ -735,6 +735,15 @@ export async function jobsInProject(projectDir: string): Promise<Job[]> {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** Rename a video: every run of its project, so all its versions agree. */
+export async function renameProject(projectDir: string, title: string): Promise<void> {
+  for (const { id } of await jobsInProject(projectDir)) {
+    await updateJob(id, (job) => {
+      job.title = title;
+    });
+  }
+}
+
 /** The delete-flavoured wording of `projectPath`'s refusal. */
 async function resolveProjectDir(projectDir: string): Promise<string> {
   try {

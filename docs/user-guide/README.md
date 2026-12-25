@@ -6,7 +6,7 @@ How to use the studio to make, review and change videos. No code required.
 |---|---|
 | [1. Getting started](01-getting-started.md) | Install, check your machine, open the studio |
 | [2. Making a video](02-making-a-video.md) | The form, field by field, and what each choice does |
-| [3. While it runs](03-while-it-runs.md) | Reading the activity feed, answering questions, sending notes |
+| [3. While it runs](03-while-it-runs.md) | Reading the story, answering questions, sending notes |
 | [4. Reviewing the frames](04-reviewing-frames.md) | The storyboard gate, before anything renders |
 | [5. Changing a finished video](05-revising.md) | Timestamped notes, revisions, version history |
 | [6. When something goes wrong](06-troubleshooting.md) | Failures, parked runs, re-queueing |

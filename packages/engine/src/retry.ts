@@ -144,7 +144,7 @@ export async function retryAvailability(job: Job): Promise<RetryAvailability> {
       : {
           mode: "resume",
           available: false,
-          reason: `Nothing is left in ${job.projectDir || "the project directory"} to continue from.`,
+          reason: "Nothing is left on disk to continue from.",
         },
     fresh: render
       ? {
@@ -215,6 +215,7 @@ async function queueRetry(parent: Job, mode: RetryMode, changes: unknown): Promi
   const job: Job = {
     id: randomUUID(),
     slug,
+    title: parent.title,
     status: "queued",
     spec,
     createdAt: new Date().toISOString(),

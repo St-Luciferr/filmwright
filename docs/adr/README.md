@@ -35,6 +35,7 @@ old one and update the status line; do not rewrite history.
 | [0021](0021-brand-kits-and-asking-about-length.md) | Brand kits as job snapshots, and asking a person about length | Accepted |
 | [0022](0022-product-demos-and-3d-shots.md) | Product demos from step files, and bounded 3D shots | Accepted |
 | [0023](0023-local-or-hosted.md) | One setting for local or hosted, read in one place | Accepted |
+| [0024](0024-wait-out-the-usage-limit.md) | Wait out the usage limit, and record who is speaking | Accepted |
 
 ## Template
 

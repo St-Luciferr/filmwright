@@ -9,6 +9,7 @@ import {
   projectPath,
   readCaptions,
   readManifest,
+  rightsOf,
   subtitles,
   writePostCopy,
 } from "@filmwright/engine";
@@ -25,7 +26,8 @@ const attachment = (name: string, type: string) => ({
   "cache-control": "no-store",
 });
 
-/** `?file=srt|vtt` for subtitles, `?file=cover[&t=seconds]` for a cover image. */
+/** `?file=srt|vtt` for subtitles, `?file=cover[&t=seconds]` for a
+ * cover image, `?file=rights` for what the media in it asks for. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const job = await getJob((await params).id);
   if (!job) return fail("Not found", 404);
@@ -38,6 +40,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } catch (err) {
     return fail(err instanceof Error ? err.message : "Bad project path.", 409);
   }
+
+  if (file === "rights") return NextResponse.json(rightsOf(dir));
 
   if (file === "srt" || file === "vtt") {
     const cues = readCaptions(dir);
@@ -71,7 +75,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
   }
 
-  return fail("Ask for `file=srt`, `file=vtt` or `file=cover`.", 400);
+  return fail("Ask for `file=srt`, `file=vtt`, `file=cover` or `file=rights`.", 400);
 }
 
 /** Write the post's title, caption and hashtags. One short model call. */

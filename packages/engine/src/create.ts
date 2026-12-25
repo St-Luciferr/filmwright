@@ -119,6 +119,11 @@ export function parseSpec(body: unknown): VideoSpec {
 
   const demo = parseDemo(b.demo);
 
+  const maxUsd = b.maxUsd === undefined || b.maxUsd === null || b.maxUsd === "" ? undefined : Number(b.maxUsd);
+  if (maxUsd !== undefined && !(maxUsd >= 1 && maxUsd <= config.maxBudgetUsd)) {
+    throw new SpecError(`The spending limit must be between $1 and $${config.maxBudgetUsd}.`);
+  }
+
   return {
     prompt,
     workflow,
@@ -134,6 +139,7 @@ export function parseSpec(body: unknown): VideoSpec {
     ...(demo ? { demo } : {}),
     ...(b.threeD === true ? { threeD: true } : {}),
     interactive: asBool(b.interactive, config.interactiveByDefault),
+    ...(maxUsd !== undefined ? { maxUsd } : {}),
     providers,
   };
 }
@@ -319,6 +325,7 @@ async function queueRender(parent: Job, reason: string, rerecord: boolean): Prom
   const job: Job = {
     id: randomUUID(),
     slug: parent.slug,
+    title: parent.title,
     status: "queued",
     spec: parent.spec,
     createdAt: new Date().toISOString(),
@@ -380,6 +387,7 @@ async function queueRevision(
   const job: Job = {
     id: randomUUID(),
     slug: parent.slug,
+    title: parent.title,
     status: "queued",
     spec,
     createdAt: new Date().toISOString(),

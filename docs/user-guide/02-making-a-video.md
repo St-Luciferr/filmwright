@@ -1,6 +1,9 @@
 # 2. Making a video
 
-Open <http://localhost:3100>. The form at the top is the whole input.
+Open <http://localhost:3100>. Say what you want on the home page, or pick a
+starting point and fill in the parts in `[brackets]`, then press **Continue**. Nothing
+starts, or costs anything, until you press **Make the video**. An unfinished form is kept
+in your browser.
 
 ## The prompt
 
@@ -26,15 +29,16 @@ the three things a prompt can give that the form cannot.
 |---|---|
 | **Type of video** | What the video *is*, not its subject. See [below](#choosing-a-type). |
 | **Your videos** | Optional. Up to ten of your own clips. See [below](#your-own-videos). |
-| **Aspect** | `9:16` (1080×1920), `16:9` (1920×1080) or `1:1` (1080×1080). Sets the canvas at scaffold time. |
+| **Shape** | `9:16` (1080×1920), `16:9` (1920×1080) or `1:1` (1080×1080). Sets the canvas at scaffold time. |
 | **Length** | **Auto** lets the content decide; **Fixed** is a target in seconds, 5–180 (raise the limit with `FILMWRIGHT_MAX_SECONDS`). A target, not a contract — the finished cut usually lands within a second or two. |
-| **Destination** | Free text (`tiktok`, `youtube`, `web`). Goes into the brief and informs pacing and safe areas. |
-| **Language** | Language code for narration and captions. |
+| **Where will you post it?** | Sets the pace, and keeps text clear of the app's own buttons. |
+| **Language** | For the voice and the captions. The voice changes to one that speaks it; the form says so when none does. |
 | **Brand website** | Optional. The video takes its colours, fonts, logo and pictures from this page. Use your own site: a link to a shared chat or document would bring in that service's branding. To film the site being used, tick **Record a demo**. |
-| **Audience** | Optional but high value. "Busy parents, 30–45, who cook on weeknights" changes the writing far more than the type does. |
+| **Who is it for?** | Optional but high value. "Busy parents, 30–45, who cook on weeknights" changes the writing far more than the type does. |
 | **Voiceover / Captions / Music** | Which audio layers to build. Captions matter for feeds watched muted. |
-| **Media sources** | Where voice, music, imagery and footage come from. See below. |
-| **Involve me in decisions** | Interactive mode. On by default — see [chapter 3](03-while-it-runs.md). |
+| **More options** | Where voice, music, pictures and footage come from. See [Media sources](#media-sources). |
+| **Stop if it costs more than** | Optional spending limit for this video, from $1. The work done is kept and can be continued. A step already under way can go slightly over. |
+| **Check with me along the way** | Interactive mode. On by default — see [chapter 3](03-while-it-runs.md). |
 
 ## Brand kits
 
@@ -63,7 +67,7 @@ that exists, so it will not wander off to a paid provider.
 | Slot | Options |
 |---|---|
 | **Voiceover** | **Kokoro** — a speech model running on your machine. Twelve voices; press play to hear each one, and the one you pick is used for the whole piece. Offline, and the first line of the first run is slow while the model downloads. **Edge voices** (opt-in, `npm run setup -- --with-edge`) add Nepali, Hindi and Indian English voices; they need the network and use an unofficial Microsoft endpoint that can stop working without notice. |
-| **Music** | **MusicGen** writes an original bed on your CPU — minutes, not seconds, but nothing to credit. **Openverse** pulls a real Creative Commons track instead: fast, and credited automatically. |
+| **Music** | **MusicGen** writes an original bed on your CPU — minutes, not seconds, nothing to credit, but **not for commercial use**. **Openverse** pulls a real Creative Commons track instead: fast, and credited automatically. |
 | **Imagery** | **Pollinations** generates images from a description — you get exactly the shot you asked for, but the people in it are not real and the images are not licensed stock. **Openverse** finds genuine Creative Commons photographs — real, credited, but you take what exists rather than what you described. |
 | **Footage** | **Animated stills** (the default) sources a still and moves the camera over it. **Wikimedia Commons** downloads real Creative Commons clips — genuinely live action, but documentary-grade and thin outside common subjects. |
 

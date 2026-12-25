@@ -48,7 +48,7 @@ export function WorkerPill() {
   const first = status.waiting?.[0];
   if (first) {
     return (
-      <Tooltip label={`${first.slug} has stopped for your decision.`}>
+      <Tooltip label={`$A video has stopped for your decision.`}>
         <Link
           href={`/jobs/${first.id}`}
           className="inline-flex items-center gap-1.5 rounded-full border border-warn/40 bg-warn-dim px-2.5 py-1 text-[12px] font-medium text-warn"
@@ -61,7 +61,7 @@ export function WorkerPill() {
   }
 
   const busy = status.running && status.currentJobId;
-  const label = !status.running ? "worker down" : busy ? "building" : "worker idle";
+  const label = !status.running ? "not running" : busy ? "making a video" : "ready";
 
   const pill = (
     <span
@@ -85,7 +85,7 @@ export function WorkerPill() {
 
   if (busy) {
     return (
-      <Tooltip label="A job is building right now. Open it.">
+      <Tooltip label="Open the video being made.">
         <Link href={`/jobs/${status.currentJobId}`}>{pill}</Link>
       </Tooltip>
     );

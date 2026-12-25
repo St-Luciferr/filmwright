@@ -55,8 +55,8 @@ export async function api<T>(url: string, init: ApiInit = {}): Promise<T> {
     // Nothing answered at all: the studio was stopped, or the browser refused
     // to send the request.
     throw new ApiError(
-      `Could not reach the studio at ${url} — is it still running? ` +
-        `(${err instanceof Error ? err.message : String(err)})`,
+      "filmwright is not answering. Check that it is still running, then try again. " +
+        `(${url}: ${err instanceof Error ? err.message : String(err)})`,
       0,
     );
   }

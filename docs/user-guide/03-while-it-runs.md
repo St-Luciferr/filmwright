@@ -1,13 +1,13 @@
 # 3. While it runs
 
-## The pipeline
+## Progress
 
-Eight stages, on the left of the job page:
+The bar at the top says what is happening now, how long it has taken, and how long videos
+of that length usually take. **Progress** on the right lists the steps:
 
 ```
-✔ scaffold    ✔ brief      ✔ script     ✔ storyboard
-▸ frames      ○ media      ○ check      ○ render
-                4/7 frames
+✔ Set-up   ✔ Brief   ✔ Script   ✔ Storyboard   ✔ Voice, music and pictures
+▸ Making the scenes  4 of 7     ○ Quality check  ○ Final video
 ```
 
 Each one is marked done only when its artifact actually exists on disk — the
@@ -15,21 +15,27 @@ script file is written, four of seven frame compositions exist, the render is
 there. It is a description of the project directory, not a claim by the agent,
 so it cannot get ahead of the real work.
 
-## The activity feed
+You can close the page. The video keeps going while filmwright runs on your computer.
 
-Two views.
+## The story
 
-**Story** (default) is what to watch: what the agent is thinking, stage changes,
-questions, your notes. Above it, one live line shows the current action —
-`Rendering`, `Wrote frame 03-nine-and-a-half`, `Generating voiceover` — so a
-quiet stretch does not look like a hang.
+**Story** is the video as a conversation: your prompt and the videos you attached, what the
+AI says as it works, its questions and your answers, and one line for each finished step
+with its time and cost. On a later version, the earlier ones and what you asked of them
+come first. Long messages are folded; press **Show all**.
 
-**Everything** is the full stream including every file read and shell command.
-Use it when something has gone wrong.
+**Everything** is the full record, with every file read and command run. Use it when
+something has gone wrong.
+
+## When it pauses by itself
+
+If your Claude usage limit runs out, the video **waits for the reset and carries on** from
+the same place. The page says until when. It does the same when the internet drops. If the
+reset is more than eight hours away it stops instead, with **Continue where it stopped**.
 
 ## Questions
 
-With **Involve me in decisions** on, the agent asks when a choice would
+With **Check with me along the way** on, the agent asks when a choice would
 materially change the video and your brief does not settle it. The run stops and
 the page shows a card:
 
@@ -78,7 +84,7 @@ keep the cut or trim it. Whatever you choose becomes the brief.
 
 ## Sending a note
 
-Under the activity feed there is a composer. Anything you type reaches a running
+Under the story there is a box to write in. Anything you type reaches a running
 job as ordinary direction — no need to wait for it to ask:
 
 > make beat 3 land harder
@@ -89,6 +95,6 @@ want the run to actually stop.
 
 ## Stopping
 
-**Cancel** aborts the session promptly. The project directory keeps everything
+**⋯ → Stop** ends the run promptly. The project directory keeps everything
 built so far, and the job can be re-queued later — see
 [chapter 6](06-troubleshooting.md).

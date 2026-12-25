@@ -67,9 +67,23 @@ export const ASPECTS = {
 } as const;
 export type Aspect = keyof typeof ASPECTS;
 
+/** A shape in words, with where it is usually posted. */
+export const SHAPE_LABEL: Record<Aspect, string> = {
+  "9:16": "Vertical (9:16)",
+  "16:9": "Wide (16:9)",
+  "1:1": "Square (1:1)",
+};
+
 /** "25s", or "auto" when the length follows the content. */
 export const formatLength = (seconds: VideoSpec["seconds"]): string =>
   seconds === "auto" ? "auto" : `${seconds}s`;
+
+/** A name to show for a video: its title, or its slug made readable. */
+export const titleOf = (job: { title?: string; slug: string }): string => {
+  if (job.title) return job.title;
+  const words = job.slug.replace(/-/g, " ").trim();
+  return words ? words[0]!.toUpperCase() + words.slice(1) : job.slug;
+};
 
 /** What the user asked for. Everything the pipeline needs to start. */
 export type VideoSpec = {
@@ -88,6 +102,8 @@ export type VideoSpec = {
   sourceUrl?: string;
   /** Ask before deciding, and pause at review gates. */
   interactive?: boolean;
+  /** Stop when this video has cost this many US dollars. Never above the platform's own ceiling. */
+  maxUsd?: number;
   /**
    * Which free media source to use for each kind of asset.
    *
@@ -300,7 +316,12 @@ export type StageState = {
 
 export type JobEvent = {
   at: string;
-  kind: "log" | "tool" | "stage" | "error" | "usage" | "ask" | "answer" | "steer";
+  /**
+   * `say` is the agent's own words and `note` is something the platform wants
+   * the person to know. `log` is everything else a run prints. Runs made before
+   * the first two existed have it all as `log`.
+   */
+  kind: "log" | "say" | "note" | "tool" | "stage" | "error" | "usage" | "ask" | "answer" | "steer";
   message: string;
   data?: Record<string, unknown>;
 };
@@ -314,6 +335,8 @@ export type JobEvent = {
 export const FAILURE_KINDS = [
   /** Stopped at the spend ceiling. */
   "budget",
+  /** The Claude plan's usage limit, for longer than a run waits. */
+  "limit",
   /** Stopped at the wall-clock ceiling. */
   "timeout",
   /** The worker died or restarted mid-run. */
@@ -349,6 +372,8 @@ export type JobFailure = {
 export type Job = {
   id: string;
   slug: string;
+  /** What the video is called: from its script, or the person's own words. */
+  title?: string;
   status: JobStatus;
   spec: VideoSpec;
   createdAt: string;
@@ -404,6 +429,8 @@ export type Job = {
   notes?: RevisionNote[];
   /** The notes this run was asked to act on. */
   appliedNotes?: RevisionNote[];
+  /** Why a running job is standing still, while it is. */
+  waiting?: { for: "limit" | "connection"; until?: string };
   /** The decision currently blocking the run, if any. */
   pending?: Interaction;
   /** Answers already given, replayed into a resumed run so nothing is re-asked. */

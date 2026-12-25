@@ -13,9 +13,15 @@ const REMEDY: Record<FailureKind, { resumable: boolean; hint: string }> = {
   budget: {
     resumable: true,
     hint:
-      "The run hit the FILMWRIGHT_MAX_BUDGET_USD ceiling. Continuing keeps the " +
-      "work already paid for — raise the ceiling in .env first if it died mid-way " +
-      "through something large.",
+      "This video reached its spending limit. Continuing keeps everything made so far " +
+      "and carries on with a fresh limit of the same size. The most any video may cost " +
+      "is FILMWRIGHT_MAX_BUDGET_USD in .env.",
+  },
+  limit: {
+    resumable: true,
+    hint:
+      "Your Claude plan has reached its usage limit. Everything made so far is kept: " +
+      "continue once the limit has reset.",
   },
   timeout: {
     resumable: true,
@@ -80,6 +86,7 @@ export function classifyKind(message: string): FailureKind {
   // is a scaffold failure — the render never happened — so `scaffold` is tested
   // first and wins.
   if (/budget/i.test(message)) return "budget";
+  if (/usage limit/i.test(message)) return "limit";
   if (/timed?[ -]?out/i.test(message)) return "timeout";
   if (/cannot resume/i.test(message)) return "missing-project";
   if (/hyperframes init|scaffold/i.test(message)) return "scaffold";

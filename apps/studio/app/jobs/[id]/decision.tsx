@@ -1,9 +1,10 @@
 "use client";
 
-import type { Interaction } from "@filmwright/engine/types";
+import type { Interaction, Stage } from "@filmwright/engine/types";
 import { ChevronDown, ChevronRight, PauseCircle } from "lucide-react";
 import { useState } from "react";
 import { ArtifactView } from "@/components/app/artifact-view";
+import { STAGE_LABEL } from "@/components/app/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
@@ -49,7 +50,7 @@ function DecisionHead({ label, parked }: { label: string; parked: boolean }) {
       <Badge tone="warn">{label}</Badge>
       <span className="flex items-center gap-1.5 text-[12.5px] text-warn">
         <PauseCircle className="size-3.5" />
-        {parked ? "Parked — answer to continue" : "The run is paused here"}
+        {parked ? "Waiting for you. It continues when you answer." : "Paused until you answer"}
       </span>
     </div>
   );
@@ -106,7 +107,7 @@ export function Decision({
 
     return (
       <div className={shell}>
-        <DecisionHead label={`review · ${interaction.stage}`} parked={parked} />
+        <DecisionHead label={`review ${STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes"}`} parked={parked} />
         <div className="space-y-3 p-4">
           <p className="text-[14px] leading-relaxed text-fg">{interaction.summary}</p>
 

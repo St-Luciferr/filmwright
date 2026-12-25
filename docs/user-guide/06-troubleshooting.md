@@ -54,9 +54,9 @@ or for a failure that left nothing on disk.
 
 ## Common outcomes
 
-### "Budget ceiling reached"
+### "Spending limit reached"
 
-The run hit `FILMWRIGHT_MAX_BUDGET_USD`. Either **Continue where it stopped** as
+The video hit the limit you set on it, or `FILMWRIGHT_MAX_BUDGET_USD`. Either **Continue where it stopped** as
 is, or raise the ceiling in `.env` first if the run was genuinely mid-way
 through something large.
 
@@ -67,10 +67,15 @@ This is the most common failure on a first video, and the least alarming — see
 
 Not a failure. The run asked a question, nobody answered within the grace
 period, and it parked so the worker could move on. Answer on the job page and it
-re-queues itself — or **Abandon run** if you have changed your mind, which
+re-queues itself — or **⋯ → Give up on it** if you have changed your mind, which
 cancels it and leaves the work on disk to continue later.
 
-### "The worker stopped mid-run"
+### "Claude usage limit reached"
+
+The limit resets more than eight hours later, or nobody could tell when. Continue it after
+the reset. A shorter wait never shows this: the run pauses and carries on by itself.
+
+### "Interrupted part-way"
 
 The worker process died or was restarted while the run was in flight. Nothing it
 had already written was lost — **Continue where it stopped** carries on from
@@ -92,7 +97,7 @@ there.
 The worker is not running. `npm run dev` starts both halves; `npm run dev:worker`
 starts just the worker.
 
-### Nothing in the activity feed
+### Nothing in the story
 
 The worker has not claimed the job yet, or it is not running. Check the terminal
 where you started it.

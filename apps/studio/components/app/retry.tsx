@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { RunSettings, draftOf, settingsDiff, type SettingsChange } from "@/components/app/run-settings";
-import { FAILURE_LABEL } from "@/components/app/status";
+import { FAILURE_LABEL, STAGE_LABEL } from "@/components/app/status";
 import { Button } from "@/components/ui/button";
 import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
@@ -62,7 +62,7 @@ function useRetryAction(job: Job) {
         const next = await postJson<Job>(
           `/api/jobs/${job.id}/retry`,
           { ...(mode ? { mode } : {}), ...(settings ? { settings } : {}) },
-          "Could not queue another attempt.",
+          "Could not start another attempt.",
         );
         // Report what actually happened rather than what was asked for: with no
         // mode named, the server may have started over.
@@ -70,8 +70,8 @@ function useRetryAction(job: Job) {
           "success",
           next.resume ? "Continuing" : "Starting over",
           next.resume
-            ? "Queued as a new run that picks up the work on disk."
-            : "Queued as a new run in a fresh project directory.",
+            ? "It carries on from the work already done."
+            : "A new attempt, from the beginning.",
         );
         router.push(`/jobs/${next.id}`);
         router.refresh();
@@ -152,7 +152,7 @@ export function RetryActions({
         disabled={
           !availability || (resume ? !resume.available : false) || resumeBlocked || pending !== null
         }
-        title={resumeBlocked ? "Start over to change the aspect." : undefined}
+        title={resumeBlocked ? "Start over to change the shape." : undefined}
         onClick={() => send("resume")}
       >
         {pending !== "resume" && <PlayCircle />}
@@ -187,9 +187,9 @@ export function RetryActions({
           <RunSettings value={draft} onChange={setDraft} />
           <p className="text-[12px] leading-relaxed text-subtle">
             {resumeBlocked
-              ? `The frames on disk are built for ${job.spec.aspect}, so a new aspect means starting over.`
+              ? `The scenes already made are ${job.spec.aspect}, so a new shape means starting over.`
               : changed
-                ? "The agent is told what changed and reworks what no longer fits — a new length retimes the frames."
+                ? "Whatever no longer fits is reworked. A new length changes the timing of the scenes."
                 : `Now: ${formatLength(job.spec.seconds)} · ${job.spec.aspect}. Change anything, then continue or start over.`}
           </p>
         </div>
@@ -229,7 +229,7 @@ export function RetryMenuItem({ job }: { job: Job }) {
       }}
     >
       <PlayCircle />
-      Run this again
+      Try again
     </MenuItem>
   );
 }
@@ -246,10 +246,10 @@ export function RunStopped({ job }: { job: Job }) {
   const cancelled = job.status === "cancelled";
 
   const title = cancelled
-    ? "This run was cancelled"
+    ? "You stopped this one"
     : failure
       ? FAILURE_LABEL[failure.kind]
-      : "This run failed";
+      : "Something went wrong";
 
   return (
     <div
@@ -270,12 +270,12 @@ export function RunStopped({ job }: { job: Job }) {
             {title}
           </p>
           {failure?.stage && (
-            <span className="font-mono text-[11px] text-subtle">
-              at the {failure.stage} stage
+            <span className="text-[12px] text-subtle">
+              while {STAGE_LABEL[failure.stage][1].toLowerCase()}
             </span>
           )}
           {(job.attempt ?? 1) > 1 && (
-            <span className="font-mono text-[11px] text-subtle">
+            <span className="text-[12px] text-subtle">
               attempt {job.attempt}
             </span>
           )}
@@ -284,7 +284,7 @@ export function RunStopped({ job }: { job: Job }) {
         {job.error && (
           <p
             className={cn(
-              "break-words font-mono text-[12px] leading-relaxed",
+              "break-words text-[13px] leading-relaxed",
               cancelled ? "text-muted" : "text-err/85",
             )}
           >
@@ -294,7 +294,7 @@ export function RunStopped({ job }: { job: Job }) {
 
         <p className="text-[12.5px] leading-relaxed text-muted">
           {failure?.hint ??
-            "Continuing picks up the work left in the project directory; starting over builds it again from the prompt."}
+            "Continuing keeps the work already done. Starting over makes it again from your prompt, and costs the same again."}
         </p>
 
         <RetryActions job={job} className="pt-0.5" />

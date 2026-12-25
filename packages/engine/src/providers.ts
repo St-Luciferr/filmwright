@@ -45,7 +45,7 @@ export const PROVIDERS: Record<MediaKind, Provider[]> = {
     {
       id: "kokoro",
       label: "Kokoro (local, on-device)",
-      hint: "Kokoro-82M runs on this machine. Free, offline, 12 voices. The only free TTS left standing.",
+      hint: "Kokoro-82M runs on this machine. Free, offline, 12 voices.",
       network: false,
       recipe: `${HELPER} voice --text "<line as it should be said>" --out assets/voice/01.wav --voice <voiceId> --speed 1.0 --frame 1 --caption "<line as it should read>"
 \`--frame N\` also writes the line's caption word timings into audio_meta.json
@@ -234,6 +234,21 @@ export const VOICES: Record<string, { voices: readonly { id: string; label: stri
 /** Whether any provider offers this voice id. */
 export const knownVoice = (id: string): boolean =>
   Object.values(VOICES).some((v) => v.voices.some((x) => x.id === id));
+
+/** The language a voice speaks: Edge ids say it, Kokoro's begin with a letter for it. */
+export const voiceLanguage = (id: string): string =>
+  /^[a-z]{2}-/.test(id)
+    ? id.slice(0, 2)
+    : (({ a: "en", b: "en", e: "es", f: "fr", j: "ja", z: "zh" }) as Record<string, string>)[id[0] ?? ""] ?? "en";
+
+/** A voice that speaks a language, on this computer when there is one. Null when none does. */
+export function voiceFor(language: string): { voice: string; voiceId: string } | null {
+  for (const [voice, { voices }] of Object.entries(VOICES)) {
+    const found = voices.find((v) => voiceLanguage(v.id) === language.slice(0, 2).toLowerCase());
+    if (found) return { voice, voiceId: found.id };
+  }
+  return null;
+}
 
 /** The label of a voice id, or the id itself. */
 export const voiceLabel = (id: string): string =>

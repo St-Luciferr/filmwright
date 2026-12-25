@@ -9,7 +9,10 @@ import { describePrevious } from "./follow";
 import { syncBriefLength } from "./length";
 import { quietCliLog } from "./cli-log";
 import { createRunClock, type RunClock } from "./clock";
+import { MAX_LIMIT_WAIT_MS, isUsageLimit, resumeAt, waitUntil } from "./limit";
+import { notify } from "./notify";
 import { isOutage, waitOutOutage } from "./outage";
+import { readTitle } from "./title";
 import { buildAgentPrompt, buildBrief, buildRevision } from "./prompt";
 import { missingTools } from "./preflight";
 import { skillsReady } from "./skills";
@@ -33,7 +36,7 @@ import {
   requeueAnswered,
   updateJob,
 } from "./store";
-import { ASPECTS, formatLength, type FailureKind, type Job, type KitSnapshot, type Stage } from "./types";
+import { ASPECTS, formatLength, titleOf, type FailureKind, type Job, type KitSnapshot, type Stage } from "./types";
 import { isFrame, readTimeline } from "./timeline";
 import { designNotes } from "./design";
 import { judgeNotes } from "./judge";
@@ -429,7 +432,7 @@ async function runRenderJob(job: Job): Promise<void> {
     if (restore) {
       await restore();
       await appendEvent(job.id, {
-        kind: "log",
+        kind: "note",
         message: "Put the previous cut back — this project still has a playable video.",
       });
     }
@@ -770,6 +773,8 @@ export async function runJob(job: Job): Promise<void> {
   const abort = new AbortController();
   const log = (message: string) =>
     void appendEvent(job.id, { kind: "log", message });
+  /** Something the person following along should see. */
+  const note = (message: string) => void appendEvent(job.id, { kind: "note", message });
 
   // Set only when the engine has actually run `npm run check` and it passed.
   // It used to be inferred from a regex over the agent's Bash commands and then
@@ -800,6 +805,14 @@ export async function runJob(job: Job): Promise<void> {
   // raise the wrong ceiling is worse than saying nothing.
   let failureKind: FailureKind | undefined;
 
+  /** Tell the page why nothing is happening, or that it is again. */
+  const setWaiting = async (waiting: Job["waiting"]) => {
+    job.waiting = waiting;
+    await updateJob(job.id, (j) => {
+      j.waiting = waiting;
+    });
+  };
+
   const stop = () => {
     if (poller) clearInterval(poller);
     if (steerPoller) clearInterval(steerPoller);
@@ -808,6 +821,8 @@ export async function runJob(job: Job): Promise<void> {
 
   try {
     await clearCancel(job.id);
+    // Left by a worker that died while this job was standing still.
+    if (job.waiting) await setWaiting(undefined);
     if (!job.attempt) {
       job.attempt = 1;
       await updateJob(job.id, (j) => {
@@ -849,7 +864,7 @@ export async function runJob(job: Job): Promise<void> {
     const gone = missingClips(job.spec);
     if (gone.length) {
       await appendEvent(job.id, {
-        kind: "log",
+        kind: "note",
         message: `No longer there: ${gone.join(", ")}. Working from what is already in the project.`,
       });
     }
@@ -877,7 +892,7 @@ export async function runJob(job: Job): Promise<void> {
           "ones, so change it where it no longer fits (frame durations to the new " +
           "length, for one) and keep the rest.";
         await appendEvent(job.id, {
-          kind: "log",
+          kind: "note",
           message: `Settings changed: ${job.settingsChanged.join("; ")}`,
         });
       }
@@ -959,7 +974,7 @@ export async function runJob(job: Job): Promise<void> {
       abort: () => abort.abort(),
       parked: null,
       clock,
-      name: job.slug,
+      name: titleOf(job),
       length: () => job.spec.seconds,
       onLength: (seconds) => {
         job.spec.seconds = seconds;
@@ -1003,6 +1018,13 @@ export async function runJob(job: Job): Promise<void> {
       },
       onStageDone: (stage) => {
         if (stage === "check") checkRan = true;
+        if (stage === "script" && !job.title) {
+          const title = readTitle(projectDir, job.slug);
+          if (title) {
+            job.title = title;
+            void updateJob(job.id, (j) => void (j.title ??= title));
+          }
+        }
       },
       onExtraCost: (stage, usd) => {
         extraCost += usd;
@@ -1015,29 +1037,45 @@ export async function runJob(job: Job): Promise<void> {
     // restart, a timeout) otherwise records nothing at all.
     /** When the connection was lost, while it still is. */
     let lostAt: number | null = null;
+    /** When the plan's usage limit was reached, while it still is. */
+    let limitedAt: number | null = null;
+    const maxUsd = Math.min(job.spec.maxUsd ?? config.maxBudgetUsd, config.maxBudgetUsd);
     const onTurnEnd = async (turn: TurnEnd) => {
       const stage = activeStage;
       const delta = Math.max(0, turn.costUsd - sessionCost);
       sessionCost = Math.max(sessionCost, turn.costUsd);
       if (stage && delta) stageCosts[stage] = (stageCosts[stage] ?? 0) + delta;
       try {
+        if (turn.overBudget) {
+          failureKind = "budget";
+          throw new Error(`Reached the $${maxUsd} spending limit.`);
+        }
+        if (isUsageLimit(turn.text)) {
+          await waitOutLimit(turn.text);
+          return;
+        }
         if (!isOutage(turn.text)) {
           lostAt = null;
+          limitedAt = null;
           await driver.onTurnEnd(turn);
           return;
         }
         // Not the agent's doing, so it costs the stage no attempt and the run
         // no working time.
         lostAt ??= Date.now();
-        log("The connection to the AI was lost. Waiting for it to come back; nothing is lost.");
+        note("The connection to the AI was lost. Waiting for it to come back; nothing is lost.");
         clock?.pause();
-        const back = await waitOutOutage(lostAt, abort.signal).finally(() => clock?.resume());
+        await setWaiting({ for: "connection" });
+        const back = await waitOutOutage(lostAt, abort.signal).finally(() => {
+          clock?.resume();
+          return setWaiting(undefined);
+        });
         if (abort.signal.aborted) return;
         if (!back) {
           failureKind = "agent";
           throw new Error("The connection to the AI did not come back within 3 hours.");
         }
-        log("The connection is back. Carrying on.");
+        note("The connection is back. Carrying on.");
         input.push("The connection dropped and is back. Carry on from where you stopped.");
       } finally {
         // Also when the driver throws (a failed stage, a park): that is
@@ -1047,6 +1085,33 @@ export async function runJob(job: Job): Promise<void> {
           j.stageCosts = { ...stageCosts };
         });
       }
+    };
+
+    /** Stand still until the plan's limit resets, then pick the work up again. */
+    const waitOutLimit = async (text: string) => {
+      limitedAt ??= Date.now();
+      const { at, known } = resumeAt(text);
+      if (at - limitedAt > MAX_LIMIT_WAIT_MS) {
+        failureKind = "limit";
+        throw new Error(text.trim());
+      }
+      const until = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      const when = known ? `It carries on by itself at ${until}.` : `It tries again at ${until}.`;
+      note(`Your Claude plan reached its usage limit, so this video is paused. ${when} Nothing is lost.`);
+      notify({ title: `${titleOf(job)} is paused`, body: `Your Claude plan reached its usage limit. ${when}` });
+      clock?.pause();
+      await setWaiting({ for: "limit", until: new Date(at).toISOString() });
+      const back = await waitUntil(at, abort.signal).finally(() => {
+        clock?.resume();
+        return setWaiting(undefined);
+      });
+      if (!back) return;
+      note("The usage limit has reset. Carrying on.");
+      input.push(
+        "You were cut off by a usage limit, which has reset. Carry on from where you stopped, and " +
+          "finish what you had left to do, including anything you had noted to fix. " +
+          "Start again any helper that was cut off before it finished.",
+      );
     };
 
     const start = await driver.begin();
@@ -1062,6 +1127,8 @@ export async function runJob(job: Job): Promise<void> {
       ? { ok: true, text: "", costUsd: 0, numTurns: 0, sessionId: undefined }
       : await runAuthoringSession({
           projectDir,
+          // What it spent before it parked counts towards the same limit.
+          maxUsd: Math.max(0.05, maxUsd - spentBefore.usd),
           prompt: [
             buildAgentPrompt(
               job.spec,
@@ -1090,8 +1157,10 @@ export async function runJob(job: Job): Promise<void> {
           input,
           onTurnEnd,
           handlers: {
-            onText: (text) =>
-              void appendEvent(job.id, { kind: "log", message: text }),
+            onText: (text) => {
+              // Said better by the note the pause writes.
+              if (!isUsageLimit(text)) void appendEvent(job.id, { kind: "say", message: text });
+            },
             onToolCall: ({ name, summary }) => {
               void appendEvent(job.id, {
                 kind: "tool",
@@ -1127,10 +1196,6 @@ export async function runJob(job: Job): Promise<void> {
         (breakdown ? `. By stage: ${breakdown}` : ""),
       data: { costUsd: totalCost, numTurns: session.numTurns, stageCosts },
     });
-    if (session.text) {
-      await appendEvent(job.id, { kind: "log", message: session.text });
-    }
-
     // The plan renders as its last stage, so normally there is nothing to do
     // here. The mp4 that was already on disk does not count: a resumed run
     // whose session dies without rendering would otherwise find the previous
@@ -1222,14 +1287,14 @@ export async function runJob(job: Job): Promise<void> {
         j.failure = undefined;
       });
       await appendEvent(job.id, {
-        kind: "log",
+        kind: "note",
         message:
           "Parked awaiting your answer — the worker has moved on. " +
           "Answering on the job page continues this run from where it stopped.",
       });
       // The answer may have landed while this was being written.
       if (await requeueAnswered(job.id)) {
-        await appendEvent(job.id, { kind: "log", message: "Your answer arrived — continuing." });
+        await appendEvent(job.id, { kind: "note", message: "Your answer arrived — continuing." });
       }
       return;
     }

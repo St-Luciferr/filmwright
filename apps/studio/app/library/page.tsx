@@ -18,7 +18,7 @@ export default async function LibraryPage() {
       <EmptyState
         icon={Film}
         title="The library is empty"
-        description="Every video you generate lands here, alongside any HyperFrames projects adopted with `npm run seed`."
+        description="Every video you make lands here."
         action={
           <Button asChild variant="primary">
             <Link href="/new">

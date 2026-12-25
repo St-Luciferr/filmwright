@@ -14,7 +14,7 @@ import { ToastProvider } from "@/components/ui/toast";
 function useSectionTitle() {
   const pathname = usePathname();
   if (/^\/jobs\/[^/]+\/edit$/.test(pathname)) return "Editor";
-  if (pathname.startsWith("/jobs/")) return "Job";
+  if (pathname.startsWith("/jobs/")) return "Video";
   if (pathname === "/new") return "New video";
   return NAV.find((n) => isActive(pathname, n.href, n.exact))?.label ?? "filmwright";
 }
@@ -40,11 +40,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NavLinks />
             <div className="mt-auto space-y-3 px-1.5 pt-4">
               <WorkerPill />
-              <p className="font-mono text-[10px] leading-relaxed text-subtle">
-                free media only — no paid
-                <br />
-                credentials anywhere
-              </p>
             </div>
           </aside>
 

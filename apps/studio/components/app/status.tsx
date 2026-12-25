@@ -1,4 +1,4 @@
-import type { FailureKind, Job, JobStatus } from "@filmwright/engine/types";
+import type { FailureKind, Job, JobStatus, Stage } from "@filmwright/engine/types";
 import { Badge } from "@/components/ui/badge";
 
 /**
@@ -14,7 +14,7 @@ export const STATUS_META: Record<
   { label: string; tone: "neutral" | "accent" | "info" | "warn" | "err"; live?: boolean }
 > = {
   queued: { label: "queued", tone: "info", live: true },
-  running: { label: "running", tone: "info", live: true },
+  running: { label: "in progress", tone: "info", live: true },
   "awaiting-input": { label: "needs you", tone: "warn" },
   succeeded: { label: "done", tone: "accent" },
   failed: { label: "failed", tone: "err" },
@@ -29,15 +29,16 @@ export const STATUS_META: Record<
  * someone would use themselves. "budget" is a field name, not a sentence.
  */
 export const FAILURE_LABEL: Record<FailureKind, string> = {
-  budget: "Budget ceiling reached",
+  budget: "Spending limit reached",
+  limit: "Claude usage limit reached",
   timeout: "Ran out of time",
-  worker: "The worker stopped mid-run",
+  worker: "Interrupted part-way",
   scaffold: "The project could not be created",
   render: "The render failed",
-  "missing-project": "The project directory is gone",
+  "missing-project": "Its project folder is gone",
   "missing-clip": "An attached video has moved",
-  agent: "The authoring session ended early",
-  unknown: "This run failed",
+  agent: "The AI stopped early",
+  unknown: "Something went wrong",
 };
 
 export function StatusBadge({
@@ -55,6 +56,34 @@ export function StatusBadge({
   );
 }
 
+/** The steps of a run, in words for the person waiting: the thing, and the doing of it. */
+export const STAGE_LABEL: Record<Stage, [name: string, doing: string]> = {
+  scaffold: ["Set-up", "Setting up"],
+  brief: ["Brief", "Reading your brief"],
+  script: ["Script", "Writing the script"],
+  storyboard: ["Storyboard", "Planning the storyboard"],
+  media: ["Voice, music and pictures", "Getting the voice, music and pictures"],
+  frames: ["Scenes", "Making the scenes"],
+  check: ["Quality check", "Checking the quality"],
+  render: ["Final video", "Rendering the final video"],
+};
+
+/** "4/10 frames" as "4 of 10". Other details name files or tools. */
+export const stageDetail = (detail?: string): string | null => {
+  const m = detail?.match(/^(\d+)\/(\d+)/);
+  return m ? `${m[1]} of ${m[2]}` : null;
+};
+
+/** Why a run is standing still, or null when it is not. */
+export function pausedFor(job: Job): string | null {
+  if (job.status !== "running" || !job.waiting) return null;
+  if (job.waiting.for === "connection") return "Waiting for the internet connection";
+  const until = job.waiting.until
+    ? ` until ${new Date(job.waiting.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : "";
+  return `Paused${until}: Claude usage limit`;
+}
+
 /** Fraction of the pipeline that is complete, for progress bars. */
 export function stageProgress(job: Job): number {
   if (!job.stages.length) return 0;
@@ -65,6 +94,9 @@ export function stageProgress(job: Job): number {
 /** The stage a live job is currently on, with its detail line if it has one. */
 export function activeStage(job: Job): string | null {
   const active = job.stages.find((s) => s.status === "active");
+  const paused = pausedFor(job);
+  if (paused) return paused;
   if (!active) return null;
-  return active.detail ? `${active.stage} — ${active.detail}` : active.stage;
+  const detail = stageDetail(active.detail);
+  return STAGE_LABEL[active.stage][1] + (detail ? ` (${detail})` : "");
 }

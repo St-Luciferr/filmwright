@@ -1,7 +1,7 @@
 "use client";
 
 import type { Job } from "@filmwright/engine/types";
-import { WORKFLOWS, WORKFLOW_INFO, formatLength } from "@filmwright/engine/types";
+import { WORKFLOWS, WORKFLOW_INFO, formatLength, titleOf } from "@filmwright/engine/types";
 import {
   ChevronDown,
   LayoutGrid,
@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import { DeleteProjectDialog } from "@/components/app/delete-project";
+import { Ago } from "@/components/app/ago";
 import { RetryMenuItem } from "@/components/app/retry";
 import { StatusBadge } from "@/components/app/status";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TBody, TD, TH, THead, TR, Table, TableWrap } from "@/components/ui/table";
-import { duration, jobDuration, money, relative } from "@/lib/format";
+import { duration, jobDuration, money } from "@/lib/format";
 import { groupByProject, type Project } from "@/lib/projects";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +73,7 @@ export function LibraryView({ jobs }: { jobs: Job[] }) {
         // Search every version: a phrase from the original prompt should still
         // find a project whose latest revision reworded it.
         const haystack = project.versions
-          .map((j) => `${j.slug} ${j.spec.prompt} ${j.spec.audience ?? ""}`)
+          .map((j) => `${titleOf(j)} ${j.slug} ${j.spec.prompt} ${j.spec.audience ?? ""}`)
           .join(" ");
         if (!haystack.toLowerCase().includes(needle)) return false;
       }
@@ -116,8 +117,8 @@ export function LibraryView({ jobs }: { jobs: Job[] }) {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search slug, prompt or audience…"
-            aria-label="Search projects"
+            placeholder="Search your videos…"
+            aria-label="Search videos"
             className="pl-9"
           />
         </div>
@@ -187,9 +188,8 @@ export function LibraryView({ jobs }: { jobs: Job[] }) {
 
       <div className="flex items-center gap-2 text-[12px] text-subtle">
         <span className="tabular">
-          {filtered.length} of {projects.length} project
-          {projects.length === 1 ? "" : "s"}
-          <span className="text-subtle/70"> · {jobs.length} runs</span>
+          {filtering ? `${filtered.length} of ` : ""}
+          {projects.length} video{projects.length === 1 ? "" : "s"}
         </span>
         {filtering && (
           <button
@@ -205,7 +205,7 @@ export function LibraryView({ jobs }: { jobs: Job[] }) {
       {!filtered.length ? (
         <EmptyState
           icon={Search}
-          title="No projects match"
+          title="No videos match"
           description="Try a broader search, or clear the filters to see everything."
           action={
             filtering ? (
@@ -226,7 +226,7 @@ export function LibraryView({ jobs }: { jobs: Job[] }) {
           <Table>
             <THead>
               <tr>
-                <TH>Project</TH>
+                <TH>Video</TH>
                 <TH>Status</TH>
                 <TH align="right">Versions</TH>
                 <TH align="right">Spent</TH>
@@ -287,12 +287,12 @@ function VersionList({ project }: { project: Project }) {
             </span>
             <span className="min-w-0 flex-1 truncate text-[12px] text-subtle">
               {v.kind === "render"
-                ? (v.renderReason ?? "re-render")
+                ? (v.renderReason ?? "rendered again")
                 : v.appliedNotes?.length
                   ? `${v.appliedNotes.length} change${v.appliedNotes.length === 1 ? "" : "s"}`
                   : v.resume
-                    ? "resumed"
-                    : "first run"}
+                    ? "continued"
+                    : "first version"}
             </span>
             <span className="tabular shrink-0 text-[11px] text-subtle">
               {money(v.costUsd)}
@@ -347,14 +347,14 @@ function ProjectCard({ project }: { project: Project }) {
       <div className="flex min-w-0 flex-1 flex-col p-3.5">
         <div className="flex items-start gap-2">
           <Link href={`/jobs/${head.id}`} className="min-w-0 flex-1">
-            <span className="block truncate font-mono text-[13px] text-fg">
-              {project.slug}
+            <span className="block truncate text-[13.5px] font-medium text-fg">
+              {titleOf(project.latest)}
             </span>
           </Link>
           <Menu>
             <MenuTrigger asChild>
               <button
-                aria-label={`Actions for ${project.slug}`}
+                aria-label={`Actions for ${titleOf(project.latest)}`}
                 className="-mr-1 -mt-0.5 shrink-0 rounded p-1 text-subtle transition-colors hover:bg-overlay hover:text-fg"
               >
                 <MoreHorizontal className="size-4" />
@@ -362,7 +362,7 @@ function ProjectCard({ project }: { project: Project }) {
             </MenuTrigger>
             <MenuContent>
               <MenuItem asChild>
-                <Link href={`/jobs/${head.id}`}>Open latest render</Link>
+                <Link href={`/jobs/${head.id}`}>Open it</Link>
               </MenuItem>
               {STOPPED.has(latest.status) && <RetryMenuItem job={latest} />}
               {multi && (
@@ -375,7 +375,7 @@ function ProjectCard({ project }: { project: Project }) {
                 trigger={
                   <MenuItem danger onSelect={(e) => e.preventDefault()}>
                     <Trash2 />
-                    Delete project…
+                    Delete video…
                   </MenuItem>
                 }
               />
@@ -393,7 +393,7 @@ function ProjectCard({ project }: { project: Project }) {
           <span>{latest.spec.aspect}</span>
           <span aria-hidden>·</span>
           <span>{money(project.totalCostUsd)}</span>
-          <span className="ml-auto">{relative(project.updatedAt)}</span>
+          <span className="ml-auto"><Ago iso={project.updatedAt} /></span>
         </div>
 
         {multi && (
@@ -439,8 +439,8 @@ function ProjectRow({ project }: { project: Project }) {
               <span className="w-4 shrink-0" />
             )}
             <Link href={`/jobs/${project.head.id}`} className="block min-w-0">
-              <span className="font-mono text-[13px] text-fg hover:text-accent">
-                {project.slug}
+              <span className="text-[13.5px] font-medium text-fg hover:text-accent">
+                {titleOf(project.latest)}
               </span>
               <span className="mt-0.5 block max-w-md truncate text-[12px] text-subtle">
                 {project.latest.spec.prompt}
@@ -458,14 +458,14 @@ function ProjectRow({ project }: { project: Project }) {
           {money(project.totalCostUsd)}
         </TD>
         <TD align="right" className="text-[12px] text-subtle">
-          {relative(project.updatedAt)}
+          <Ago iso={project.updatedAt} />
         </TD>
         <TD align="right">
           <DeleteProjectDialog
             project={project}
             trigger={
               <button
-                aria-label={`Delete ${project.slug}`}
+                aria-label={`Delete ${titleOf(project.latest)}`}
                 className="rounded p-1 text-subtle transition-colors hover:bg-err-dim hover:text-err"
               >
                 <Trash2 className="size-3.5" />
@@ -484,12 +484,12 @@ function ProjectRow({ project }: { project: Project }) {
                 </span>
                 <span className="text-[12px] text-subtle">
                   {v.kind === "render"
-                    ? (v.renderReason ?? "re-render")
+                    ? (v.renderReason ?? "rendered again")
                     : v.appliedNotes?.length
                       ? `${v.appliedNotes.length} change${v.appliedNotes.length === 1 ? "" : "s"}`
                       : v.resume
-                        ? "resumed"
-                        : "first run"}
+                        ? "continued"
+                        : "first version"}
                 </span>
               </Link>
             </TD>
@@ -503,7 +503,7 @@ function ProjectRow({ project }: { project: Project }) {
               {money(v.costUsd)}
             </TD>
             <TD align="right" className="text-[12px] text-subtle">
-              {relative(v.finishedAt ?? v.createdAt)}
+              <Ago iso={v.finishedAt ?? v.createdAt} />
             </TD>
             <TD />
           </TR>

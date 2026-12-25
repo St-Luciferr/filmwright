@@ -1,14 +1,15 @@
 "use client";
 
-import { Loader2, SendHorizontal } from "lucide-react";
+import { SendHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { JobEvent } from "@filmwright/engine/types";
+import type { Job, JobEvent } from "@filmwright/engine/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { postJson } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Story } from "./story";
 
 /**
  * Turn a raw tool call into something a person can skim.
@@ -69,6 +70,8 @@ export function describeTool(message: string): { verb: string; detail: string } 
 
 const ICON: Record<JobEvent["kind"], string> = {
   log: "·",
+  say: "“",
+  note: "i",
   tool: "›",
   stage: "◆",
   error: "✘",
@@ -92,18 +95,8 @@ const KIND_STYLE: Partial<Record<JobEvent["kind"], string>> = {
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour12: false });
 
-/** Events worth reading if you are following along rather than debugging. */
-const STORY: JobEvent["kind"][] = [
-  "log",
-  "stage",
-  "error",
-  "usage",
-  "ask",
-  "answer",
-  "steer",
-];
-
-function useStickyScroll(dep: unknown) {
+/** Follow the end while a run is live, unless the reader scrolled away. A finished one is read from the top. */
+function useStickyScroll(dep: unknown, follow: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -119,20 +112,25 @@ function useStickyScroll(dep: unknown) {
 
   useEffect(() => {
     const el = ref.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [dep]);
+    if (el && follow && stick.current) el.scrollTop = el.scrollHeight;
+  }, [dep, follow]);
 
   return ref;
 }
 
 export function Activity({
-  jobId,
+  job,
+  versions,
   events,
+  loaded,
   live,
   canSteer,
 }: {
-  jobId: string;
+  job: Job;
+  versions: Job[];
   events: JobEvent[];
+  /** Whether its story so far has arrived. */
+  loaded: boolean;
   live: boolean;
   canSteer: boolean;
 }) {
@@ -141,11 +139,10 @@ export function Activity({
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
 
-  const shown = everything ? events : events.filter((e) => STORY.includes(e.kind));
-  const listRef = useStickyScroll(shown.length);
+  const listRef = useStickyScroll(`${everything}:${events.length}`, live);
 
-  // In story view the tool firehose is hidden, so surface the most recent one
-  // as a single live line — otherwise long silent stretches look like a hang.
+  // The story leaves tool calls out, so it ends with the latest one while the run
+  // is live — otherwise long silent stretches look like a hang.
   const lastTool = [...events].reverse().find((e) => e.kind === "tool");
   const current = lastTool ? describeTool(lastTool.message) : null;
 
@@ -155,7 +152,7 @@ export function Activity({
     setSending(true);
     try {
       await postJson(
-        `/api/jobs/${jobId}/steer`,
+        `/api/jobs/${job.id}/steer`,
         { text: note },
         "The studio would not take that note.",
       );
@@ -185,31 +182,35 @@ export function Activity({
             <TabsTrigger value="all">Everything</TabsTrigger>
           </TabsList>
         </Tabs>
-        <span className="tabular text-[12px] text-subtle">
-          {shown.length} event{shown.length === 1 ? "" : "s"}
-        </span>
-      </div>
-
-      {live && current && !everything && (
-        <div className="mb-2 flex items-center gap-2 rounded-control border border-info/25 bg-info-dim/40 px-3 py-2 text-[13px] text-info">
-          <Loader2 className="size-3.5 shrink-0 animate-spin" />
-          <span className="truncate">
-            {current.verb}
-            {current.detail && <b className="font-medium text-fg"> {current.detail}</b>}
+        {everything && (
+          <span className="tabular text-[12px] text-subtle">
+            {events.length} line{events.length === 1 ? "" : "s"}, as they were recorded
           </span>
-        </div>
-      )}
+        )}
+      </div>
 
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto rounded-control border border-line bg-inset p-2 font-mono text-[12px] leading-relaxed"
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto rounded-control border border-line bg-inset",
+          everything ? "p-2 font-mono text-[12px] leading-relaxed" : "p-4",
+        )}
       >
-        {shown.length === 0 && (
+        {!everything && (
+          <Story
+            job={job}
+            events={events}
+            versions={versions}
+            loaded={loaded}
+            working={live ? (current ? `${current.verb} ${current.detail}`.trim() : "Waiting to start…") : null}
+          />
+        )}
+        {everything && events.length === 0 && (
           <p className="px-2 py-8 text-center font-sans text-[13px] text-subtle">
             {live ? "Waiting for the worker…" : "Nothing recorded."}
           </p>
         )}
-        {shown.map((e, i) => {
+        {everything && events.map((e, i) => {
           const tool = e.kind === "tool" ? describeTool(e.message) : null;
           return (
             <div
@@ -243,7 +244,7 @@ export function Activity({
           <Input
             value={note}
             onChange={(ev) => setNote(ev.target.value)}
-            placeholder="Send a note to the run — e.g. “make beat 3 land harder”"
+            placeholder="Tell it something while it works, such as “use warmer colours”"
             aria-label="Note to the running job"
           />
           <Button

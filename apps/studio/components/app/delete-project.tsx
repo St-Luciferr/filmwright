@@ -1,5 +1,6 @@
 "use client";
 
+import { titleOf } from "@filmwright/engine/types";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -51,7 +52,7 @@ export function DeleteProjectDialog({
       );
       toast.push(
         "success",
-        `Deleted ${project.slug}`,
+        `Deleted ${titleOf(project.latest)}`,
         removeFiles
           ? `${data.jobs} run${data.jobs === 1 ? "" : "s"} and the project files`
           : `${data.jobs} run${data.jobs === 1 ? "" : "s"} — files kept on disk`,
@@ -77,27 +78,27 @@ export function DeleteProjectDialog({
         )}
       </DialogTrigger>
       <DialogContent
-        title={`Delete ${project.slug}?`}
+        title={`Delete ${titleOf(project.latest)}?`}
         description={
           project.versions.length === 1
-            ? "This removes one run."
-            : `This removes all ${project.versions.length} runs of this project.`
+            ? "This removes it from your library."
+            : `This removes all ${project.versions.length} of its versions from your library.`
         }
       >
         <div className="space-y-3 p-5">
           {live ? (
-            <ErrorBox title={`A run is ${live.status}`}>
-              Cancel it before deleting this project.
+            <ErrorBox title={"It is still being made"}>
+              Stop it before deleting this video.
             </ErrorBox>
           ) : (
             <>
               <dl className="rounded-control border border-line bg-inset px-3 py-2.5 text-[12.5px]">
                 <div className="flex justify-between gap-3">
-                  <dt className="text-subtle">Runs</dt>
+                  <dt className="text-subtle">Versions</dt>
                   <dd className="tabular font-mono">{project.versions.length}</dd>
                 </div>
                 <div className="mt-1 flex justify-between gap-3">
-                  <dt className="text-subtle">Renders</dt>
+                  <dt className="text-subtle">Finished videos</dt>
                   <dd className="tabular font-mono">{project.renderCount}</dd>
                 </div>
                 <div className="mt-1 flex justify-between gap-3">
@@ -105,7 +106,7 @@ export function DeleteProjectDialog({
                   <dd className="tabular font-mono">{money(project.totalCostUsd)}</dd>
                 </div>
                 <div className="mt-1 flex justify-between gap-3">
-                  <dt className="text-subtle">Directory</dt>
+                  <dt className="text-subtle">Folder</dt>
                   <dd className="truncate font-mono">{project.dir}</dd>
                 </div>
               </dl>
@@ -115,7 +116,7 @@ export function DeleteProjectDialog({
                 description={
                   isExample
                     ? "This project was adopted, not generated here. Its compositions and assets are hand-authored and cannot be regenerated."
-                    : "Removes the compositions, captured assets and renders. The video cannot be recovered."
+                    : "Removes the finished videos and everything they were made from. This cannot be undone."
                 }
                 checked={removeFiles}
                 onChange={(e) => setRemoveFiles(e.target.checked)}

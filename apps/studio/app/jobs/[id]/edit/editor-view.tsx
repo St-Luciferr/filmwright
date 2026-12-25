@@ -1,6 +1,6 @@
 "use client";
 
-import type { Job } from "@filmwright/engine/types";
+import { titleOf, type Job } from "@filmwright/engine/types";
 import { ArrowLeft, Loader2, SquareCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,7 +105,7 @@ export function EditorView({ job }: { job: Job }) {
             Back
           </Link>
         </Button>
-        <span className="truncate font-mono text-[13px] text-fg">{job.slug}</span>
+        <span className="truncate text-[13.5px] font-medium text-fg">{titleOf(job)}</span>
         {atGate && <Badge tone="warn">pre-render review</Badge>}
         <span className="hidden text-[12px] text-subtle md:inline">
           Changes save as you make them.{" "}
@@ -160,7 +160,7 @@ export function EditorView({ job }: { job: Job }) {
       {phase.kind === "open" && (
         <iframe
           src={phase.url}
-          title={`Timeline editor — ${job.slug}`}
+          title={`Timeline editor — ${titleOf(job)}`}
           className="min-h-0 w-full flex-1 border-0 bg-base"
           allow="clipboard-read; clipboard-write; fullscreen"
         />

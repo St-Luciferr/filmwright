@@ -44,16 +44,22 @@ Every render is kept. When a revision re-renders, the previous MP4 moves into
 `renders/history/` and the job that produced it is repointed at that file — so
 each version still plays from its own page.
 
-A **Versions** panel lists them:
+A **Versions** panel lists them, and the [story](03-while-it-runs.md#the-story) shows what
+each was asked for:
 
 ```
-v1   Aug 25, 02:13
-v2   Aug 25, 21:40    1 change
-v3   Aug 25, 23:07    1 change   ← current
+Version 1   Aug 25, 02:13   The first one
+Version 2   Aug 25, 21:40   Make the logo bigger
+Version 3   Aug 25, 23:07   At 4.0s: slower    ← current
 ```
 
 Nothing is overwritten and nothing is lost, so you can always go back and
 compare.
+
+## Naming it
+
+A video takes its name from its script. Press the pencil beside the name to change it; all
+its versions follow.
 
 ## Fixing a caption
 
@@ -95,6 +101,8 @@ hand, the note wins.
 
 The **Publish** tab on a finished video has what goes out with it:
 
+- **Before you post** — shown when something in the video needs a credit, ready to copy, or
+  has a licence that limits its use, such as MusicGen music.
 - **Cover** — a frame of the video at full size. Type a second to choose another.
 - **Post** — a title, caption and hashtags written from the script. A model call of a cent
   or two, made only when you press the button.

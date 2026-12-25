@@ -3,7 +3,7 @@
 import {
   Activity,
   FolderOpen,
-  LayoutDashboard,
+  House,
   Palette,
   Settings,
 } from "lucide-react";
@@ -21,7 +21,7 @@ type NavItem = {
 };
 
 export const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/", label: "Home", icon: House, exact: true },
   { href: "/library", label: "Library", icon: FolderOpen },
   { href: "/kits", label: "Brand kits", icon: Palette },
   { href: "/health", label: "Health", icon: Activity },

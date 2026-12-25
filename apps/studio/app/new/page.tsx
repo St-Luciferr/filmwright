@@ -34,7 +34,7 @@ export default async function NewVideoPage({
       kits={kits}
       initialKit={kit?.id ?? null}
       start={from?.spec ?? kit?.defaults ?? null}
-      previous={from && query.follow ? { id: from.id, slug: from.slug } : null}
+      previous={from && query.follow ? { id: from.id, slug: from.slug, title: from.title } : null}
       samples={samplesFrom(jobs)}
       attachByPath={config.attachByPath}
       hasBlender={blenderInstalled()}

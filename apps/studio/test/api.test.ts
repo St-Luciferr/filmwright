@@ -78,7 +78,7 @@ describe("api", () => {
     });
     const err = await rejection(api("/api/x"));
     expect(err.status).toBe(0);
-    expect(err.message).toContain("is it still running?");
+    expect(err.message).toContain("still running");
     expect(err.message).toContain("Failed to fetch");
   });
 

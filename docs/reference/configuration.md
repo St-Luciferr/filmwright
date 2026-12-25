@@ -28,7 +28,7 @@ overrides for one run. Values are parsed in `packages/engine/src/config.ts`.
 | `FILMWRIGHT_WORKER_CONCURRENCY` | `8` | How many frame workers run at once. Lower it if you hit rate limits. Passed to the SDK as `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`; spawn depth is fixed at 1. |
 | `FILMWRIGHT_WORKER_MAX_TURNS` | `40` | Turn cap for one worker. A frame that needs more is stuck. |
 | `FILMWRIGHT_SKILLS_DIR` | `~/.claude/skills` | Where the HyperFrames skills live. |
-| `FILMWRIGHT_MAX_BUDGET_USD` | `25` | Hard per-run ceiling, enforced by the SDK. See [costs](../operations/costs.md). |
+| `FILMWRIGHT_MAX_BUDGET_USD` | `25` | Hard per-run ceiling, enforced by the SDK. A video can set a lower one (`maxUsd`). See [costs](../operations/costs.md). |
 | `FILMWRIGHT_TIMEOUT_MINUTES` | `90` | Hard per-run ceiling on working time. Aborts the session. Time spent waiting for a person's answer is not counted ([ADR-0018](../adr/0018-spend-time-only-on-what-changed.md)). |
 | `FILMWRIGHT_AUTO_CONTINUE` | `0` | How many times the worker may continue a failed run by itself, reusing the work on disk. Off by default — each attempt costs money. Never applied to a budget or timeout stop, which would hit the same ceiling again, nor to a failure that left nothing on disk. |
 

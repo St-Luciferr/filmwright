@@ -1,6 +1,14 @@
 "use client";
 
-import { formatLength, type Job, type JobEvent } from "@filmwright/engine/types";
+import {
+  SHAPE_LABEL,
+  WORKFLOW_INFO,
+  formatLength,
+  titleOf,
+  voiceLabel,
+  type Job,
+  type JobEvent,
+} from "@filmwright/engine/types";
 import {
   ArrowLeft,
   Check,
@@ -9,6 +17,7 @@ import {
   Link2,
   Loader2,
   MoreHorizontal,
+  PauseCircle,
   Square,
   Trash2,
 } from "lucide-react";
@@ -17,7 +26,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArtifactView } from "@/components/app/artifact-view";
 import { RunStopped } from "@/components/app/retry";
-import { StatusBadge, stageProgress } from "@/components/app/status";
+import { Ago } from "@/components/app/ago";
+import { STAGE_LABEL, StatusBadge, activeStage, pausedFor, stageDetail, stageProgress } from "@/components/app/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,7 +43,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { api, postJson } from "@/lib/api";
-import { duration, jobDuration, money, relative } from "@/lib/format";
+import { duration, jobDuration, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Activity } from "./activity";
 import { Captions } from "./captions";
@@ -42,21 +52,25 @@ import { HandEdit } from "./hand-edit";
 import { Publish } from "./publish";
 import { Review, Versions } from "./review";
 import { Storyboard } from "./storyboard";
+import { VideoTitle } from "./title";
 
 const LIVE = new Set(["running", "queued"]);
 
 /** The documents a run generates, in the order it writes them. */
-const DOCUMENTS = ["BRIEF.md", "SCRIPT.md", "STORYBOARD.md"];
+const DOCUMENTS = { "SCRIPT.md": "Script", "STORYBOARD.md": "Storyboard", "BRIEF.md": "Brief" } as const;
 
 export function JobLive({
   initial,
   versions,
   captionCount,
+  usualMs,
 }: {
   initial: Job;
   versions: Job[];
   /** Cues found in the project directory, so the tab only appears when there are some. */
   captionCount: number;
+  /** How long videos of this length usually take, when enough have been made to say. */
+  usualMs: number | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -69,6 +83,7 @@ export function JobLive({
   }, [initial]);
 
   const [events, setEvents] = useState<JobEvent[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const isLive = LIVE.has(job.status);
   const parked = job.status === "awaiting-input";
@@ -88,7 +103,8 @@ export function JobLive({
           setEvents(d.events ?? []);
           if (d.job) setJob(d.job);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setLoaded(true));
       return;
     }
 
@@ -104,6 +120,7 @@ export function JobLive({
       if (first) setEvents(batch);
       else if (batch.length) setEvents((prev) => [...prev, ...batch]);
       first = false;
+      setLoaded(true);
     };
     // `onerror` is left alone: the browser reconnects by itself. Closing here
     // froze the page on any blip, such as the dev server restarting.
@@ -113,9 +130,10 @@ export function JobLive({
   // A run waiting on a decision says so in the tab, where it can be seen from
   // another one. Set again on every update, because Next writes the page's own
   // title after this has mounted.
+  const paused = pausedFor(job);
   const waiting = Boolean(job.pending) && held;
   useEffect(() => {
-    document.title = waiting ? `● Needs you — ${job.slug}` : `${job.slug} · filmwright`;
+    document.title = waiting ? `● Needs you — ${titleOf(job)}` : `${titleOf(job)} · filmwright`;
   }, [waiting, job]);
 
   /** For when the site has changed: same steps, same cut, new footage. */
@@ -138,11 +156,11 @@ export function JobLive({
       await postJson(
         `/api/jobs/${job.id}/cancel`,
         undefined,
-        "The studio would not cancel this run.",
+        "The studio would not stop it.",
       );
-      toast.push("info", "Cancelling", "The run stops after its current step.");
+      toast.push("info", "Stopping", "It stops after its current step. What it has made so far is kept.");
     } catch (err) {
-      toast.push("error", "Could not cancel", err instanceof Error ? err.message : String(err));
+      toast.push("error", "Could not stop it", err instanceof Error ? err.message : String(err));
     } finally {
       setCancelling(false);
     }
@@ -150,7 +168,7 @@ export function JobLive({
 
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [viewing, setViewing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<keyof typeof DOCUMENTS | null>(null);
 
   async function remove() {
     setDeleting(true);
@@ -159,7 +177,7 @@ export function JobLive({
         method: "DELETE",
         fallback: "Could not delete this run.",
       });
-      toast.push("success", "Run deleted", "The project's files were left on disk.");
+      toast.push("success", "Version deleted", "The video's files were left on disk.");
       setConfirmDelete(false);
       router.push("/library");
       router.refresh();
@@ -190,16 +208,15 @@ export function JobLive({
             <ArrowLeft />
           </Link>
         </Button>
-        <h2 className="truncate font-mono text-[15px] font-medium">{job.slug}</h2>
+        <VideoTitle job={job} onJob={setJob} />
         <StatusBadge status={job.status} />
-        {(job.version ?? 1) > 1 && <Badge>v{job.version}</Badge>}
-        {job.interactive && <Badge tone="info">interactive</Badge>}
+        {(job.version ?? 1) > 1 && <Badge>version {job.version}</Badge>}
 
         <div className="ml-auto flex items-center gap-2">
           {held && (
             <Button variant="danger" size="sm" loading={cancelling} onClick={cancel}>
               {!cancelling && <Square />}
-              {parked ? "Abandon run" : "Cancel run"}
+              {parked ? "Give up on it" : "Stop"}
             </Button>
           )}
           {job.videoPath && (
@@ -217,15 +234,15 @@ export function JobLive({
               </Button>
             </MenuTrigger>
             <MenuContent>
-              {DOCUMENTS.map((file) => (
+              {Object.entries(DOCUMENTS).map(([file, label]) => (
                 <MenuItem
                   key={file}
                   onSelect={(e) => {
                     e.preventDefault();
-                    setViewing(file);
+                    setViewing(file as keyof typeof DOCUMENTS);
                   }}
                 >
-                  View {file}
+                  Read the {label.toLowerCase()}
                 </MenuItem>
               ))}
               <MenuSeparator />
@@ -251,7 +268,7 @@ export function JobLive({
                   toast.push("success", "Copied", job.projectDir);
                 }}
               >
-                Copy project path
+                Copy its folder
               </MenuItem>
               <MenuSeparator />
               <MenuItem
@@ -263,7 +280,7 @@ export function JobLive({
                 }}
               >
                 <Trash2 />
-                {held ? "Cancel before deleting" : "Delete this run…"}
+                {held ? "Stop it before deleting" : "Delete this version…"}
               </MenuItem>
             </MenuContent>
           </Menu>
@@ -272,8 +289,8 @@ export function JobLive({
 
       <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
         <DialogContent
-          title={viewing ?? ""}
-          description={job.projectDir}
+          title={viewing ? DOCUMENTS[viewing] : ""}
+          description={titleOf(job)}
           className="max-w-3xl"
         >
           <div className="max-h-[70vh] overflow-auto px-5 py-4">
@@ -287,24 +304,24 @@ export function JobLive({
           <span className="hidden" />
         </DialogTrigger>
         <DialogContent
-          title={`Delete v${job.version ?? 1} of ${job.slug}?`}
-          description="Removes this run's record and its activity log."
+          title={`Delete version ${job.version ?? 1} of ${titleOf(job)}?`}
+          description="Removes this version from the library, with its story."
         >
           <div className="space-y-3 p-5">
             <p className="text-[13px] leading-relaxed text-muted">
-              The project&apos;s files stay in{" "}
+              The video&apos;s files stay in{" "}
               <code className="rounded bg-overlay px-1.5 py-0.5 font-mono text-[11px]">
                 {job.projectDir}
               </code>
               , so other versions keep working. To remove the files as well,
-              delete the whole project from the library.
+              delete the whole video from the library.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
                 Cancel
               </Button>
               <Button variant="danger" loading={deleting} onClick={remove}>
-                Delete run
+                Delete version
               </Button>
             </div>
           </div>
@@ -312,7 +329,36 @@ export function JobLive({
       </Dialog>
 
       {isLive && (
-        <Progress value={stageProgress(job)} tone="info" />
+        <div className="space-y-2">
+          <Progress value={stageProgress(job)} tone="info" />
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12.5px] text-subtle">
+            <span className="text-muted">
+              {paused ? "" : job.status === "queued" ? "Waiting for its turn" : (activeStage(job) ?? "Starting")}
+            </span>
+            {job.startedAt && (
+              <span className="tabular" suppressHydrationWarning>
+                {duration(Math.floor((jobDuration(job) ?? 0) / 60_000) * 60_000 || undefined).replace("—", "under a minute")} so far
+                {usualMs !== null && job.kind !== "render" && (job.version ?? 1) === 1
+                  ? ` · usually about ${duration(Math.round(usualMs / 60_000) * 60_000)}`
+                  : ""}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {paused && (
+        <div className="flex items-start gap-3 rounded-card border border-warn/30 bg-warn-dim/25 px-4 py-3 text-[13px]">
+          <PauseCircle className="mt-0.5 size-4 shrink-0 text-warn" />
+          <div>
+            <p className="font-medium text-fg" suppressHydrationWarning>{paused}</p>
+            <p className="mt-0.5 leading-relaxed text-muted">
+              {job.waiting?.for === "limit"
+                ? "It carries on by itself once the limit resets, so there is nothing to do. Keep this computer and filmwright running."
+                : "It carries on by itself when the connection is back. Nothing is lost."}
+            </p>
+          </div>
+        </div>
       )}
 
       {/* Only while something can still act on the answer. A settled run keeps
@@ -329,16 +375,16 @@ export function JobLive({
           <Tabs defaultValue={edited && editable ? "edit" : finished && job.videoPath ? "preview" : "activity"}>
             <TabsList className="mb-3">
               {job.videoPath && <TabsTrigger value="preview">Preview</TabsTrigger>}
-              {finished && job.videoPath && <TabsTrigger value="publish">Publish</TabsTrigger>}
-              {framesDone && <TabsTrigger value="frames">Frames</TabsTrigger>}
+              <TabsTrigger value="activity">
+                Story
+                {isLive && !paused && <Loader2 className="animate-spin" />}
+              </TabsTrigger>
+              {framesDone && <TabsTrigger value="frames">Scenes</TabsTrigger>}
               {captionCount > 0 && (
                 <TabsTrigger value="captions">Captions</TabsTrigger>
               )}
               {editable && <TabsTrigger value="edit">Edit</TabsTrigger>}
-              <TabsTrigger value="activity">
-                Activity
-                {isLive && <Loader2 className="animate-spin" />}
-              </TabsTrigger>
+              {finished && job.videoPath && <TabsTrigger value="publish">Publish</TabsTrigger>}
             </TabsList>
 
             {job.videoPath && (
@@ -393,9 +439,11 @@ export function JobLive({
                 <CardContent className="pt-5">
                   <div className="h-[min(70vh,640px)]">
                     <Activity
-                      jobId={job.id}
+                      job={job}
+                      versions={versions}
                       events={events}
-                      live={isLive}
+                      loaded={loaded}
+                      live={isLive && !paused}
                       canSteer={job.status === "running"}
                     />
                   </div>
@@ -408,126 +456,90 @@ export function JobLive({
         <aside className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Pipeline</CardTitle>
+              <CardTitle>Progress</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
               <ol className="space-y-0.5">
-                {job.stages.map((s) => (
-                  <li
-                    key={s.stage}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-[13px]",
-                      s.status === "active" && "bg-overlay",
-                    )}
-                  >
-                    <span className="flex size-4 shrink-0 items-center justify-center">
-                      {s.status === "done" ? (
-                        <Check className="size-3.5 text-accent" />
-                      ) : s.status === "active" ? (
-                        <Loader2 className="size-3.5 animate-spin text-info" />
-                      ) : (
-                        <Circle className="size-2 text-subtle" />
-                      )}
-                    </span>
-                    <span
+                {job.stages.map((s) => {
+                  const active = s.status === "active" && isLive;
+                  return (
+                    <li
+                      key={s.stage}
                       className={cn(
-                        "shrink-0",
-                        s.status === "pending" ? "text-subtle" : "text-fg",
+                        "flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-[13px]",
+                        active && "bg-overlay",
                       )}
                     >
-                      {s.stage}
-                    </span>
-                    {s.detail && (
-                      // The render stage's detail is a full filename. It must
-                      // give way rather than push the stage name out of the row.
-                      <span
-                        className="tabular ml-auto min-w-0 truncate font-mono text-[11px] text-subtle"
-                        title={s.detail}
-                      >
-                        {s.detail}
+                      <span className="flex size-4 shrink-0 items-center justify-center">
+                        {s.status === "done" ? (
+                          <Check className="size-3.5 text-accent" />
+                        ) : active ? (
+                          <Loader2 className={cn("size-3.5 text-info", !paused && "animate-spin")} />
+                        ) : (
+                          <Circle className="size-2 text-subtle" />
+                        )}
                       </span>
-                    )}
-                  </li>
-                ))}
+                      <span className={s.status === "pending" ? "text-subtle" : "text-fg"}>
+                        {STAGE_LABEL[s.stage][active ? 1 : 0]}
+                      </span>
+                      {stageDetail(s.detail) && (
+                        <span className="tabular ml-auto shrink-0 text-[12px] text-subtle">{stageDetail(s.detail)}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Spec</CardTitle>
+              <CardTitle>Details</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
-              <Spec label="workflow">{job.spec.workflow}</Spec>
-              <Spec label="format">
-                {formatLength(job.spec.seconds)} · {job.spec.aspect}
+              <Spec label="Type">{WORKFLOW_INFO[job.spec.workflow]?.label ?? job.spec.workflow}</Spec>
+              <Spec label="Length">{job.spec.seconds === "auto" ? "Fits the content" : formatLength(job.spec.seconds)}</Spec>
+              <Spec label="Shape">{SHAPE_LABEL[job.spec.aspect]}</Spec>
+              <Spec label="Sound">
+                {[job.spec.narration && "Voiceover", job.spec.music && "Music", job.spec.captions && "Captions"]
+                  .filter(Boolean)
+                  .join(", ") || "None"}
               </Spec>
-              <Spec label="destination">{job.spec.destination}</Spec>
-              {job.spec.kit && <Spec label="kit">{job.spec.kit.name}</Spec>}
+              {job.spec.narration && job.spec.providers?.voiceId && (
+                <Spec label="Voice">{voiceLabel(job.spec.providers.voiceId)}</Spec>
+              )}
+              {job.spec.kit && <Spec label="Brand kit">{job.spec.kit.name}</Spec>}
               {job.spec.follows && (
-                <Spec label="follows">
+                <Spec label="Follows">
                   <Link href={`/jobs/${job.spec.follows.jobId}`} className="text-accent hover:underline">
-                    {job.spec.follows.slug}
+                    {titleOf(job.spec.follows)}
                   </Link>
                 </Spec>
               )}
-              <Spec label="audio">
-                {[
-                  job.spec.narration && "vo",
-                  job.spec.music && "bgm",
-                  job.spec.captions && "captions",
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "none"}
+              <Spec label="Cost">
+                {job.kind === "render" && !job.costUsd ? "Free" : money(job.costUsd)}
+                {job.spec.maxUsd !== undefined && ` of ${money(job.spec.maxUsd)} limit`}
               </Spec>
-              {job.spec.providers && (
-                <>
-                  <Spec label="voice">
-                    {job.spec.providers.voice}
-                    {job.spec.providers.voiceId ? ` · ${job.spec.providers.voiceId}` : ""}
-                  </Spec>
-                  <Spec label="music">{job.spec.providers.music}</Spec>
-                  <Spec label="imagery">{job.spec.providers.image}</Spec>
-                  <Spec label="footage">{job.spec.providers.video}</Spec>
-                </>
-              )}
-              <Spec label="cost">{money(job.costUsd)}</Spec>
-              <Spec label="run time">{duration(jobDuration(job))}</Spec>
-              {job.numTurns !== undefined && <Spec label="turns">{job.numTurns}</Spec>}
-              <Spec label="started">{relative(job.startedAt ?? job.createdAt)}</Spec>
-              <Spec label="project">{job.projectDir}</Spec>
+              <Spec label="Time taken"><span suppressHydrationWarning>{duration(jobDuration(job))}</span></Spec>
+              <Spec label="Started"><Ago iso={job.startedAt ?? job.createdAt} /></Spec>
+              <details className="group mt-2">
+                <summary className="cursor-pointer py-1 text-[12px] text-subtle hover:text-fg">Technical details</summary>
+                <Spec label="Folder">{job.projectDir}</Spec>
+                <Spec label="Posting to">{job.spec.destination}</Spec>
+                {job.spec.providers && (
+                  <>
+                    <Spec label="Voice from">{job.spec.providers.voice}</Spec>
+                    <Spec label="Music from">{job.spec.providers.music}</Spec>
+                    <Spec label="Pictures from">{job.spec.providers.image}</Spec>
+                    <Spec label="Footage from">{job.spec.providers.video}</Spec>
+                  </>
+                )}
+                {job.numTurns !== undefined && <Spec label="AI turns">{job.numTurns}</Spec>}
+              </details>
             </CardContent>
           </Card>
 
           <Versions versions={versions} current={job.id} />
-
-          {!!job.answered?.length && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Decisions</CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <ul className="space-y-2.5">
-                  {job.answered.map(({ interaction, answer }, i) => (
-                    <li key={i} className="text-[12.5px]">
-                      <p className="text-subtle">
-                        {interaction.kind === "question"
-                          ? interaction.questions?.[0]?.header
-                          : `${interaction.stage} review`}
-                      </p>
-                      <p className="mt-0.5 text-fg">
-                        {interaction.kind === "question"
-                          ? answer.answers?.[0]
-                          : answer.decision === "revise"
-                            ? "changes requested"
-                            : "approved"}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          )}
         </aside>
       </div>
     </div>
@@ -537,10 +549,8 @@ export function JobLive({
 function Spec({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-line py-1.5 last:border-0">
-      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-subtle">
-        {label}
-      </span>
-      <span className="tabular truncate text-right font-mono text-[12px] text-fg">
+      <span className="shrink-0 text-[12.5px] text-subtle">{label}</span>
+      <span className="tabular truncate text-right text-[12.5px] text-fg">
         {children}
       </span>
     </div>

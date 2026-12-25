@@ -310,6 +310,9 @@ ${durationTolerance(job.spec.seconds).toFixed(1)}s of that)`
           : " There is no narration, so write the on-screen beats rather than spoken lines."
       }
 
+Open the file with \`# \` and the video's title: two to eight words a viewer
+would recognise it by, not the project's name or its format.
+
 Do not write the storyboard, author frames, or generate any media yet. When the
 script is written, reply with a short plain-language summary of what it says and
 the through-line it follows — that summary is what a person signs off.`,

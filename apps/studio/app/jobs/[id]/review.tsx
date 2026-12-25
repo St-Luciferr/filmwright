@@ -1,7 +1,7 @@
 "use client";
 
 import { formatLength, type Clip, type Job, type RevisionNote } from "@filmwright/engine/types";
-import { Check, ChevronDown, Copy, Palette, Plus, SlidersHorizontal, Trash2, Wand2 } from "lucide-react";
+import { Check, Palette, Plus, SlidersHorizontal, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/field";
 import { ErrorBox } from "@/components/ui/feedback";
 import { api, postJson } from "@/lib/api";
 import { absolute } from "@/lib/format";
+import { asked } from "@/lib/story";
 import { cn } from "@/lib/utils";
 
 const fmt = (seconds: number) => {
@@ -204,8 +205,8 @@ export function Review({
         <CardHeader>
           <CardTitle>Suggest changes</CardTitle>
           <p className="mt-0.5 text-[12.5px] leading-relaxed text-subtle">
-            Scrub to the moment you want changed, then describe it. Notes are pinned
-            to the playhead and resolved to the frame on screen.
+            Move the video to the moment you want changed, then say what to change.
+            Add as many notes as you like and send them together.
           </p>
         </CardHeader>
         <CardContent className="space-y-3 pt-0">
@@ -340,96 +341,7 @@ export function Review({
   );
 }
 
-/** Every render this project has produced, newest last. */
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.preventDefault();
-        navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-      className="shrink-0 rounded p-1 text-subtle opacity-0 transition-opacity hover:text-fg group-hover:opacity-100"
-      aria-label="Copy"
-    >
-      {copied ? <Check size={12} /> : <Copy size={12} />}
-    </button>
-  );
-}
-
-function VersionItem({ v, current }: { v: Job; current: string }) {
-  const [open, setOpen] = useState(v.id === current);
-  const copyText = (v.version ?? 1) === 1
-    ? v.spec.prompt
-    : (v.appliedNotes?.map((n) => `› ${n.text}`) ?? []).join("\n");
-  return (
-    <li className="group">
-      <div
-        className={cn(
-          "rounded-control transition-colors",
-          v.id === current ? "bg-overlay text-fg" : "text-muted",
-        )}
-      >
-        {/* header row: navigate + toggle + copy */}
-        <div className="flex items-center gap-1 px-2.5 py-2">
-          <Link
-            href={`/jobs/${v.id}`}
-            aria-current={v.id === current ? "page" : undefined}
-            className="flex min-w-0 flex-1 items-baseline gap-2 hover:text-fg"
-          >
-            <span className="shrink-0 font-mono text-[12px] text-accent">
-              v{v.version ?? 1}
-            </span>
-            <span className="truncate text-[12px] text-subtle">{absolute(v.createdAt)}</span>
-          </Link>
-          <CopyButton text={copyText} />
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            className="shrink-0 rounded p-1 text-subtle transition-colors hover:text-fg"
-            aria-expanded={open}
-            aria-label={open ? "Collapse" : "Expand"}
-          >
-            <ChevronDown
-              size={12}
-              className={cn("transition-transform", open && "rotate-180")}
-            />
-          </button>
-        </div>
-        {/* collapsible body */}
-        {open && (
-          <div className="px-2.5 pb-2">
-            {(v.version ?? 1) === 1 ? (
-              <p className="text-[12px] leading-snug text-subtle whitespace-pre-wrap break-words">
-                {v.spec.prompt}
-              </p>
-            ) : (
-              v.appliedNotes?.length ? (
-                <ul className="space-y-0.5">
-                  {v.appliedNotes.map((n) => (
-                    <li
-                      key={n.id}
-                      className="text-[11px] text-subtle whitespace-pre-wrap break-words before:mr-1 before:content-['›']"
-                    >
-                      {n.text}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-[11px] text-subtle">No changes recorded.</p>
-              )
-            )}
-          </div>
-        )}
-      </div>
-    </li>
-  );
-}
-
+/** Every render this video has had, oldest first. */
 export function Versions({ versions, current }: { versions: Job[]; current: string }) {
   if (versions.length < 2) return null;
   return (
@@ -440,7 +352,24 @@ export function Versions({ versions, current }: { versions: Job[]; current: stri
       <CardContent className="pt-0">
         <ul className="max-h-[60vh] space-y-1 overflow-y-auto pr-1">
           {versions.map((v) => (
-            <VersionItem key={v.id} v={v} current={current} />
+            <li key={v.id}>
+              <Link
+                href={`/jobs/${v.id}`}
+                aria-current={v.id === current ? "page" : undefined}
+                className={cn(
+                  "block rounded-control px-2.5 py-2 transition-colors hover:bg-overlay",
+                  v.id === current && "bg-overlay",
+                )}
+              >
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="text-[13px] font-medium text-fg">Version {v.version ?? 1}</span>
+                  <span className="shrink-0 text-[12px] text-subtle" suppressHydrationWarning>{absolute(v.createdAt)}</span>
+                </span>
+                <span className="mt-0.5 block truncate text-[12px] text-subtle">
+                  {(v.version ?? 1) === 1 ? "The first one" : asked(v) || v.renderReason || "Rendered again"}
+                </span>
+              </Link>
+            </li>
           ))}
         </ul>
       </CardContent>

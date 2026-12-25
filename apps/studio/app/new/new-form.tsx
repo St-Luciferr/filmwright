@@ -6,6 +6,11 @@ import {
   VOICES,
   DEMO_SIZES,
   MEDIA_KINDS,
+  SHAPE_LABEL,
+  titleOf,
+  voiceFor,
+  voiceLabel,
+  voiceLanguage,
   type Demo,
   PROVIDERS,
   WORKFLOWS,
@@ -17,7 +22,7 @@ import {
   type VideoSpec,
   type Workflow,
 } from "@filmwright/engine/types";
-import { AlertCircle, Link2, Sparkles, X } from "lucide-react";
+import { ChevronDown, CircleDollarSign, Link2, Sparkles, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { LengthField, useMaxSeconds } from "@/components/app/length-field";
@@ -37,6 +42,8 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { postJson } from "@/lib/api";
 import { statedSeconds } from "@/lib/brief";
+import { readDraft, saveDraft } from "@/lib/draft";
+import { IDEAS, blank } from "@/lib/ideas";
 import { estimate, type Sample } from "@/lib/estimate";
 import { duration, money } from "@/lib/format";
 import { VoicePicker } from "@/components/app/voice-picker";
@@ -45,7 +52,7 @@ import { ClipsField, useClips } from "./clips-field";
 const MEDIA_LABELS: Record<MediaKind, string> = {
   voice: "Voiceover",
   music: "Music",
-  image: "Imagery",
+  image: "Pictures",
   video: "Footage",
 };
 
@@ -78,6 +85,48 @@ function Section({
   );
 }
 
+/** Where a video is going, which sets its pace and what its edges must keep clear. */
+const DESTINATIONS: Record<string, string> = {
+  tiktok: "TikTok",
+  "instagram-reels": "Instagram Reels",
+  "youtube-shorts": "YouTube Shorts",
+  youtube: "YouTube",
+  facebook: "Facebook",
+  linkedin: "LinkedIn",
+  x: "X",
+  web: "A website",
+  presentation: "A presentation",
+};
+
+const LANGUAGES: Record<string, string> = {
+  en: "English",
+  ne: "Nepali",
+  hi: "Hindi",
+  es: "Spanish",
+  fr: "French",
+  de: "German",
+  pt: "Portuguese",
+  it: "Italian",
+  ja: "Japanese",
+  zh: "Chinese",
+  ko: "Korean",
+  ar: "Arabic",
+};
+
+/** A list, plus whatever an older video or kit was set to. */
+function Choice({ value, options, onChange }: { value: string; options: Record<string, string>; onChange: (v: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {Object.entries(value in options ? options : { ...options, [value]: value }).map(([key, label]) => (
+          <SelectItem key={key} value={key}>{label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /** `Select` cannot hold an empty value. */
 const NO_KIT = "none";
 
@@ -100,7 +149,7 @@ export function NewVideoForm({
   /** Settings to begin from: another video's, or a kit's. Never its prompt. */
   start: Partial<VideoSpec> | null;
   /** The video this one follows, when it was opened that way. */
-  previous: { id: string; slug: string } | null;
+  previous: { id: string; slug: string; title?: string } | null;
   samples: Sample[];
   /** Videos can be used where they are on this computer. */
   attachByPath: boolean;
@@ -138,6 +187,44 @@ export function NewVideoForm({
     ...DEFAULT_PROVIDERS,
     ...start?.providers,
   });
+  const [maxUsd, setMaxUsd] = React.useState(start?.maxUsd !== undefined ? String(start.maxUsd) : "");
+  const [more, setMore] = React.useState(false);
+  const promptRef = React.useRef<HTMLTextAreaElement>(null);
+
+  // What was typed last time, unless this form was opened to start from something.
+  const [restored, setRestored] = React.useState(false);
+  const plain = !start && !follows;
+  const loaded = React.useRef(false);
+  React.useEffect(() => {
+    const draft = plain ? readDraft() : null;
+    if (draft) {
+      setPrompt(draft.prompt);
+      if (draft.audience) setAudience(draft.audience);
+      if (draft.sourceUrl) setSourceUrl(draft.sourceUrl);
+      if (draft.workflow && draft.workflow in WORKFLOW_INFO) chooseWorkflow(draft.workflow as Workflow);
+      if (draft.aspect && draft.aspect in ASPECTS) setAspect(draft.aspect);
+      if (draft.language) chooseLanguage(draft.language);
+      if (draft.seconds !== undefined) setSeconds(draft.seconds);
+      setRestored(true);
+    }
+    loaded.current = true;
+    // Once, when the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  React.useEffect(() => {
+    if (loaded.current && plain && !busy) saveDraft({ prompt, audience, sourceUrl, workflow, aspect, seconds, language });
+  }, [plain, busy, prompt, audience, sourceUrl, workflow, aspect, seconds, language]);
+
+  /** Select the next [blank] of an example, so typing fills it in. */
+  function toBlank(text: string) {
+    const next = blank(text);
+    const box = promptRef.current;
+    if (!next || !box) return;
+    const at = text.indexOf(next);
+    box.focus();
+    box.setSelectionRange(at, at + next.length);
+  }
+
   const likely = React.useMemo(() => estimate(samples, seconds), [samples, seconds]);
 
   const clips = useClips(attachByPath);
@@ -146,6 +233,15 @@ export function NewVideoForm({
   const mutedByType = React.useRef(false);
 
   /** People speak for themselves in their own footage, so a voiceover starts off there. */
+  /** A voice reads its own language, so the voice follows the language. */
+  function chooseLanguage(next: string) {
+    setLanguage(next);
+    setProviders((p) => {
+      const now = p.voiceId ?? VOICES[p.voice ?? ""]?.fallback;
+      return !now || voiceLanguage(now) === next.slice(0, 2) ? p : { ...p, ...voiceFor(next) };
+    });
+  }
+
   function chooseWorkflow(next: Workflow) {
     setWorkflow(next);
     if (WORKFLOW_INFO[next].footage) {
@@ -186,7 +282,25 @@ export function NewVideoForm({
   const demoAt = demoUrl.trim() || sourceUrl.trim();
   const demoHost = URL.canParse(demoAt) ? new URL(demoAt).hostname.replace(/^www\./, "") : null;
   const demoReady = !demo || (/^https?:\/\//i.test(demoAt) && demoHost !== null && demoShow.trim().length >= 10);
-  const canSubmit = prompt.trim().length >= 15 && !urlInvalid && demoReady && clips.ready && !busy;
+  const unfilled = blank(prompt);
+  const limitBad = maxUsd.trim() !== "" && !(Number(maxUsd) >= 1 && Number(maxUsd) <= maxBudgetUsd);
+  const cap = maxUsd.trim() && !limitBad ? Number(maxUsd) : maxBudgetUsd;
+  /** Why the button is off, in the order someone would fix things. */
+  const missing =
+    prompt.trim().length < 15
+      ? "Describe your video to start."
+      : unfilled
+        ? `Fill in ${unfilled} in your description.`
+        : urlInvalid
+          ? "Check the brand website address."
+          : !demoReady
+            ? "Finish the demo: an address and what to show."
+            : !clips.ready
+              ? "Your videos are still being added."
+              : limitBad
+                ? "Check the spending limit."
+                : null;
+  const canSubmit = !missing && !limitBad && prompt.trim().length >= 15 && !urlInvalid && demoReady && clips.ready && !busy;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -208,6 +322,7 @@ export function NewVideoForm({
           captions,
           music,
           interactive,
+          maxUsd: maxUsd.trim() ? Number(maxUsd) : undefined,
           providers,
           demo: demo ? { url: demoAt, show: demoShow, size: demoSize } : undefined,
           threeD,
@@ -215,32 +330,38 @@ export function NewVideoForm({
           kitId: kitId === NO_KIT ? undefined : kitId,
           followsId: previous?.id,
         },
-        "Could not queue the job.",
+        "Could not start this video.",
       );
-      toast.push("success", "Queued", `${data.slug} is waiting for the worker.`);
+      if (plain) saveDraft(null);
+      toast.push("success", "Started", "You can close this page. It keeps going, and you are told when it is ready.");
       router.push(`/jobs/${data.id}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
-      toast.push("error", "Could not queue this video", message);
+      toast.push("error", "Could not start this video", message);
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit) e.currentTarget.requestSubmit();
+      }}
+      className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-4">
-        {error && <ErrorBox title="Could not queue this video">{error}</ErrorBox>}
+        {error && <ErrorBox title="Could not start this video">{error}</ErrorBox>}
 
         {previous && (
           <div className="flex items-start gap-3 rounded-card border border-info/30 bg-info-dim/40 px-4 py-3">
             <Link2 className="mt-0.5 size-4 shrink-0 text-info" />
             <div className="min-w-0 flex-1 text-[13px] leading-relaxed">
               <p className="font-medium text-fg">
-                Follows <span className="font-mono">{previous.slug}</span>
+                Follows {titleOf(previous)}
               </p>
               <p className="text-muted">
-                This run is given its script, storyboard and design. Describe only what is new.
+                It gets that video’s script, storyboard and design. Describe only what is new.
               </p>
             </div>
             <Button
@@ -257,13 +378,13 @@ export function NewVideoForm({
 
         <Section
           step={1}
-          title="Brief"
-          description="The prompt is the whole creative input. A through-line, a tone and a constraint are the three things it can give that the fields below cannot."
+          title="Your video"
+          description="Say it as you would to a person. The more you say about the idea and the feeling, the closer the first version will be."
         >
           {kits.length > 0 && (
             <Field
               label="Brand kit"
-              hint="Its standing instructions and pronunciations go to this run, and its settings fill in the form."
+              hint="Uses your brand’s instructions, pronunciations and usual settings."
             >
               <Select value={kitId} onValueChange={chooseKit}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -278,14 +399,33 @@ export function NewVideoForm({
           )}
 
           <Field
-            label="Prompt"
+            label="What should it be?"
             required
             htmlFor="prompt"
             error={promptTooShort ? "Give it a little more to work with — at least 15 characters." : null}
-            hint="Say what the video is about, how it should feel, and what it must achieve."
+            hint={
+              restored ? (
+                <>
+                  Your unfinished draft.{" "}
+                  <button
+                    type="button"
+                    className="text-muted underline underline-offset-2 hover:text-fg"
+                    onClick={() => {
+                      setPrompt("");
+                      setRestored(false);
+                    }}
+                  >
+                    Clear it
+                  </button>
+                </>
+              ) : (
+                "What it is about, how it should feel, and what should happen after someone watches it."
+              )
+            }
           >
             <Textarea
               id="prompt"
+              ref={promptRef}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               invalid={promptTooShort}
@@ -294,13 +434,45 @@ export function NewVideoForm({
             />
           </Field>
 
+          {(!prompt.trim() || unfilled) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {prompt.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => toBlank(prompt)}
+                  className="rounded-full border border-warn/30 bg-warn-dim/30 px-3 py-1 text-[12px] text-warn hover:border-warn/60"
+                >
+                  Next to fill in: {unfilled}
+                </button>
+              ) : (
+                <>
+                  <span className="text-[12px] text-subtle">Start from</span>
+                  {IDEAS.map((idea) => (
+                    <button
+                      key={idea.label}
+                      type="button"
+                      onClick={() => {
+                        setPrompt(idea.prompt);
+                        chooseWorkflow(idea.workflow);
+                        requestAnimationFrame(() => toBlank(idea.prompt));
+                      }}
+                      className="rounded-full border border-line bg-inset px-3 py-1 text-[12px] text-muted transition-colors hover:border-line-strong hover:text-fg"
+                    >
+                      {idea.label}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+
           <ClipsField clips={clips} wanted={Boolean(kind.footage)} byPath={attachByPath} />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label="Audience"
+              label="Who is it for?"
               htmlFor="audience"
-              hint="Optional, but high value — it changes the writing more than the type does."
+              hint="Optional. It changes the wording more than anything else here."
             >
               <Input
                 id="audience"
@@ -329,7 +501,7 @@ export function NewVideoForm({
         <Section
           step={2}
           title="Format"
-          description="Pick the type by what the video is, not by its subject."
+          description="What kind of video it is, its shape and its length."
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Type of video" hint={kind.about}>
@@ -349,13 +521,13 @@ export function NewVideoForm({
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Aspect">
+            <Field label="Shape">
               <Select value={aspect} onValueChange={setAspect}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {Object.entries(ASPECTS).map(([key, v]) => (
                     <SelectItem key={key} value={key}>
-                      {key} · {v.width}×{v.height}
+                      {SHAPE_LABEL[key as keyof typeof ASPECTS]} · {v.width}×{v.height}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -461,50 +633,123 @@ export function NewVideoForm({
                 ) : undefined
               }
             />
-            <Field label="Destination" hint="Informs pacing and safe areas.">
-              <Input
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-              />
+            <Field label="Where will you post it?" hint="Sets the pace, and keeps text clear of the app’s buttons.">
+              <Choice value={destination} options={DESTINATIONS} onChange={setDestination} />
             </Field>
-            <Field label="Language" hint="Narration and captions.">
-              <Input value={language} onChange={(e) => setLanguage(e.target.value)} />
+            <Field label="Language" hint="For the voice and the captions.">
+              <Choice value={language} options={LANGUAGES} onChange={chooseLanguage} />
             </Field>
           </div>
         </Section>
 
         <Section
           step={3}
-          title="Audio & captions"
-          description="Which layers to build. Captions matter for feeds watched muted."
+          title="Sound"
+          description="Many people watch with the sound off, so captions are worth keeping."
         >
           <div className="grid gap-2 sm:grid-cols-3">
             <Checkbox
               label="Voiceover"
-              description="Narration over the piece"
+              description="A voice reads the script"
               checked={narration}
               onChange={(e) => setNarration(e.target.checked)}
             />
             <Checkbox
               label="Captions"
-              description="Burned in, legible muted"
+              description="The words, on screen"
               checked={captions}
               onChange={(e) => setCaptions(e.target.checked)}
             />
             <Checkbox
-              label="Music bed"
-              description="Ducked under narration"
+              label="Music"
+              description="Quieter under the voice"
               checked={music}
               onChange={(e) => setMusic(e.target.checked)}
             />
           </div>
+
+          {narration && VOICES[providers.voice] && (
+            <Field label="Voice" hint={
+              !voiceFor(language) ? (
+                <span className="text-warn">
+                  None of these voices speaks {LANGUAGES[language] ?? language}. Turn off Voiceover, or attach a video of someone speaking.
+                </span>
+              ) : providers.voice === "edge" ? (
+                "Open the list and press play to hear each one. These voices are made online by Microsoft Edge, so this step needs the internet."
+              ) : (
+                "Open the list and press play to hear each one."
+              )
+            }>
+              <VoicePicker
+                provider={providers.voice}
+                value={providers.voiceId ?? VOICES[providers.voice]!.fallback}
+                onChange={(v) => setProviders((p) => ({ ...p, voiceId: v }))}
+              />
+            </Field>
+          )}
         </Section>
 
         <Section
           step={4}
-          title="Media sources"
-          description="Every option is free and needs no account. The run is told these are the only sources that exist, so it will not go looking for a paid one."
+          title="While it is being made"
+          description="Stay involved, or let it finish by itself."
         >
+          <Checkbox
+            label="Check with me along the way"
+            description="Shows you the script, the storyboard and the scenes before moving on, and asks when a choice would change the video."
+            checked={interactive}
+            onChange={(e) => setInteractive(e.target.checked)}
+          />
+          <Field
+            label="Stop if it costs more than"
+            htmlFor="maxUsd"
+            error={limitBad ? `Choose between $1 and $${maxBudgetUsd}.` : null}
+            hint={
+              maxUsd.trim() && likely && Number(maxUsd) < likely.high ? (
+                <span className="text-warn">
+                  Similar videos often reach {money(likely.high)}, so this one may stop before it is done. What it has made is kept, and you can continue it.
+                </span>
+              ) : (
+                "Optional. What it has made is kept, and you can continue it."
+              )
+            }
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-muted">$</span>
+              <Input
+                id="maxUsd"
+                type="number"
+                min={1}
+                max={maxBudgetUsd}
+                step="0.5"
+                inputMode="decimal"
+                className="w-28"
+                value={maxUsd}
+                invalid={limitBad}
+                placeholder={String(maxBudgetUsd)}
+                onChange={(e) => setMaxUsd(e.target.value)}
+              />
+            </div>
+          </Field>
+        </Section>
+
+        <Card>
+          <button
+            type="button"
+            aria-expanded={more}
+            onClick={() => setMore((m) => !m)}
+            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+          >
+            <span>
+              <span className="block text-sm font-semibold">More options</span>
+              <span className="mt-0.5 block text-[12.5px] text-subtle">
+                Where the voice, music, pictures and footage come from. All of it is free.
+              </span>
+            </span>
+            <ChevronDown className={`size-4 shrink-0 text-subtle transition-transform ${more ? "rotate-180" : ""}`} />
+          </button>
+          {more && (
+            <CardContent className="pt-0">
           <div className="grid gap-4 sm:grid-cols-2">
             {MEDIA_KINDS.map((kind) => {
               const chosen =
@@ -547,30 +792,9 @@ export function NewVideoForm({
               );
             })}
           </div>
-
-          {narration && VOICES[providers.voice] && (
-            <Field label="Voice" hint="Open the list and press play to hear each one. Used for the whole piece.">
-              <VoicePicker
-                provider={providers.voice}
-                value={providers.voiceId ?? VOICES[providers.voice]!.fallback}
-                onChange={(v) => setProviders((p) => ({ ...p, voiceId: v }))}
-              />
-            </Field>
+            </CardContent>
           )}
-        </Section>
-
-        <Section
-          step={5}
-          title="How it runs"
-          description="Interactive runs pause for your sign-off; unattended runs decide everything themselves."
-        >
-          <Checkbox
-            label="Involve me in decisions"
-            description="Asks when a choice would change the video, and pauses after the script, after the storyboard, and before rendering."
-            checked={interactive}
-            onChange={(e) => setInteractive(e.target.checked)}
-          />
-        </Section>
+        </Card>
       </div>
 
       <div className="lg:sticky lg:top-20 lg:self-start">
@@ -579,47 +803,45 @@ export function NewVideoForm({
             <CardTitle>Summary</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 pt-0 text-[13px]">
-            <SummaryRow label="Format">
-              {formatLength(seconds)} · {aspect} · {destination}
+            <SummaryRow label="Type">{kind.label}</SummaryRow>
+            <SummaryRow label="Shape">{SHAPE_LABEL[aspect as keyof typeof ASPECTS]}</SummaryRow>
+            <SummaryRow label="Length">{seconds === "auto" ? "Fits the content" : formatLength(seconds)}</SummaryRow>
+            <SummaryRow label="Sound">
+              {[narration && "Voiceover", music && "Music", captions && "Captions"].filter(Boolean).join(", ") || "Silent"}
             </SummaryRow>
-            <SummaryRow label="Type">
-              {kind.label}
-            </SummaryRow>
-            <SummaryRow label="Audio">
-              {[narration && "voiceover", music && "music", captions && "captions"]
-                .filter(Boolean)
-                .join(" · ") || "silent"}
-            </SummaryRow>
-            <SummaryRow label="Voice">
-              {narration
-                ? providers.voice === "none"
-                  ? "none"
-                  : `${providers.voice} · ${providers.voiceId ?? VOICES[providers.voice]?.fallback ?? ""}`
-                : "—"}
-            </SummaryRow>
-            <SummaryRow label="Music">{music ? providers.music : "—"}</SummaryRow>
-            <SummaryRow label="Imagery">{providers.image}</SummaryRow>
-            <SummaryRow label="Footage">
-              {[clips.items.length > 0 && `${clips.items.length} of yours`, demo && "demo", threeD && "3D", providers.video].filter(Boolean).join(" · ")}
-            </SummaryRow>
+            {narration && providers.voice !== "none" && (
+              <SummaryRow label="Voice">
+                {voiceLabel(providers.voiceId ?? VOICES[providers.voice]?.fallback ?? "")}
+              </SummaryRow>
+            )}
+            {(clips.items.length > 0 || demo || threeD) && (
+              <SummaryRow label="Using">
+                {[
+                  clips.items.length > 0 && `${clips.items.length} video${clips.items.length === 1 ? "" : "s"} of yours`,
+                  demo && "a recorded demo",
+                  threeD && "3D shots",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </SummaryRow>
+            )}
 
-            <div className="rounded-control border border-warn/25 bg-warn-dim/30 px-3 py-2.5">
-              <p className="flex items-center gap-1.5 text-[12px] font-medium text-warn">
-                <AlertCircle className="size-3.5" />
-                Costs real money
+            <div className="rounded-control border border-line bg-inset px-3 py-2.5">
+              <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-fg">
+                <CircleDollarSign className="size-3.5 text-warn" />
+                {likely ? (
+                  <span className="tabular">
+                    Usually {money(likely.low)}–{money(likely.high)}, about {duration(Math.round(likely.ms / 60_000) * 60_000)}
+                  </span>
+                ) : (
+                  "Uses your Claude account"
+                )}
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                {likely ? (
-                  <>
-                    Your last {likely.runs} videos near this length mostly came to{" "}
-                    <span className="tabular">{money(likely.low)}–{money(likely.high)}</span>, in
-                    about {duration(Math.round(likely.ms / 60_000) * 60_000)} with your reviews.
-                  </>
-                ) : (
-                  <>There are too few videos of this length yet to estimate one.</>
-                )}{" "}
-                This run is capped at <span className="tabular">${maxBudgetUsd}</span> and
-                abandoned past it.
+                {likely
+                  ? `From your last ${likely.runs} videos near this length${interactive ? ", with the time you took to answer" : ""}.`
+                  : "There are too few videos of this length yet to say what it costs."}{" "}
+                It stops at {money(cap)}.
               </p>
             </div>
 
@@ -631,10 +853,10 @@ export function NewVideoForm({
               loading={busy}
             >
               {!busy && <Sparkles />}
-              {busy ? "Queueing…" : "Generate video"}
+              {busy ? "Starting…" : "Make the video"}
             </Button>
             <p className="text-center text-[12px] text-subtle">
-              Media stays free — no paid credentials are used.
+              {missing ?? "You can close the page while it works."}
             </p>
           </CardContent>
         </Card>
@@ -646,10 +868,8 @@ export function NewVideoForm({
 function SummaryRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2 last:border-0">
-      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-subtle">
-        {label}
-      </span>
-      <span className="truncate text-right font-mono text-[12px] text-fg">{children}</span>
+      <span className="shrink-0 text-subtle">{label}</span>
+      <span className="truncate text-right text-fg">{children}</span>
     </div>
   );
 }
