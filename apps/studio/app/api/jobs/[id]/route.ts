@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { DeleteRefused, MAX_TITLE, deleteJob, getJob, renameProject } from "@filmwright/engine";
+import { DeleteRefused, MAX_TITLE, UNCHANGED, deleteJob, getJob, renameProject, updateJob } from "@filmwright/engine";
 import { BodyTooLarge, readJson } from "@/lib/body";
 
 export const runtime = "nodejs";
@@ -15,16 +15,24 @@ export async function GET(
   return NextResponse.json(job);
 }
 
-/** Rename the video. Every version of it is called the same. */
+/** Rename the video, in all its versions (`title`), or start a scheduled one now (`startAfter: null`). */
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const job = await getJob((await params).id);
   if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  let body: { title?: unknown };
+  let body: { title?: unknown; startAfter?: unknown };
   try {
-    body = (await readJson(request)) as { title?: unknown };
+    body = (await readJson(request)) as { title?: unknown; startAfter?: unknown };
   } catch (err) {
     const status = err instanceof BodyTooLarge ? 413 : 400;
     return NextResponse.json({ error: err instanceof Error ? err.message : "Bad request." }, { status });
+  }
+  if (body?.startAfter === null) {
+    // A scheduled video goes back to the ordinary queue.
+    await updateJob(job.id, (j) => {
+      if (j.status !== "queued" || !j.startAfter) return UNCHANGED;
+      delete j.startAfter;
+    });
+    return NextResponse.json(await getJob(job.id));
   }
   const title = typeof body?.title === "string" ? body.title.replace(/\s+/g, " ").trim() : "";
   if (!title || title.length > MAX_TITLE) {

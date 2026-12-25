@@ -1,4 +1,5 @@
 import type { FailureKind, Job, JobStatus, Stage } from "@filmwright/engine/types";
+import { whenText } from "@/lib/when";
 import { Badge } from "@/components/ui/badge";
 
 /**
@@ -73,6 +74,13 @@ export const stageDetail = (detail?: string): string | null => {
   const m = detail?.match(/^(\d+)\/(\d+)/);
   return m ? `${m[1]} of ${m[2]}` : null;
 };
+
+/** Whether a queued video is waiting for a time someone chose. */
+export const scheduled = (job: Job): boolean =>
+  job.status === "queued" && job.startAfter !== undefined && Date.parse(job.startAfter) > Date.now();
+
+export const queuedText = (job: Job): string =>
+  scheduled(job) ? `Starts ${whenText(job.startAfter!)}` : "Waiting for its turn";
 
 /** Why a run is standing still, or null when it is not. */
 export function pausedFor(job: Job): string | null {

@@ -10,6 +10,7 @@ import { ErrorBox } from "@/components/ui/feedback";
 import { Field, Input } from "@/components/ui/field";
 import { api, postJson } from "@/lib/api";
 import { money } from "@/lib/format";
+import { Exports } from "./export";
 
 /** What goes out with the video: a cover, subtitles, and the words of the post. */
 export function Publish({
@@ -64,7 +65,7 @@ export function Publish({
             ))}
             {rights.limits.some((l) => l.what === "The music") && (
               <p className="text-[12.5px] text-subtle">
-                To change it, add a note in Preview such as “Use different music that is free for commercial use”.
+                You can choose other music under Music, for free.
               </p>
             )}
             {rights.credits.length > 0 && (
@@ -76,6 +77,7 @@ export function Publish({
           </CardContent>
         </Card>
       )}
+      <Exports job={job} />
       <Card>
         <CardHeader>
           <CardTitle>Cover</CardTitle>

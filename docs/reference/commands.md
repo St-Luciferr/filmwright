@@ -37,7 +37,8 @@ node scripts/free-media.mjs doctor                # probe every provider (--json
 
 node scripts/free-media.mjs voice   --text "..."   --out assets/voice/01.wav --voice af_heart [--frame 1 --caption "..."]
 node scripts/free-media.mjs voice   --provider edge --voice ne-NP-HemkalaNeural --text "..." --out assets/voice/01.wav --frame 1
-node scripts/free-media.mjs music   --intent "..." --out assets/bgm/track.wav --seconds 25 [--provider openverse|musicgen]
+node scripts/free-media.mjs music   --intent "..." --out assets/bgm/track.wav --seconds 25 [--provider incompetech|openverse|musicgen]
+node scripts/free-media.mjs tracks  --intent "calm piano" [--limit 12]                      # look through the music library, as JSON
 node scripts/free-media.mjs image   --intent "..." --out assets/images/f01.jpg [--provider openverse|pollinations]
 node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4 [--provider wikimedia|archive]
 node scripts/free-media.mjs sfx     --intent "whoosh" --out assets/sfx/whoosh.wav [--provider kenney|openverse]

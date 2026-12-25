@@ -97,12 +97,33 @@ Hand edits and notes combine. A revision you ask for afterwards is told what you
 changed by hand and keeps it. If a note asks for something you already set by
 hand, the note wins.
 
+## Changing the music
+
+The **Music** tab changes the track or its volume and renders a new version. It uses no AI and
+costs nothing. Search by mood, listen, and choose, or press **Use my own**. The new track is
+matched to the loudness of the old one, fades where it faded, and gets quieter under the voice in
+the same places. The first track is kept, so you can go back.
+
+## Comparing versions
+
+With two or more versions, **Compare** plays any two side by side and in step. You choose which
+one you hear.
+
+## Another language
+
+**Make it in another language…**, in the menu of a finished video, opens the form filled in for
+the same video with its words and voice in that language. It is a new video and costs like one.
+Where there is no voice for the language, the words are on screen only.
+
 ## Publishing it
 
 The **Publish** tab on a finished video has what goes out with it:
 
 - **Before you post** — shown when something in the video needs a credit, ready to copy, or
   has a licence that limits its use, such as MusicGen music.
+- **Save it for somewhere else** — another shape, a file small enough to send in a chat, a GIF
+  of the first ten seconds, or the sound alone. Another shape keeps the whole picture and fills
+  the sides with a soft blur of it. Free, made on this computer.
 - **Cover** — a frame of the video at full size. Type a second to choose another.
 - **Post** — a title, caption and hashtags written from the script. A model call of a cent
   or two, made only when you press the button.

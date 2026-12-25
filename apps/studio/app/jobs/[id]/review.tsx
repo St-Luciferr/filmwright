@@ -14,6 +14,7 @@ import { api, postJson } from "@/lib/api";
 import { absolute } from "@/lib/format";
 import { asked } from "@/lib/story";
 import { cn } from "@/lib/utils";
+import { Compare } from "./compare";
 
 const fmt = (seconds: number) => {
   const m = Math.floor(seconds / 60);
@@ -350,7 +351,8 @@ export function Versions({ versions, current }: { versions: Job[]; current: stri
         <CardTitle>Versions</CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        <ul className="max-h-[60vh] space-y-1 overflow-y-auto pr-1">
+        <Compare versions={versions} current={current} />
+        <ul className="mt-3 max-h-[60vh] space-y-1 overflow-y-auto pr-1">
           {versions.map((v) => (
             <li key={v.id}>
               <Link

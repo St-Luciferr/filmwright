@@ -44,6 +44,8 @@ import { postJson } from "@/lib/api";
 import { statedSeconds } from "@/lib/brief";
 import { readDraft, saveDraft } from "@/lib/draft";
 import { IDEAS, blank } from "@/lib/ideas";
+import { LANGUAGES } from "@/lib/languages";
+import { startChoices, whenText } from "@/lib/when";
 import { estimate, type Sample } from "@/lib/estimate";
 import { duration, money } from "@/lib/format";
 import { VoicePicker } from "@/components/app/voice-picker";
@@ -98,21 +100,6 @@ const DESTINATIONS: Record<string, string> = {
   presentation: "A presentation",
 };
 
-const LANGUAGES: Record<string, string> = {
-  en: "English",
-  ne: "Nepali",
-  hi: "Hindi",
-  es: "Spanish",
-  fr: "French",
-  de: "German",
-  pt: "Portuguese",
-  it: "Italian",
-  ja: "Japanese",
-  zh: "Chinese",
-  ko: "Korean",
-  ar: "Arabic",
-};
-
 /** A list, plus whatever an older video or kit was set to. */
 function Choice({ value, options, onChange }: { value: string; options: Record<string, string>; onChange: (v: string) => void }) {
   return (
@@ -137,6 +124,7 @@ export function NewVideoForm({
   initialKit,
   start,
   previous: follows,
+  translate = false,
   samples,
   attachByPath,
   hasBlender,
@@ -150,6 +138,8 @@ export function NewVideoForm({
   start: Partial<VideoSpec> | null;
   /** The video this one follows, when it was opened that way. */
   previous: { id: string; slug: string; title?: string } | null;
+  /** That video again in another language, rather than the one after it. */
+  translate?: boolean;
   samples: Sample[];
   /** Videos can be used where they are on this computer. */
   attachByPath: boolean;
@@ -162,7 +152,8 @@ export function NewVideoForm({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [prompt, setPrompt] = React.useState("");
+  const sameIn = (code: string) => `The same video as “${follows ? titleOf(follows) : ""}”, in ${LANGUAGES[code] ?? code}.`;
+  const [prompt, setPrompt] = React.useState(translate ? sameIn(start?.language ?? "en") : "");
   const maxSeconds = useMaxSeconds();
   const stated = React.useMemo(() => statedSeconds(prompt, maxSeconds), [prompt, maxSeconds]);
   const [kitId, setKitId] = React.useState(initialKit ?? NO_KIT);
@@ -189,6 +180,13 @@ export function NewVideoForm({
   });
   const [maxUsd, setMaxUsd] = React.useState(start?.maxUsd !== undefined ? String(start.maxUsd) : "");
   const [more, setMore] = React.useState(false);
+  /** "now", one of the times offered, or "pick". */
+  const [when, setWhen] = React.useState("now");
+  const [pickedTime, setPickedTime] = React.useState("");
+  // Worked out in the browser, whose clock and time zone are the person's.
+  const [starts, setStarts] = React.useState<{ label: string; at: string }[]>([]);
+  React.useEffect(() => setStarts(startChoices(new Date())), []);
+  const startAfter = when === "now" ? undefined : when === "pick" ? (pickedTime ? new Date(pickedTime).toISOString() : "") : when;
   const promptRef = React.useRef<HTMLTextAreaElement>(null);
 
   // What was typed last time, unless this form was opened to start from something.
@@ -228,20 +226,23 @@ export function NewVideoForm({
   const likely = React.useMemo(() => estimate(samples, seconds), [samples, seconds]);
 
   const clips = useClips(attachByPath);
+  const videos = clips.items.filter((i) => i.kind === "video").length;
   const kind = WORKFLOW_INFO[workflow];
   /** Set when choosing a type turned the voiceover off, so leaving it can turn it back on. */
   const mutedByType = React.useRef(false);
 
-  /** People speak for themselves in their own footage, so a voiceover starts off there. */
   /** A voice reads its own language, so the voice follows the language. */
   function chooseLanguage(next: string) {
     setLanguage(next);
+    // The sentence written for them follows the language, until they change it.
+    if (translate) setPrompt((p) => (p === sameIn(language) ? sameIn(next) : p));
     setProviders((p) => {
       const now = p.voiceId ?? VOICES[p.voice ?? ""]?.fallback;
       return !now || voiceLanguage(now) === next.slice(0, 2) ? p : { ...p, ...voiceFor(next) };
     });
   }
 
+  /** People speak for themselves in their own footage, so a voiceover starts off there. */
   function chooseWorkflow(next: Workflow) {
     setWorkflow(next);
     if (WORKFLOW_INFO[next].footage) {
@@ -296,10 +297,12 @@ export function NewVideoForm({
           : !demoReady
             ? "Finish the demo: an address and what to show."
             : !clips.ready
-              ? "Your videos are still being added."
+              ? "Your files are still being added."
               : limitBad
                 ? "Check the spending limit."
-                : null;
+                : startAfter === "" || (startAfter && Date.parse(startAfter) < Date.now())
+                  ? "Choose a time that is still to come."
+                  : null;
   const canSubmit = !missing && !limitBad && prompt.trim().length >= 15 && !urlInvalid && demoReady && clips.ready && !busy;
 
   async function submit(event: React.FormEvent) {
@@ -329,11 +332,19 @@ export function NewVideoForm({
           clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })),
           kitId: kitId === NO_KIT ? undefined : kitId,
           followsId: previous?.id,
+          translate: Boolean(previous && translate) || undefined,
+          startAfter,
         },
         "Could not start this video.",
       );
       if (plain) saveDraft(null);
-      toast.push("success", "Started", "You can close this page. It keeps going, and you are told when it is ready.");
+      toast.push(
+        "success",
+        startAfter ? `Starts ${whenText(startAfter)}` : "Started",
+        startAfter
+          ? "Leave this computer on and filmwright running."
+          : "You can close this page. It keeps going, and you are told when it is ready.",
+      );
       router.push(`/jobs/${data.id}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -358,10 +369,12 @@ export function NewVideoForm({
             <Link2 className="mt-0.5 size-4 shrink-0 text-info" />
             <div className="min-w-0 flex-1 text-[13px] leading-relaxed">
               <p className="font-medium text-fg">
-                Follows {titleOf(previous)}
+                {translate ? `${titleOf(previous)}, in ${LANGUAGES[language] ?? language}` : `Follows ${titleOf(previous)}`}
               </p>
               <p className="text-muted">
-                It gets that video’s script, storyboard and design. Describe only what is new.
+                {translate
+                  ? "It keeps the scenes, the design and the music. The words and the voice are made again."
+                  : "It gets that video’s script, storyboard and design. Describe only what is new."}
               </p>
             </div>
             <Button
@@ -466,7 +479,7 @@ export function NewVideoForm({
             </div>
           )}
 
-          <ClipsField clips={clips} wanted={Boolean(kind.footage)} byPath={attachByPath} />
+          <ClipsField clips={clips} wanted={Boolean(kind.footage) && videos === 0 && !translate} byPath={attachByPath} />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -701,6 +714,42 @@ export function NewVideoForm({
             onChange={(e) => setInteractive(e.target.checked)}
           />
           <Field
+            label="When to start"
+            hint={
+              startAfter && interactive ? (
+                <span className="text-warn">
+                  It will stop after the script and wait for you. To have it finished when you come back,{" "}
+                  <button type="button" className="underline underline-offset-2 hover:text-fg" onClick={() => setInteractive(false)}>
+                    let it decide by itself
+                  </button>
+                  .
+                </span>
+              ) : (
+                "Later is useful when your Claude limit is low, or to leave the computer working overnight."
+              )
+            }
+          >
+            <div className="flex flex-wrap gap-2">
+              <Select value={when} onValueChange={setWhen}>
+                <SelectTrigger className="w-72 max-w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="now">Now</SelectItem>
+                  {starts.map((c) => <SelectItem key={c.at} value={c.at}>{c.label}</SelectItem>)}
+                  <SelectItem value="pick">Choose a time…</SelectItem>
+                </SelectContent>
+              </Select>
+              {when === "pick" && (
+                <Input
+                  type="datetime-local"
+                  className="w-56"
+                  aria-label="Start time"
+                  value={pickedTime}
+                  onChange={(e) => setPickedTime(e.target.value)}
+                />
+              )}
+            </div>
+          </Field>
+          <Field
             label="Stop if it costs more than"
             htmlFor="maxUsd"
             error={limitBad ? `Choose between $1 and $${maxBudgetUsd}.` : null}
@@ -817,7 +866,7 @@ export function NewVideoForm({
             {(clips.items.length > 0 || demo || threeD) && (
               <SummaryRow label="Using">
                 {[
-                  clips.items.length > 0 && `${clips.items.length} video${clips.items.length === 1 ? "" : "s"} of yours`,
+                  clips.items.length > 0 && `${clips.items.length} file${clips.items.length === 1 ? "" : "s"} of yours`,
                   demo && "a recorded demo",
                   threeD && "3D shots",
                 ]
@@ -853,10 +902,10 @@ export function NewVideoForm({
               loading={busy}
             >
               {!busy && <Sparkles />}
-              {busy ? "Starting…" : "Make the video"}
+              {busy ? "Starting…" : startAfter ? "Schedule the video" : "Make the video"}
             </Button>
             <p className="text-center text-[12px] text-subtle">
-              {missing ?? "You can close the page while it works."}
+              {missing ?? (startAfter ? `Starts ${whenText(startAfter)}. Leave this computer on.` : "You can close the page while it works.")}
             </p>
           </CardContent>
         </Card>

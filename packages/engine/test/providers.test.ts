@@ -89,10 +89,10 @@ describe("catalog invariants", () => {
 });
 
 describe("catalog defaults", () => {
-  it("defaults music and imagery to Openverse, not MusicGen or Pollinations", () => {
+  it("defaults to music fit for promotion and real pictures, not MusicGen or Pollinations", () => {
     // MusicGen is CC-BY-NC and stalled on CPU; anonymous Pollinations is
     // watermarked and deprecated. Both stay pickable, neither is the default.
-    expect(DEFAULT_PROVIDERS.music).toBe("openverse");
+    expect(DEFAULT_PROVIDERS.music).toBe("incompetech");
     expect(DEFAULT_PROVIDERS.image).toBe("openverse");
     expect(findProvider("music", "musicgen")).toBeDefined();
     expect(findProvider("image", "pollinations")?.label).toMatch(/degraded/);

@@ -16,6 +16,7 @@ import {
   Download,
   Link2,
   Loader2,
+  Languages,
   MoreHorizontal,
   PauseCircle,
   Square,
@@ -27,7 +28,7 @@ import { useEffect, useState } from "react";
 import { ArtifactView } from "@/components/app/artifact-view";
 import { RunStopped } from "@/components/app/retry";
 import { Ago } from "@/components/app/ago";
-import { STAGE_LABEL, StatusBadge, activeStage, pausedFor, stageDetail, stageProgress } from "@/components/app/status";
+import { STAGE_LABEL, StatusBadge, activeStage, pausedFor, queuedText, scheduled, stageDetail, stageProgress } from "@/components/app/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,7 +52,9 @@ import { Decision } from "./decision";
 import { HandEdit } from "./hand-edit";
 import { Publish } from "./publish";
 import { Review, Versions } from "./review";
+import { SoundPanel } from "./sound";
 import { Storyboard } from "./storyboard";
+import { Translate } from "./translate";
 import { VideoTitle } from "./title";
 
 const LIVE = new Set(["running", "queued"]);
@@ -84,6 +87,7 @@ export function JobLive({
 
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const isLive = LIVE.has(job.status);
   const parked = job.status === "awaiting-input";
@@ -147,6 +151,22 @@ export function JobLive({
       router.push(`/jobs/${next.id}`);
     } catch (err) {
       toast.push("error", "Could not record the demo again", err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** For a scheduled video that should not wait after all. */
+  async function startNow() {
+    try {
+      setJob(
+        await api<Job>(`/api/jobs/${job.id}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ startAfter: null }),
+          fallback: "Could not start it.",
+        }),
+      );
+    } catch (err) {
+      toast.push("error", "Could not start it", err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -252,6 +272,12 @@ export function JobLive({
                   Make a follow-up…
                 </MenuItem>
               )}
+              {finished && job.videoPath && framesDone && (
+                <MenuItem onSelect={() => setTranslating(true)}>
+                  <Languages />
+                  Make it in another language…
+                </MenuItem>
+              )}
               {finished && job.spec.demo && (
                 <MenuItem onSelect={() => void rerecord()}>Record the demo again…</MenuItem>
               )}
@@ -286,6 +312,8 @@ export function JobLive({
           </Menu>
         </div>
       </div>
+
+      <Translate job={job} open={translating} onOpenChange={setTranslating} />
 
       <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
         <DialogContent
@@ -332,9 +360,12 @@ export function JobLive({
         <div className="space-y-2">
           <Progress value={stageProgress(job)} tone="info" />
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12.5px] text-subtle">
-            <span className="text-muted">
-              {paused ? "" : job.status === "queued" ? "Waiting for its turn" : (activeStage(job) ?? "Starting")}
+            <span className="text-muted" suppressHydrationWarning>
+              {paused ? "" : job.status === "queued" ? queuedText(job) : (activeStage(job) ?? "Starting")}
             </span>
+            {scheduled(job) && (
+              <Button size="sm" variant="secondary" onClick={() => void startNow()}>Start it now</Button>
+            )}
             {job.startedAt && (
               <span className="tabular" suppressHydrationWarning>
                 {duration(Math.floor((jobDuration(job) ?? 0) / 60_000) * 60_000 || undefined).replace("—", "under a minute")} so far
@@ -384,6 +415,7 @@ export function JobLive({
                 <TabsTrigger value="captions">Captions</TabsTrigger>
               )}
               {editable && <TabsTrigger value="edit">Edit</TabsTrigger>}
+              {finished && job.videoPath && job.status !== "imported" && <TabsTrigger value="sound">Music</TabsTrigger>}
               {finished && job.videoPath && <TabsTrigger value="publish">Publish</TabsTrigger>}
             </TabsList>
 
@@ -399,6 +431,12 @@ export function JobLive({
                     playsInline
                   />
                 )}
+              </TabsContent>
+            )}
+
+            {finished && job.videoPath && job.status !== "imported" && (
+              <TabsContent value="sound">
+                <SoundPanel job={job} />
               </TabsContent>
             )}
 

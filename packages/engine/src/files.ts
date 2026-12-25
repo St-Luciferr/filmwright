@@ -4,16 +4,16 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { config } from "./config";
-import { CLIP_EXTS, PICK_SAMPLE, type PickedFile } from "./types";
+import { PICK_SAMPLE, attachmentKind, type PickedFile } from "./types";
 
 /**
- * Using a video that is already on this computer, where it is.
+ * Using a file that is already on this computer, where it is.
  *
  * Only when the studio is local: on a server this would be the server's disk.
  */
 export class NotLocal extends Error {
   constructor() {
-    super("This studio is hosted, so it cannot use files by their location. Upload the video instead.");
+    super("This studio is hosted, so it cannot use files by their location. Upload the file instead.");
   }
 }
 
@@ -21,8 +21,7 @@ export function requireLocal(): void {
   if (!config.attachByPath) throw new NotLocal();
 }
 
-export const isClip = (name: string): boolean =>
-  (CLIP_EXTS as readonly string[]).includes(path.extname(name).toLowerCase());
+const usable = (name: string): boolean => attachmentKind(name) !== null;
 
 /** Drives the system has mounted where people's drives go. */
 async function drives(): Promise<string[]> {
@@ -77,7 +76,7 @@ export async function findPicked(raw: PickedFile, budgetMs = raw?.size > 2e8 ? 1
 
 async function search(raw: PickedFile, budgetMs: number): Promise<string | null> {
   const { name, size, modified, sample } = raw ?? {};
-  if (typeof name !== "string" || !isClip(name) || !(size > 0) || !Number.isFinite(modified)) return null;
+  if (typeof name !== "string" || !usable(name) || !(size > 0) || !Number.isFinite(modified)) return null;
   const until = Date.now() + budgetMs;
   const seen = new Set<string>();
   let level = await roots();

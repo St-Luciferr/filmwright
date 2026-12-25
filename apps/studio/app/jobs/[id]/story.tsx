@@ -1,7 +1,7 @@
 "use client";
 
 import type { Job, JobEvent } from "@filmwright/engine/types";
-import { Check, CircleHelp, Film, Info, Loader2, TriangleAlert, Video } from "lucide-react";
+import { Check, CircleHelp, Film, Image as ImageIcon, Info, Loader2, Music, TriangleAlert, Video } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CopyButton } from "@/components/app/copy-button";
@@ -59,7 +59,7 @@ function Clips({ job }: { job: Job }) {
     <ul className="mt-2 space-y-1 border-t border-accent/15 pt-2">
       {job.spec.clips.map((c) => (
         <li key={c.id} className="flex items-start gap-1.5 text-[12px] text-muted">
-          <Video className="mt-0.5 size-3.5 shrink-0" />
+          {c.kind === "image" ? <ImageIcon className="mt-0.5 size-3.5 shrink-0" /> : c.kind === "audio" ? <Music className="mt-0.5 size-3.5 shrink-0" /> : <Video className="mt-0.5 size-3.5 shrink-0" />}
           <span className="min-w-0 break-words">
             <span className="text-fg">{c.name}</span>
             {c.note ? ` — ${c.note}` : ""}

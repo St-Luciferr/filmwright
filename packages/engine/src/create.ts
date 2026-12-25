@@ -256,7 +256,16 @@ export function changeSpec(
   return { spec: out, changed };
 }
 
-export async function createJob(spec: VideoSpec): Promise<Job> {
+/** When a video may start, from what a form sent. Now, or up to two weeks ahead. */
+export function parseStart(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const at = typeof raw === "string" ? Date.parse(raw) : NaN;
+  if (!Number.isFinite(at)) throw new SpecError("That is not a time to start at.");
+  if (at > Date.now() + 14 * 86_400_000) throw new SpecError("Choose a time in the next two weeks.");
+  return at > Date.now() ? new Date(at).toISOString() : undefined;
+}
+
+export async function createJob(spec: VideoSpec, startAfter?: string): Promise<Job> {
   const slug = projectSlug(spec.prompt);
   const job: Job = {
     id: randomUUID(),
@@ -264,6 +273,7 @@ export async function createJob(spec: VideoSpec): Promise<Job> {
     status: "queued",
     spec,
     createdAt: new Date().toISOString(),
+    ...(startAfter ? { startAfter } : {}),
     projectDir: path.relative(ROOT, path.join(PROJECTS_DIR, slug)),
     stages: emptyStages(),
     interactive: spec.interactive,
@@ -284,6 +294,8 @@ export async function createRenderJob(
   parent: Job,
   reason: string,
   rerecord = false,
+  /** Changes the project first. Only runs once nothing else can be using it. */
+  prepare?: () => Promise<void>,
 ): Promise<Job> {
   if (!parent.projectDir) {
     throw new SpecError("That job has no project directory to render.");
@@ -297,6 +309,7 @@ export async function createRenderJob(
   }
   try {
     await refuseIfLive(parent.projectDir);
+    await prepare?.();
     return await queueRender(parent, reason, rerecord);
   } finally {
     await releaseClaim(key);

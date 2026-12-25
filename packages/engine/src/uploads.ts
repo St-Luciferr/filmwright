@@ -7,12 +7,24 @@ import { promisify } from "node:util";
 import { DATA_DIR, config } from "./config";
 import { SpecError } from "./create";
 import { childEnv } from "./env";
-import { isClip, readable, requireLocal } from "./files";
+import { readable, requireLocal } from "./files";
 import { listJobs } from "./store";
-import { CLIP_EXTS, MAX_CLIPS, MAX_CLIP_BYTES, UPLOAD_CHUNK, type AttachedClip, type Job, type VideoSpec } from "./types";
+import {
+  AUDIO_EXTS,
+  CLIP_EXTS,
+  IMAGE_EXTS,
+  MAX_CLIPS,
+  MAX_CLIP_BYTES,
+  UPLOAD_CHUNK,
+  attachmentKind,
+  type AttachedClip,
+  type AttachmentKind,
+  type Job,
+  type VideoSpec,
+} from "./types";
 
 /**
- * Videos attached to a prompt.
+ * Videos, pictures and sounds attached to a prompt.
  *
  * They arrive in pieces: the studio's request guard buffers a body and cuts it
  * off at 10 MB without failing the request, so one large body would be saved
@@ -29,6 +41,13 @@ const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const KEEP_FREE = 2e9;
 const ORPHAN_MS = 7 * 24 * 60 * 60_000;
+
+const NOUN: Record<AttachmentKind, string> = { video: "a video", image: "a picture", audio: "a sound" };
+
+const cannotUse = (name: string) =>
+  new SpecError(
+    `"${name || "That file"}" is not a video, picture or sound this can use (${[...CLIP_EXTS, ...IMAGE_EXTS, ...AUDIO_EXTS].join(", ")}).`,
+  );
 
 type Meta = { name: string; size: number; file: string; clip?: AttachedClip };
 
@@ -48,7 +67,7 @@ async function readMeta(id: string): Promise<Meta> {
   try {
     return JSON.parse(await fsp.readFile(path.join(dirOf(id), "meta.json"), "utf8")) as Meta;
   } catch {
-    throw new SpecError("That attached video is no longer here. Attach it again.");
+    throw new SpecError("That attached file is no longer here. Attach it again.");
   }
 }
 
@@ -64,9 +83,7 @@ export async function beginUpload(raw: unknown): Promise<{ id: string }> {
   const name = typeof b.name === "string" ? cleanName(b.name) : "";
   const ext = path.extname(name).toLowerCase();
   const size = Number(b.size);
-  if (!(CLIP_EXTS as readonly string[]).includes(ext)) {
-    throw new SpecError(`"${name || "That file"}" is not a video this can use (${CLIP_EXTS.join(", ")}).`);
-  }
+  if (!attachmentKind(name)) throw cannotUse(name);
   if (!Number.isSafeInteger(size) || size <= 0) throw new SpecError(`"${name}" is empty.`);
   if (size > MAX_CLIP_BYTES) {
     throw new SpecError(
@@ -94,12 +111,13 @@ export async function linkClip(asked: string): Promise<AttachedClip> {
     throw new SpecError(`There is no file at ${asked}`);
   });
   const name = cleanName(asked);
-  if (!isClip(file)) throw new SpecError(`"${name}" is not a video this can use (${CLIP_EXTS.join(", ")}).`);
+  const kind = attachmentKind(file);
+  if (!kind) throw cannotUse(name);
   // The path is quoted in the brief, so it may not break out of the quotes.
   if (/[\p{C}`]/u.test(file)) throw new SpecError(`Rename "${name}" first: its location has a character this cannot use.`);
   if (!readable(file)) throw new SpecError(`"${name}" cannot be opened.`);
   const facts = await probe(file).catch(() => {
-    throw new SpecError(`"${name}" could not be read as a video.`);
+    throw new SpecError(`"${name}" could not be read as ${NOUN[kind]}.`);
   });
   const { size } = await fsp.stat(file);
   await sweepUploads();
@@ -180,19 +198,29 @@ async function append(
 }
 
 async function finish(id: string, meta: Meta, file: string): Promise<{ received: number; clip: AttachedClip }> {
-  let facts: Pick<AttachedClip, "seconds" | "width" | "height" | "audio">;
+  let facts: Awaited<ReturnType<typeof probe>>;
   try {
     facts = await probe(file);
   } catch {
     await fsp.rm(dirOf(id), { recursive: true, force: true });
-    throw new SpecError(`"${meta.name}" could not be read as a video.`);
+    throw new SpecError(`"${meta.name}" could not be read as ${NOUN[attachmentKind(meta.name) ?? "video"]}.`);
   }
   const clip: AttachedClip = { id, name: meta.name, path: file, ...facts };
   await writeMeta(id, { ...meta, clip });
   return { received: meta.size, clip };
 }
 
-async function probe(file: string) {
+type Facts = Pick<AttachedClip, "kind" | "seconds" | "width" | "height" | "audio">;
+
+async function probe(file: string): Promise<Facts> {
+  const kind = attachmentKind(file);
+  if (path.extname(file).toLowerCase() === ".svg") {
+    // A drawing, which ffprobe does not read.
+    const text = await fsp.readFile(file, "utf8");
+    if (text.length > 5e6 || !/<svg[\s>]/i.test(text)) throw new Error("not a drawing");
+    const [, w, h] = text.match(/viewBox=["'][\d.-]+[ ,]+[\d.-]+[ ,]+([\d.]+)[ ,]+([\d.]+)/i) ?? [];
+    return { kind: "image", seconds: 0, width: Math.round(Number(w ?? 0)), height: Math.round(Number(h ?? 0)), audio: false };
+  }
   const { stdout } = await run(
     "ffprobe",
     ["-v", "error", "-show_entries",
@@ -209,6 +237,14 @@ async function probe(file: string) {
   };
   const video = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
   const seconds = Number(format.duration);
+  if (kind === "image") {
+    if (!video?.width || !video.height) throw new Error("no picture");
+    return { kind, seconds: 0, width: video.width, height: video.height, audio: false };
+  }
+  if (kind === "audio") {
+    if (!streams.some((s) => s.codec_type === "audio") || !(seconds > 0)) throw new Error("no sound");
+    return { kind, seconds: Math.round(seconds * 100) / 100, width: 0, height: 0, audio: true };
+  }
   if (!video?.width || !video.height || !(seconds > 0)) throw new Error("no video");
   // Phones film sideways and say so in a tag; report the picture as it is seen.
   const turned = video.side_data_list?.some((d) => Math.abs(d.rotation ?? 0) % 180 === 90);
@@ -226,7 +262,7 @@ const inUse = async (): Promise<Set<string>> =>
 /** Remove an upload no video was made with. */
 export async function dropUpload(id: string): Promise<void> {
   const dir = dirOf(id);
-  if ((await inUse()).has(id)) throw new SpecError("A video uses that clip.");
+  if ((await inUse()).has(id)) throw new SpecError("A video uses that file.");
   await fsp.rm(dir, { recursive: true, force: true });
 }
 
@@ -245,8 +281,8 @@ export async function sweepUploads(now = Date.now()): Promise<void> {
 /** The clips a request names, by id. Everything but the note comes from our own record. */
 export async function attachedClips(raw: unknown): Promise<AttachedClip[]> {
   if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw)) throw new SpecError("Attached videos must be a list.");
-  if (raw.length > MAX_CLIPS) throw new SpecError(`Attach up to ${MAX_CLIPS} videos.`);
+  if (!Array.isArray(raw)) throw new SpecError("Attached files must be a list.");
+  if (raw.length > MAX_CLIPS) throw new SpecError(`Attach up to ${MAX_CLIPS} files.`);
   const out: AttachedClip[] = [];
   for (const row of raw as Record<string, unknown>[]) {
     const id = String(row?.id ?? "");
@@ -262,7 +298,7 @@ export async function attachedClips(raw: unknown): Promise<AttachedClip[]> {
       }
       // The file is the person's, so it may have been re-exported since.
       const facts = await probe(file).catch(() => {
-        throw new SpecError(`"${name}" could not be read as a video.`);
+        throw new SpecError(`"${name}" could not be read as ${NOUN[attachmentKind(file) ?? "video"]}.`);
       });
       clip = { ...clip, ...facts };
     }
@@ -273,22 +309,58 @@ export async function attachedClips(raw: unknown): Promise<AttachedClip[]> {
   return out;
 }
 
-/** The attached videos as the brief lists them, or an empty string. */
+/** The attached files as the brief lists them, or an empty string. */
 export function clipsSection(spec: VideoSpec): string {
-  if (!spec.clips?.length) return "";
-  const list = spec.clips.map((c, i) => {
-    const facts = `${c.seconds}s, ${c.width}x${c.height}, ${c.audio ? "with sound" : "no sound"}`;
-    return `${i + 1}. \`${c.path}\` — "${c.name}", ${facts}${c.note ? `\n   What the person says about it: ${c.note}` : ""}`;
-  });
-  return `The person attached ${spec.clips.length === 1 ? "this video" : "these videos"} for you to use:
+  const all = spec.clips ?? [];
+  if (!all.length) return "";
+  const list = (kind: AttachmentKind) =>
+    all
+      .filter((c) => (c.kind ?? "video") === kind)
+      .map((c, i) => {
+        const facts = [
+          kind !== "image" && `${c.seconds}s`,
+          c.width > 0 && `${c.width}x${c.height}`,
+          kind === "video" && (c.audio ? "with sound" : "no sound"),
+        ].filter(Boolean);
+        return `${i + 1}. \`${c.path}\` — "${[`${c.name}"`, ...facts].join(", ")}${c.note ? `\n   What the person says about it: ${c.note}` : ""}`;
+      })
+      .join("\n");
+  const [videos, images, sounds] = [list("video"), list("image"), list("audio")];
+  const parts = [
+    videos &&
+      `Videos:
 
-${list.join("\n")}
+${videos}
 
-These are the person's own files. Only read them: never change, move or delete one.
 This is their own footage, and the video is to be made with it. Before writing the
 script, bring each one in with \`free-media import\` and look at a contact sheet of
 it, so that the script is written to what was really filmed. If people speak in one,
-\`free-media transcribe\` gives the words and their times. Leave a clip out only if it
-cannot serve the intent, and say so in your summary.
+\`free-media transcribe\` gives the words and their times.`,
+    images &&
+      `Pictures:
+
+${images}
+
+Look at each one before writing the script. Bring it in with
+\`free-media import "<path>" --out assets/images/<name>\`, keeping its ending. Use these
+before finding or drawing any other picture. A logo is shown as it is: never redraw,
+recolour or crop it. Show a photo of a person or a product faithfully.`,
+    sounds &&
+      `Sounds:
+
+${sounds}
+
+If one is music, it is the music for this video: bring it in with
+\`free-media import "<path>" --out assets/bgm/track.wav --seconds <n>\` and do not find
+another. If someone speaks in one, it is the voice of the video: import it to
+\`assets/voice/\`, take the words and their times from \`free-media transcribe\`, and do
+not synthesise another voice over it. When the name and the note do not say which it
+is, transcribe it to find out.`,
+  ].filter(Boolean);
+  return `The person attached ${all.length === 1 ? "this file" : "these files"} for you to use. ${all.length === 1 ? "It is" : "They are"} their own:
+only read ${all.length === 1 ? "it" : "them"}, never change, move or delete one. Leave one out only if it cannot serve the
+intent, and say so in your summary.
+
+${parts.join("\n\n")}
 `;
 }

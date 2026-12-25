@@ -18,6 +18,7 @@
  *   node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4
  *   node scripts/free-media.mjs sfx     --intent "..." --out assets/sfx/whoosh.wav
  *   node scripts/free-media.mjs import  "<the person's clip>" --out assets/video/clip1.mp4
+ *   node scripts/free-media.mjs import  "<their picture or sound>" --out assets/images/logo.png | assets/bgm/track.wav [--seconds 25]
  *   node scripts/free-media.mjs transcribe assets/video/clip1.mp4
  *   node scripts/free-media.mjs normalize [--dir assets]
  *   node scripts/free-media.mjs doctor
@@ -31,6 +32,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { alignWords } from "./lib/align-words.mjs";
 import { pronounce, readPronunciations } from "./lib/pronounce.mjs";
+import { rankMusic, seconds as lengthOf } from "./lib/music-library.mjs";
 import { normalizeClip, normalizeDir, seekProblems } from "./lib/footage.mjs";
 
 const run = promisify(execFile);
@@ -58,6 +60,7 @@ const OPENVERSE = "https://api.openverse.org/v1";
 const COMMONS = "https://commons.wikimedia.org/w/api.php";
 const POLLINATIONS = "https://image.pollinations.ai/prompt";
 const ARCHIVE = "https://archive.org";
+const INCOMPETECH = "https://incompetech.com/music/royalty-free";
 
 /** Where downloaded libraries and synthesised assets are kept between runs. */
 const CACHE_DIR =
@@ -178,7 +181,7 @@ async function credit(outPath, record) {
   await fsp.mkdir(dir, { recursive: true });
   await fsp.appendFile(path.join(dir, "free-media.jsonl"), `${JSON.stringify(entry)}\n`);
 
-  if (!record.license || record.license === "generated") return;
+  if (!record.license || record.license === "generated" || record.license === "own") return;
 
   const md = path.join(project, "ATTRIBUTION.md");
   const line =
@@ -360,16 +363,105 @@ sf.write(out, audio[0, 0].numpy(), sr)
 print(f"{sr} {span}")
 `;
 
+/** The incompetech catalogue, kept for a week, and used for longer when the site is away. */
+async function musicLibrary() {
+  const file = path.join(CACHE_DIR, "music", "pieces.json");
+  const read = async () => JSON.parse(await fsp.readFile(file, "utf8"));
+  const age = await fsp.stat(file).then((s) => Date.now() - s.mtimeMs, () => Infinity);
+  if (age < 7 * 86_400_000) return read();
+  try {
+    const pieces = (await fetchJson(`${INCOMPETECH}/pieces.json`)).filter(
+      (p) => /^[A-Z0-9]{12}$/.test(p.isrc ?? "") && p.filename && p.title && lengthOf(p.length) > 0,
+    );
+    if (!pieces.length) throw new Error("incompetech returned an empty catalogue");
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.writeFile(`${file}.${process.pid}`, JSON.stringify(pieces));
+    await fsp.rename(`${file}.${process.pid}`, file);
+    return pieces;
+  } catch (err) {
+    if (age < Infinity) return read();
+    throw err;
+  }
+}
+
+/** A track's file, downloaded once. */
+async function musicFile(piece) {
+  const file = path.join(CACHE_DIR, "music", `${piece.isrc}.mp3`);
+  if (fs.existsSync(file)) return file;
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  const part = `${file}.${process.pid}`;
+  try {
+    await download(`${INCOMPETECH}/mp3-royaltyfree/${encodeURIComponent(piece.filename)}`, part, LARGE_DOWNLOAD_TIMEOUT_MS);
+    await fsp.rename(part, file);
+  } finally {
+    await fsp.rm(part, { force: true });
+  }
+  return file;
+}
+
+const libraryCredit = (piece) => ({
+  title: piece.title,
+  creator: "Kevin MacLeod (incompetech.com)",
+  license: "cc-by 4.0",
+  licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+  source: `${INCOMPETECH}/index.html?isrc=${piece.isrc}`,
+  provider: "incompetech",
+});
+
+async function libraryMusic(out, intent, seconds, seed) {
+  const fits = rankMusic(await musicLibrary(), intent, { minSeconds: Math.min(seconds, 60) });
+  if (!fits.length) {
+    throw new Error(`the music library has nothing for "${intent}". Name a mood or an instrument, such as "calm piano".`);
+  }
+  // The seed chooses among the best few, so two videos asking for the same mood differ.
+  const piece = fits[seed % Math.min(5, fits.length)];
+  await loopToLength(await musicFile(piece), out, seconds);
+  await credit(out, libraryCredit(piece));
+  report("music", out, `"${piece.title}" by Kevin MacLeod (${piece.feel}; ${piece.instruments}), ${seconds}s, cc-by — credited`);
+}
+
+/** The library as the studio's music picker lists it. */
+async function cmdTracks(args) {
+  const pieces = await musicLibrary();
+  if (args.get) {
+    const piece = pieces.find((p) => p.isrc === args.get) ?? die("no such track");
+    console.log(JSON.stringify({ file: await musicFile(piece), credit: libraryCredit(piece) }));
+    return;
+  }
+  const found = rankMusic(pieces, typeof args.intent === "string" ? args.intent : "", { minSeconds: 20 });
+  console.log(
+    JSON.stringify(
+      found.slice(0, Number(args.limit ?? 24)).map((p) => ({
+        id: p.isrc,
+        title: p.title,
+        seconds: lengthOf(p.length),
+        feel: p.feel ?? "",
+        instruments: p.instruments ?? "",
+        url: `${INCOMPETECH}/mp3-royaltyfree/${encodeURIComponent(p.filename)}`,
+      })),
+    ),
+  );
+}
+
 async function cmdMusic(args) {
   const intent = args.intent || die("--intent is required");
   const out = args.out || die("--out is required");
   const seconds = Number(args.seconds ?? 25);
-  const provider = args.provider ?? "musicgen";
+  const provider = args.provider ?? "incompetech";
   const seed = seedOf(intent);
+
+  if (provider === "incompetech") return libraryMusic(out, intent, seconds, seed);
 
   if (provider === "openverse") {
     const raw = `${path.resolve(out)}.download`;
-    const { hit } = await openverseDownload("audio", intent, seed, raw);
+    let hit;
+    try {
+      ({ hit } = await openverseDownload("audio", intent, seed, raw));
+    } catch (err) {
+      // Its free daily allowance runs out, and a video should not lose its music over it.
+      console.error(`free-media: ${err.message} Using the incompetech library instead.`);
+      return libraryMusic(out, intent, seconds, seed);
+    }
     await loopToLength(raw, out, seconds);
     await fsp.rm(raw, { force: true });
     await credit(out, openverseCredit(hit));
@@ -654,7 +746,7 @@ async function loopToLength(src, dest, seconds) {
       "-y", "-stream_loop", "-1", "-i", src,
       "-t", String(seconds),
       "-af",
-      `afade=t=in:st=0:d=${fade},afade=t=out:st=${(seconds - fade).toFixed(2)}:d=${fade}`,
+      `asetpts=N/SR/TB,afade=t=in:st=0:d=${fade},afade=t=out:st=${(seconds - fade).toFixed(2)}:d=${fade},apad`,
       "-ar", "44100", "-ac", "2",
       dest,
     ],
@@ -1216,7 +1308,7 @@ const RED = "\u001b[31m\u2718\u001b[0m";
 
 async function cmdDoctor(args) {
   const checks = [];
-  // A run can finish without these: Openverse covers music, Kokoro is the default
+  // A run can finish without these: the music library covers music, Kokoro is the default
   // voice, and captions can be timed by hand.
   const optional = new Set(["musicgen", "edge", "speech"]);
   const add = (name, ok, detail) => checks.push({ name, ok, detail, optional: optional.has(name) });
@@ -1262,6 +1354,7 @@ async function cmdDoctor(args) {
       add(name, false, err.message);
     }
   };
+  await ping("incompetech", `${INCOMPETECH}/pieces.json`);
   await ping("openverse", `${OPENVERSE}/images/?q=test&page_size=1`);
   await ping("wikimedia", `${COMMONS}?action=query&format=json&list=search&srsearch=test&srlimit=1`);
   await ping("pollinations", `${POLLINATIONS}/test?width=64&height=64&seed=1&nologo=true`);
@@ -1290,16 +1383,32 @@ async function cmdImport(args) {
   const out = args.out || die("--out is required");
   const file = src.startsWith("file://") ? decodeURIComponent(new URL(src).pathname) : src.replace(/^~(?=\/)/, os.homedir());
   if (!fs.existsSync(file)) die(`no such file: ${file}`);
-  if (path.extname(out).toLowerCase() !== ".mp4") die("--out must end in .mp4");
-  const problems = await seekProblems(file).catch(() => ["unprobeable"]);
+  const to = path.extname(out).toLowerCase();
+  const from = path.extname(file).toLowerCase().replace(".jpeg", ".jpg");
+  const still = [".png", ".jpg", ".webp", ".svg"].includes(from);
+  const sound = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"].includes(from);
+  if (still && to.replace(".jpeg", ".jpg") !== from) die(`--out must end in ${from}, like the picture`);
+  if (sound && to !== ".wav") die("--out must end in .wav");
+  if (!still && !sound && to !== ".mp4") die("--out must end in .mp4");
+  const problems = still || sound ? [] : await seekProblems(file).catch(() => ["unprobeable"]);
   const started = Date.now();
-  await normalizeClip(file, out);
+  await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
+  if (still) await fsp.copyFile(file, out);
+  else if (sound && args.seconds) await loopToLength(file, out, Number(args.seconds));
+  else if (sound) await run("ffmpeg", ["-y", "-v", "error", "-i", file, "-vn", "-ar", "44100", "-ac", "2", out], { maxBuffer: 1 << 24 });
+  else await normalizeClip(file, out);
+  // The person's own file replaces whatever licence that name had before.
+  await credit(out, { license: "own", provider: "own", title: path.basename(file) });
   // So a continued run knows it no longer needs the original (`neededClips`).
   await fsp.mkdir(".media", { recursive: true });
   await fsp.appendFile(
     path.join(".media", "imported.jsonl"),
     `${JSON.stringify({ source: await fsp.realpath(file), file: path.relative(process.cwd(), path.resolve(out)) })}\n`,
   );
+  if (still) {
+    console.log(`${out} — copied`);
+    return;
+  }
   const dur = await ffprobe(out);
   console.log(
     `${out} — ${dur?.toFixed(2) ?? "?"}s, re-encoded in ${((Date.now() - started) / 1000).toFixed(0)}s` +
@@ -1366,6 +1475,7 @@ async function cmdNormalize(args) {
 const COMMANDS = {
   image: cmdImage,
   music: cmdMusic,
+  tracks: cmdTracks,
   footage: cmdFootage,
   voice: cmdVoice,
   sfx: cmdSfx,

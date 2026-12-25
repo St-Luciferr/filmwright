@@ -20,11 +20,37 @@ const PARTS: [file: string, what: string][] = [
   ["assets/video", "clips you may copy and reuse"],
 ];
 
-export function describePrevious(follows: VideoSpec["follows"]): string {
+export function describePrevious(follows: VideoSpec["follows"], language = "en"): string {
   if (!follows) return "";
   const dir = path.resolve(ROOT, follows.projectDir);
   const here = PARTS.filter(([file]) => fs.existsSync(path.join(dir, file)));
   if (!here.length) return "";
+  if (follows.translate) {
+    const parts = here.map(([file, what]) => `- \`${path.join(dir, file)}\` — ${what}`).join("\n");
+    return `
+## The video this is a version of
+
+This is "${follows.slug}" again, in another language: ${language}. The finished original is at
+\`${dir}\`:
+
+${parts}
+- \`${path.join(dir, "index.html")}\` and \`${path.join(dir, "compositions")}\` — the video itself
+
+Keep its scenes, their order, the design, the pictures, the music and the sound effects:
+copy the files into this project and work on the copies. Do not capture, draw or find
+anything the original already has. What changes is every word that is said or shown.
+
+- Write each line as someone who speaks ${language} would say it, not word for word. Keep
+  names, prices and web addresses.
+- Make the voice again in ${language}, then set the scenes, captions and motion to its new
+  timing. Lines get longer or shorter; the pictures follow the voice.
+- If people speak in the footage, keep their own voices and timing, and put the words on
+  screen in ${language}.
+- Check that the longer words still fit, and that the font has every letter.
+
+Do not change anything in the original project.
+`;
+  }
   const stills = lastStill(dir);
   return `
 ## The video before this one
@@ -52,5 +78,14 @@ function lastStill(dir: string): string | null {
     return file && fs.existsSync(file) && readTimeline(dir).length ? file : null;
   } catch {
     return null;
+  }
+}
+
+/** "ne" as "Nepali". */
+export function languageName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
   }
 }

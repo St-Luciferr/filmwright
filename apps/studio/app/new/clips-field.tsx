@@ -1,7 +1,15 @@
 "use client";
 
-import { CLIP_EXTS, MAX_CLIPS, type AttachedClip } from "@filmwright/engine/types";
-import { Film, RotateCw, Upload, X } from "lucide-react";
+import {
+  AUDIO_EXTS,
+  CLIP_EXTS,
+  IMAGE_EXTS,
+  MAX_CLIPS,
+  attachmentKind,
+  type AttachedClip,
+  type AttachmentKind,
+} from "@filmwright/engine/types";
+import { Film, Image as ImageIcon, Music, RotateCw, Upload, X } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -11,6 +19,7 @@ import { cn } from "@/lib/utils";
 export type Attached = {
   key: string;
   file: File;
+  kind: AttachmentKind;
   preview: string;
   note: string;
   sent: number;
@@ -22,7 +31,7 @@ export type Attached = {
 
 const megabytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
 
-/** The videos attached to a prompt, uploading one at a time as they are added. */
+/** The files attached to a prompt, uploading one at a time as they are added. */
 export function useClips(byPath: boolean) {
   const [items, setItems] = React.useState<Attached[]>([]);
   const running = React.useRef(new Map<string, AbortController>());
@@ -70,11 +79,15 @@ export function useClips(byPath: boolean) {
     [patch, byPath],
   );
 
+  /** Names of files that were left out, because nothing here can use them. */
+  const [refused, setRefused] = React.useState<string[]>([]);
   const add = (files: File[]) => {
+    setRefused(files.filter((f) => !attachmentKind(f.name)).map((f) => f.name));
     const fresh = files
+      .filter((f) => attachmentKind(f.name))
       .filter((f) => !items.some((i) => i.file.name === f.name && i.file.size === f.size && i.file.lastModified === f.lastModified))
       .slice(0, MAX_CLIPS - items.length)
-      .map((file) => ({ key: crypto.randomUUID(), file, preview: URL.createObjectURL(file), note: "", sent: 0 }));
+      .map((file) => ({ key: crypto.randomUUID(), file, kind: attachmentKind(file.name)!, preview: URL.createObjectURL(file), note: "", sent: 0 }));
     setItems((all) => [...all, ...fresh]);
     for (const i of fresh) send(i.key, i.file);
   };
@@ -90,6 +103,7 @@ export function useClips(byPath: boolean) {
 
   return {
     items,
+    refused,
     add,
     remove,
     retry: (item: Attached) => {
@@ -120,19 +134,30 @@ export function ClipsField({
 
   return (
     <div className="space-y-2">
-      <p className="text-[13px] font-medium text-fg">Your videos</p>
+      <p className="text-[13px] font-medium text-fg">Your files</p>
       {items.map((item) => (
         <div key={item.key} className="flex gap-3 rounded-control border border-line bg-inset p-2.5">
           <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-overlay">
-            <Film className="size-5 text-subtle" />
-            <video src={item.preview} muted playsInline preload="metadata" className="absolute inset-0 size-full object-cover" />
+            {item.kind === "audio" ? <Music className="size-5 text-subtle" /> : item.kind === "image" ? <ImageIcon className="size-5 text-subtle" /> : <Film className="size-5 text-subtle" />}
+            {item.kind === "video" && <video src={item.preview} muted playsInline preload="metadata" className="absolute inset-0 size-full object-cover" />}
+            {item.kind === "image" && (
+              // Their own file, shown from memory.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={item.preview} alt="" className="absolute inset-0 size-full object-contain" />
+            )}
           </div>
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-baseline gap-2 text-[13px]">
               <span className="truncate text-fg">{item.file.name}</span>
               <span className="tabular shrink-0 text-[12px] text-subtle">
                 {item.clip
-                  ? `${Math.round(item.clip.seconds)}s · ${item.clip.width}×${item.clip.height}${item.clip.audio ? "" : " · no sound"}`
+                  ? [
+                      item.kind !== "image" && `${Math.round(item.clip.seconds)}s`,
+                      item.clip.width > 0 && `${item.clip.width}×${item.clip.height}`,
+                      item.kind === "video" && !item.clip.audio && "no sound",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
                   : item.error
                     ? megabytes(item.file.size)
                     : `${Math.floor((item.sent / item.file.size) * 100)}% of ${megabytes(item.file.size)}`}
@@ -158,7 +183,9 @@ export function ClipsField({
                   maxLength={500}
                   onChange={(e) => clips.note(item.key, e.target.value)}
                   aria-label={`What ${item.file.name} shows`}
-                  placeholder="Optional: what it shows, or how to use it"
+                  placeholder={
+                    item.kind === "image" ? "Such as: our logo, or the finished product" : item.kind === "audio" ? "Such as: background music, or my voice" : "Optional: what it shows, or how to use it"
+                  }
                   className="h-8 text-[13px]"
                 />
               </>
@@ -190,11 +217,11 @@ export function ClipsField({
           }}
           className={cn(
             "flex w-full items-center justify-center gap-2 rounded-control border border-dashed px-3 py-4 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-fg",
-            over ? "border-accent text-fg" : wanted && !items.length ? "border-warn/60" : "border-line",
+            over ? "border-accent text-fg" : wanted ? "border-warn/60" : "border-line",
           )}
         >
           <Upload className="size-4" />
-          {items.length ? "Add more videos, or drop them here" : "Add videos, or drop them here"}
+          {items.length ? "Add more, or drop them here" : "Add videos, photos, a logo or music, or drop them here"}
         </button>
       )}
       <input
@@ -202,19 +229,24 @@ export function ClipsField({
         type="file"
         multiple
         hidden
-        accept={["video/*", ...CLIP_EXTS].join(",")}
-        aria-label="Add videos"
+        accept={["video/*", "audio/*", ...CLIP_EXTS, ...IMAGE_EXTS, ...AUDIO_EXTS].join(",")}
+        aria-label="Add files"
         onChange={(e) => {
           clips.add([...(e.target.files ?? [])]);
           e.target.value = "";
         }}
       />
-      <p className={cn("text-[12px] leading-relaxed", wanted && !items.length ? "text-warn" : "text-subtle")}>
-        {wanted && !items.length
-          ? "This type of video is made from your own footage. Add it here."
+      {clips.refused.length > 0 && (
+        <p role="alert" className="text-[12px] leading-relaxed text-warn">
+          Left out {clips.refused.join(", ")}: this can use videos, sounds, and PNG, JPG, WebP or SVG pictures.
+        </p>
+      )}
+      <p className={cn("text-[12px] leading-relaxed", wanted ? "text-warn" : "text-subtle")}>
+        {wanted
+          ? "This type of video is made from your own footage. Add a video here."
           : byPath
-            ? `Optional. Up to ${MAX_CLIPS} of your own videos. They are used where they are, not copied, so leave them there until the video is made.`
-            : `Optional. Your own footage for this video: up to ${MAX_CLIPS}, 2 GB each. Your files are copied, not changed.`}
+            ? `Optional. Up to ${MAX_CLIPS} of your own files. They are used where they are, not copied, so leave them there until the video is made.`
+            : `Optional. Up to ${MAX_CLIPS} of your own files, 2 GB each. They are copied, not changed.`}
       </p>
     </div>
   );

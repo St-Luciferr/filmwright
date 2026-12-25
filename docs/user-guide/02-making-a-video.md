@@ -67,7 +67,7 @@ that exists, so it will not wander off to a paid provider.
 | Slot | Options |
 |---|---|
 | **Voiceover** | **Kokoro** — a speech model running on your machine. Twelve voices; press play to hear each one, and the one you pick is used for the whole piece. Offline, and the first line of the first run is slow while the model downloads. **Edge voices** (opt-in, `npm run setup -- --with-edge`) add Nepali, Hindi and Indian English voices; they need the network and use an unofficial Microsoft endpoint that can stop working without notice. |
-| **Music** | **MusicGen** writes an original bed on your CPU — minutes, not seconds, nothing to credit, but **not for commercial use**. **Openverse** pulls a real Creative Commons track instead: fast, and credited automatically. |
+| **Music** | **Kevin MacLeod’s library** (the default) — about 1,400 real tracks, free for commercial use with a credit, which is written for you. **MusicGen** writes an original bed on your CPU — minutes, not seconds, nothing to credit, but **not for commercial use**. **Openverse** pulls a real Creative Commons track instead: fast, and credited automatically. |
 | **Imagery** | **Pollinations** generates images from a description — you get exactly the shot you asked for, but the people in it are not real and the images are not licensed stock. **Openverse** finds genuine Creative Commons photographs — real, credited, but you take what exists rather than what you described. |
 | **Footage** | **Animated stills** (the default) sources a still and moves the camera over it. **Wikimedia Commons** downloads real Creative Commons clips — genuinely live action, but documentary-grade and thin outside common subjects. |
 
@@ -98,9 +98,11 @@ is refused if it would take more than 20 minutes.
 Creative Commons assets carry a credit condition. Anything downloaded under one
 is listed in the project's `ATTRIBUTION.md` — keep that file with the video.
 
-## Your own videos
+## Your own videos, pictures and sounds
 
-Use **Add videos** under the prompt, or drop them there. They are used where they are:
+Use **Add videos, photos, a logo or music** under the prompt, or drop the files there: up to 20.
+Pictures can be PNG, JPG, WebP or SVG. Say what each is for, such as "our logo" or "use this as
+the background music". They are used where they are:
 nothing is copied and there is no size limit. Leave them there until the video is made. If one
 has moved, the studio says so when you press **Generate** and again when the run starts, before
 anything is spent.
@@ -118,6 +120,13 @@ whatever the **Footage** setting says; that covers only footage it finds itself.
 
 If people speak in a clip, the run works out what is said and when, on this machine, and can
 cut and caption from it. That covers English and most European languages.
+
+## Starting later
+
+**When to start** offers now, in five hours, two times in the night, or a time you choose up to
+two weeks ahead. Leave the computer on and filmwright running. A run that checks with you
+stops after the script, so for an overnight video let it decide by itself. **Start it now** on
+the video's page skips the wait.
 
 ## Choosing a type
 

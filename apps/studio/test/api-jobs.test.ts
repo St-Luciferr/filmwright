@@ -9,6 +9,7 @@ vi.mock("@filmwright/engine", () => {
   return {
     SpecError,
     parseSpec: vi.fn(),
+    parseStart: () => undefined,
     createJob: vi.fn(),
     listJobs: vi.fn(),
     getJob: vi.fn(),

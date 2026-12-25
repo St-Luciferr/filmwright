@@ -38,16 +38,31 @@ one continues. Both are ids the server looks up; `400` if either no longer exist
 `demo: { url, show, size }` records the product as footage (`size`: `phone`, `desktop` or
 `square`), and `threeD: true` allows Blender shots.
 
-`clips: [{ id, note? }]` attaches videos, by the ids `POST /api/uploads` or
+`startAfter` (an ISO time, at most two weeks ahead) keeps the job queued until then.
+
+`translate: true` with `followsId` makes that same video in `language`.
+
+`clips: [{ id, note? }]` attaches videos, pictures and sounds, by the ids `POST /api/uploads` or
 `POST /api/uploads/link` gave. `400` if a linked file has moved.
 
 Validation (`parseSpec`): prompt non-empty and ≤ 8000 chars; `workflow` in
 `WORKFLOWS`; `aspect` in `ASPECTS`; `seconds` between 5 and `FILMWRIGHT_MAX_SECONDS` (180), or `"auto"`; `sourceUrl`
 `http(s)` if present.
 
+### `GET /api/music?q=calm+piano`
+Tracks from the music library that fit. → `{ tracks }`
+
+### `GET|POST /api/jobs/{id}/sound`
+The video's music, and changing it: `{ track }`, `{ upload }` or `{ original: true }`, and/or
+`{ level }` in dB (-18 to 12) or `"off"`. → `201` with a render-only job. No model call.
+
+### `POST|GET /api/jobs/{id}/export?as=square`
+Make, then download, another form of the video: `vertical`, `portrait`, `square`, `wide`, `small`,
+`gif` or `sound`.
+
 ### `POST /api/uploads`
-Start attaching a video: `{ "name": "clip.mp4", "size": 48211034 }` → `201 { id }`. Up to
-2 GB; `.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`.
+Start attaching a file: `{ "name": "clip.mp4", "size": 48211034 }` → `201 { id }`. Up to
+2 GB; `.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`, or a picture or sound (`IMAGE_EXTS`, `AUDIO_EXTS`).
 
 ### `POST /api/uploads/link`
 Use a video where it is, without copying: `{ name, size, modified, sample }`, as the browser

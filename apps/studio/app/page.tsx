@@ -3,7 +3,7 @@ import { ArrowRight, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { JobRow } from "@/components/app/job-row";
 import { StartBox } from "@/components/app/start-box";
-import { StatusBadge, activeStage, stageProgress } from "@/components/app/status";
+import { StatusBadge, activeStage, queuedText, stageProgress } from "@/components/app/status";
 import { VideoTile } from "@/components/app/video-tile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,8 +71,8 @@ export default async function Home() {
                   <StatusBadge status={job.status} />
                 </div>
                 <Progress value={stageProgress(job)} tone="info" className="mt-3" />
-                <p className="mt-2 truncate text-[12px] text-subtle">
-                  {job.status === "queued" ? "Waiting for its turn" : (activeStage(job) ?? "Starting")}
+                <p className="mt-2 truncate text-[12px] text-subtle" suppressHydrationWarning>
+                  {job.status === "queued" ? queuedText(job) : (activeStage(job) ?? "Starting")}
                 </p>
               </Link>
             ))}

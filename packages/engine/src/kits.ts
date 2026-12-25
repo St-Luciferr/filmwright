@@ -150,7 +150,7 @@ export async function attachContext(
   if (typeof b.followsId === "string" && b.followsId) {
     const previous = await findJob(b.followsId);
     if (!previous?.projectDir) throw new SpecError("The video to follow no longer exists.");
-    out.follows = { jobId: previous.id, slug: previous.slug, projectDir: previous.projectDir };
+    out.follows = { jobId: previous.id, slug: previous.slug, projectDir: previous.projectDir, ...(b.translate === true ? { translate: true } : {}) };
   }
   const clips = await attachedClips(b.clips);
   if (clips.length) out.clips = clips;

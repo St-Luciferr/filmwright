@@ -169,7 +169,7 @@ on its own spends real budget doing it.
 | Slot | Options | Cost |
 | --- | --- | --- |
 | Voice | Kokoro-82M, on-device, lines cached · or none | free, offline |
-| Music | Openverse (CC) *(default)* · MusicGen on-device (slow, non-commercial weights) · or none | free |
+| Music | Kevin MacLeod’s library (CC BY, commercial use allowed) *(default)* · Openverse (CC) · MusicGen on-device (slow, non-commercial weights) · or none | free |
 | Imagery | Openverse (real CC photos) *(default)* · Pollinations (AI-generated, watermarked) · or none | free |
 | Footage | Animated stills *(default)* · Wikimedia Commons (CC clips) · NASA & Prelinger (public domain) · or none | free |
 | SFX | Kenney packs (CC0), Openverse fallback | free |

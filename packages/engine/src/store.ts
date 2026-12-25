@@ -210,7 +210,7 @@ export async function readEvents(
  */
 export async function claimNextJob(): Promise<Job | null> {
   const queued = (await listJobs())
-    .filter((j) => j.status === "queued")
+    .filter((j) => j.status === "queued" && !(j.startAfter && Date.parse(j.startAfter) > Date.now()))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const next of queued) {
     const claimed = await updateJob(next.id, (job) => {
@@ -769,6 +769,7 @@ export async function deleteJob(id: string): Promise<void> {
     throw new DeleteRefused("Refusing to delete outside the jobs directory.");
   }
   await fsp.rm(dir, { recursive: true, force: true });
+  await fsp.rm(path.join(DATA_DIR, "exports", id), { recursive: true, force: true });
 }
 
 /**

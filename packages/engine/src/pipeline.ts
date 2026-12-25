@@ -5,7 +5,7 @@ import { PROJECTS_DIR, ROOT, config, hyperframes } from "./config";
 import { InputStream, runAuthoringSession, type TurnEnd } from "./agent";
 import { Parked, askLength, runReviewGate, type GateStage, type InteractContext } from "./interact";
 import { rerecordDemos, writeDemoPolicy } from "./demo";
-import { describePrevious } from "./follow";
+import { describePrevious, languageName } from "./follow";
 import { syncBriefLength } from "./length";
 import { quietCliLog } from "./cli-log";
 import { createRunClock, type RunClock } from "./clock";
@@ -196,7 +196,7 @@ export async function scaffold(job: Job, log: (m: string) => void, signal: Abort
 
   await fsp.writeFile(
     path.join(projectDir, "BRIEF.md"),
-    [buildBrief(job.spec), describePrevious(job.spec.follows)].filter(Boolean).join("\n"),
+    [buildBrief(job.spec), describePrevious(job.spec.follows, languageName(job.spec.language))].filter(Boolean).join("\n"),
     "utf8",
   );
   return projectDir;

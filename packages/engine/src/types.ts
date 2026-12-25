@@ -120,7 +120,13 @@ export type VideoSpec = {
   /** The brand kit as it stood when the video was requested (`kits.ts`). */
   kit?: KitSnapshot;
   /** The video this one continues or resembles (`follow.ts`). */
-  follows?: { jobId: string; slug: string; projectDir: string };
+  follows?: {
+    jobId: string;
+    slug: string;
+    projectDir: string;
+    /** The same video again in this one's language, not the next one. */
+    translate?: boolean;
+  };
 };
 
 export const DEMO_SIZES = ["phone", "desktop", "square"] as const;
@@ -134,21 +140,36 @@ export type Demo = {
 };
 
 export const CLIP_EXTS = [".mp4", ".mov", ".m4v", ".webm", ".mkv"] as const;
-export const MAX_CLIPS = 10;
+export const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp", ".svg"] as const;
+export const AUDIO_EXTS = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"] as const;
+export type AttachmentKind = "video" | "image" | "audio";
+
+/** What an attached file is, by its name, or null when it cannot be used. */
+export function attachmentKind(name: string): AttachmentKind | null {
+  const ext = (name.match(/\.[^./\\]+$/)?.[0] ?? "").toLowerCase();
+  const has = (list: readonly string[]) => list.includes(ext);
+  return has(CLIP_EXTS) ? "video" : has(IMAGE_EXTS) ? "image" : has(AUDIO_EXTS) ? "audio" : null;
+}
+
+export const MAX_CLIPS = 20;
 export const MAX_CLIP_BYTES = 2_000_000_000;
 /** One piece of an upload. Under the 10 MB at which the studio's request guard cuts a body off. */
 export const UPLOAD_CHUNK = 8 * 1024 * 1024;
 
-/** A video the person attached to the prompt (`uploads.ts`). */
+/** A video, picture or sound the person attached to the prompt (`uploads.ts`). */
 export type AttachedClip = {
   id: string;
+  /** Absent on a video. */
+  kind?: "image" | "audio";
   /** What the file was called. */
   name: string;
   /** Where the run reads it, absolute: our copy, or the person's own file when `linked`. */
   path: string;
   /** Used where it is, not copied. */
   linked?: boolean;
+  /** 0 for a picture. */
   seconds: number;
+  /** 0 for a sound, and for a drawing without a size of its own. */
   width: number;
   height: number;
   audio: boolean;
@@ -377,6 +398,8 @@ export type Job = {
   status: JobStatus;
   spec: VideoSpec;
   createdAt: string;
+  /** Not to be started before this. */
+  startAfter?: string;
   startedAt?: string;
   finishedAt?: string;
   /** Path relative to the repo root. */
@@ -451,3 +474,23 @@ export type Job = {
   /** Title, caption and hashtags for posting it. */
   postCopy?: PostCopy;
 };
+
+/** A form of a finished video for some other place (`export.ts`). */
+export type Export = { label: string; about: string; ext: "mp4" | "gif" | "mp3"; size?: [number, number]; not?: Aspect };
+
+export const EXPORTS = {
+  vertical: { label: "Vertical", about: "TikTok, Reels, Shorts, Stories", ext: "mp4", size: [1080, 1920], not: "9:16" },
+  portrait: { label: "Portrait 4:5", about: "Instagram and Facebook feed", ext: "mp4", size: [1080, 1350] },
+  square: { label: "Square", about: "Feeds, LinkedIn", ext: "mp4", size: [1080, 1080], not: "1:1" },
+  wide: { label: "Wide", about: "YouTube, websites, TV", ext: "mp4", size: [1920, 1080], not: "16:9" },
+  small: { label: "Small file", about: "Under 16 MB, for WhatsApp and email", ext: "mp4" },
+  gif: { label: "GIF", about: "The first 10 seconds, no sound", ext: "gif" },
+  sound: { label: "Sound only", about: "MP3 of the voice and music", ext: "mp3" },
+} as const satisfies Record<string, Export>;
+
+export type ExportId = keyof typeof EXPORTS;
+export const isExport = (id: unknown): id is ExportId => typeof id === "string" && Object.hasOwn(EXPORTS, id);
+
+/** The ones worth offering for a video of this shape. */
+export const exportFor = (aspect: Aspect): ExportId[] =>
+  (Object.keys(EXPORTS) as ExportId[]).filter((id) => (EXPORTS[id] as Export).not !== aspect);

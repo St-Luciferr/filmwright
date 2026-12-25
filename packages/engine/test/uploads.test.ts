@@ -29,7 +29,7 @@ const dir = (id: string) => path.join(DATA_DIR, "uploads", id);
 const none = async () => null;
 
 describe("starting an upload", () => {
-  it("takes videos only, and never lets a name choose the path", async () => {
+  it("takes only what it can use, and never lets a name choose the path", async () => {
     await expect(beginUpload({ name: "notes.pdf", size: 5 })).rejects.toThrow(/not a video/);
     await expect(beginUpload({ name: "a.mp4", size: 0 })).rejects.toThrow(/empty/);
     await expect(beginUpload({ name: "a.mp4", size: 3e9 })).rejects.toThrow(/Give its location in the prompt/);
@@ -95,7 +95,7 @@ describe.skipIf(!movie)("an attached video", () => {
     await createJob(spec);
     await sweepUploads(old);
     expect(fs.existsSync(dir(id))).toBe(true);
-    await expect(dropUpload(id)).rejects.toThrow(/uses that clip/);
+    await expect(dropUpload(id)).rejects.toThrow(/uses that file/);
 
     const { id: spare } = await beginUpload({ name: "b.mov", size: 5 });
     await sweepUploads();

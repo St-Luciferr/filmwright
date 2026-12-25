@@ -81,6 +81,15 @@ service), say so and fall back to Kokoro rather than any paid voice.`,
 
   music: [
     {
+      id: "incompetech",
+      label: "Music library (Kevin MacLeod)",
+      hint: "About 1,400 finished tracks chosen by mood and instrument. Fine for commercial use, with a credit line, which is written for you.",
+      network: true,
+      recipe: `${HELPER} music --intent "<mood and instruments, e.g. calm warm piano, no drums>" --seconds <n> --out assets/bgm/track.wav --provider incompetech
+Moods and instruments work best: "upbeat bright ukulele", "dark suspenseful strings".`,
+      attribution: "CC BY 4.0: requires a credit line. The helper records one automatically.",
+    },
+    {
       id: "musicgen",
       label: "MusicGen (local, on-device)",
       hint: "facebook/musicgen-small via torch. Free and offline, but slow on CPU (minutes, sometimes far longer), and its weights are licensed non-commercial — avoid for promo work.",
@@ -92,7 +101,7 @@ CPU. Original output, so nothing to attribute.`,
     {
       id: "openverse",
       label: "Openverse (Creative Commons)",
-      hint: "Real CC-licensed tracks from Freesound and friends. Fast, no key — but must be credited.",
+      hint: "Creative Commons tracks from many sites. Fewer finished pieces, and it has a daily limit. Must be credited.",
       network: true,
       recipe: `${HELPER} music --intent "<mood/genre keywords>" --seconds <n> --out assets/bgm/track.wav --provider openverse
 Searches only commercially-usable, modifiable licences.`,
@@ -259,14 +268,15 @@ export const voiceLabel = (id: string): string =>
 /**
  * Defaults, chosen from measurement rather than ambition.
  *
- * Music: Openverse, not MusicGen. MusicGen-small's weights are CC-BY-NC (a
+ * Music: a composer's library, tagged by mood. Openverse's anonymous allowance
+ * runs out for the rest of the day, and MusicGen-small's weights are CC-BY-NC (a
  * problem for promo work) and on this CPU it took minutes per bed — one run
  * waited 20 minutes for nothing. Image: Openverse, not Pollinations, whose
  * anonymous tier now serves one model with a visible watermark.
  */
 export const DEFAULT_PROVIDERS: MediaProviders = {
   voice: "kokoro",
-  music: "openverse",
+  music: "incompetech",
   image: "openverse",
   video: "stills",
   voiceId: "af_heart",
