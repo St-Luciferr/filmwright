@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { DATA_DIR } from "./config";
 import { childEnv } from "./env";
+import { evenLoudness } from "./loudness";
 import { getRenderer, type RenderResult } from "./render";
 import { ASPECTS, type Aspect, type VideoSpec } from "./types";
 
@@ -121,24 +122,37 @@ export async function stampLogo(video: string, logo: string, signal?: AbortSigna
   }
 }
 
-/** Render a project, with the corner logo when the video has one. */
+/** Render a project, with the corner logo when the video has one, at the usual loudness. */
 export async function renderVideo(
   projectDir: string,
-  spec: Pick<VideoSpec, "watermark">,
+  spec: Pick<VideoSpec, "watermark" | "keepLoudness">,
   onLine: (line: string) => void,
   signal: AbortSignal,
 ): Promise<RenderResult> {
   const result = await getRenderer().render(projectDir, onLine, signal);
-  if (!result.ok || !result.output || !spec.watermark) return result;
-  const logo = logoFile(spec.watermark);
+  if (!result.ok || !result.output) return result;
+  if (spec.watermark) await addLogo(result.output, spec.watermark, onLine, signal);
+  if (!spec.keepLoudness) {
+    try {
+      const gain = await evenLoudness(result.output, signal);
+      if (gain) onLine(`Turned the sound ${gain > 0 ? "up" : "down"} ${Math.abs(gain)} dB, to the loudness of your other videos`);
+    } catch (err) {
+      if (signal.aborted) throw err;
+      onLine(`The loudness could not be evened out (${err instanceof Error ? err.message : String(err)}). The video keeps its own.`);
+    }
+  }
+  return result;
+}
+
+async function addLogo(video: string, id: string, onLine: (line: string) => void, signal: AbortSignal): Promise<void> {
+  const logo = logoFile(id);
   try {
     if (!logo) throw new Error("its file is missing");
-    await stampLogo(result.output, logo, signal);
+    await stampLogo(video, logo, signal);
     onLine("Added the logo to the bottom right corner");
   } catch (err) {
     if (signal.aborted) throw err;
     // The video itself is fine, and the logo can be added again for free.
     onLine(`The logo could not be added (${err instanceof Error ? err.message : String(err)}). Add it from the video's menu.`);
   }
-  return result;
 }

@@ -38,6 +38,8 @@ one continues. Both are ids the server looks up; `400` if either no longer exist
 `demo: { url, show, size }` records the product as footage (`size`: `phone`, `desktop` or
 `square`), and `threeD: true` allows Blender shots.
 
+`keepLoudness: true` leaves the finished sound as mixed instead of bringing it to about -14 LUFS.
+
 `watermark: true` shows the logo of that kit in the bottom right corner throughout.
 
 `startAfter` (an ISO time, at most two weeks ahead) keeps the job queued until then.

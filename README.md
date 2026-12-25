@@ -140,7 +140,7 @@ prompt + options
 ┌────────────────────────────────────────────────────────────┐
 │  Claude Agent SDK session, cwd = projects/<slug>           │
 │    settingSources: ['user','project'] → ~/.claude/skills   │
-│    skills: 'all'                      → /hyperframes       │
+│    skills: the HyperFrames ones       → /hyperframes       │
 │    + studio MCP tools: ask_user, request_review            │
 │                                                            │
 │    /hyperframes → the workflow named in BRIEF.md           │

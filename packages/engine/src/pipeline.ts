@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { captionPlace } from "./caption-place";
+import { approveLook, lookSettled, parkedLookAnswer } from "./look";
 import { PROJECTS_DIR, ROOT, config, hyperframes } from "./config";
 import { InputStream, runAuthoringSession, type TurnEnd } from "./agent";
 import { Parked, askLength, runReviewGate, type GateStage, type InteractContext } from "./interact";
@@ -50,6 +52,7 @@ import {
   unreportedEdits,
 } from "./editor";
 import {
+  plannedFrames,
   lengthProblem,
   planFor,
   revisionPlan,
@@ -470,6 +473,15 @@ function describeForGate(stage: Stage, projectDir: string): string {
   return `Review ${stage} before continuing.`;
 }
 
+/** What the look check asks. The agent's own words about the look follow it. */
+function lookSummary(words: string): string {
+  return (
+    "Two frames of the video, before the rest are made. Is this the look you want? " +
+    "It is much cheaper to change now than once every frame is built." +
+    (words.trim() ? `\n\n${words.trim()}` : "")
+  );
+}
+
 /** Raised when a stage cannot be satisfied. Carries the stage for the failure record. */
 class StageFailed extends Error {
   constructor(readonly stage: Stage, message: string) {
@@ -477,7 +489,7 @@ class StageFailed extends Error {
   }
 }
 
-/** The three fixed gates, keyed by the stage whose sign-off they are. */
+/** The fixed gates, keyed by the stage whose sign-off they are. */
 const GATE_FOR: Partial<Record<Stage, GateStage>> = {
   script: "script",
   storyboard: "storyboard",
@@ -605,16 +617,16 @@ export function createStageDriver(opts: {
     contract: StageContract,
     summary: string,
   ): Promise<boolean> => {
-    const stage = GATE_FOR[contract.stage];
+    const stage = contract.look ? "look" : GATE_FOR[contract.stage];
     if (!stage || !interactive) return true;
-    let text = summary.trim() || describeForGate(contract.stage, projectDir);
+    let text = contract.look ? lookSummary(summary) : summary.trim() || describeForGate(contract.stage, projectDir);
     // The person signing off the render sees what the engine noticed but did
     // not fail on: off-palette colours, long holds after the narration ends.
     if (contract.stage === "render") {
       const notes = [designNotes(projectDir), judgeNotes(projectDir)].filter(Boolean).join(" ");
       if (notes) text += `\n\nThe platform noticed (not blocking): ${notes}`;
     }
-    const outcome = await runReviewGate({
+    const outcome = (contract.look && parkedLookAnswer(job, projectDir)) || await runReviewGate({
       jobId: job.id,
       ctx,
       projectDir,
@@ -634,7 +646,7 @@ export function createStageDriver(opts: {
       // before paying for a render; a failure goes to the agent, with the
       // instruction to fix what broke and keep what the person did.
       log("Checking your hand edits before rendering…");
-      const result = await runCheck(projectDir, { captions: job.spec.captions, signal, log });
+      const result = await runCheck(projectDir, { captions: captionPlace(job.spec), signal, log });
       if (result.ok) {
         log("Your hand edits pass the platform's check.");
         return true;
@@ -647,11 +659,18 @@ export function createStageDriver(opts: {
       );
       return false;
     }
-    if (outcome.approved) return true;
+    if (outcome.approved) {
+      if (contract.look) approveLook(projectDir);
+      return true;
+    }
     markEditsReported(projectDir);
     send(
-      `The person reviewed ${contract.stage} and asked for changes:\n\n` +
+      `The person reviewed ${contract.look ? "the look, from the frames built so far," : contract.stage} and asked for changes:\n\n` +
         `${outcome.notes ?? "(no detail given)"}${edited}\n\n` +
+        (contract.look
+          ? "Write what applies to every frame into `frame.md`, creating it if there is none, so the rest are built to it. " +
+            "Then change only these frames, through fresh workers. "
+          : "") +
         "Apply them and reply when done. Do not move on to any later stage.",
     );
     return false;
@@ -711,6 +730,14 @@ export function createStageDriver(opts: {
       while (index < plan.length) {
         const contract = plan[index];
         if (!contract?.instruct || contract.always || contract.validate(ctxFor()) !== null) break;
+        // Built but not decided on: the run stopped while it was being asked.
+        if (contract.look && !lookSettled(projectDir, plannedFrames(projectDir))) {
+          onStage(contract.stage);
+          if (!(await gate(contract, ""))) {
+            started = true;
+            return { opening: opening.join("\n\n"), complete: false };
+          }
+        }
         log(`Stage "${contract.stage}" is already satisfied — skipping.`);
         onStageDone(contract.stage);
         index++;
@@ -746,7 +773,7 @@ export function createStageDriver(opts: {
         // An agent stage advances only once its artifact satisfies the contract.
         const problem = contract.validate(ctxFor());
         if (problem && !(await correct(contract, problem))) return;
-        if (contract.gateAfter && !(await gate(contract, gateSummary))) return;
+        if ((contract.gateAfter || contract.look) && !(await gate(contract, gateSummary))) return;
         attempts.delete(contract.stage);
         onStageDone(contract.stage);
         index++;
@@ -756,6 +783,7 @@ export function createStageDriver(opts: {
       // `npm run check` is only cleared by running it.
       if (!(await advanceEngineStages())) return;
 
+      if (plan[index]?.look && lookSettled(projectDir, plannedFrames(projectDir))) index++;
       const next = plan[index];
       if (!next) {
         finished = true;
@@ -1240,7 +1268,7 @@ export async function runJob(job: Job): Promise<void> {
     // the person already has the video and can ask for another revision.
     if (revising && !checkRan && !cancelled) {
       const result = await runCheck(projectDir, {
-        captions: job.spec.captions,
+        captions: captionPlace(job.spec),
         signal: abort.signal,
         log,
       });

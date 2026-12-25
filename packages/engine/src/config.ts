@@ -110,6 +110,8 @@ export const config = {
   skillsDir:
     process.env.FILMWRIGHT_SKILLS_DIR ??
     path.join(process.env.HOME ?? "", ".claude", "skills"),
+  /** Other installed skills a run may use, by name, besides the HyperFrames ones. */
+  extraSkills: (process.env.FILMWRIGHT_EXTRA_SKILLS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   /**
    * Fail the check stage on warnings as well as errors (ADR-0017). Off by
    * default: a contrast warning on a decorative eyebrow should not fail a run.

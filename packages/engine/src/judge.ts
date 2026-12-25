@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { query, type Options, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { CaptionPlace } from "./caption-place";
 import { config } from "./config";
 import { buildStoryboard } from "./storyboard";
 import type { StoryboardFrame } from "./types";
@@ -95,7 +96,7 @@ export const JUDGE_BATCH = 6;
 const MIN_FRAME_USD = 0.12;
 
 /** Identity of what the judge would be shown, or null when the still is unreadable. */
-function inputKey(projectDir: string, input: JudgeInput, canvas: string, captions: boolean): string | null {
+function inputKey(projectDir: string, input: JudgeInput, canvas: string, captions: CaptionPlace): string | null {
   try {
     return createHash("sha256")
       .update(fs.readFileSync(path.join(projectDir, input.image)))
@@ -170,7 +171,7 @@ export type JudgeInput = {
 export function judgePrompt(
   inputs: JudgeInput[],
   canvas: string,
-  captions = false,
+  captions: CaptionPlace = false,
 ): string {
   const questions = ATOMS.map((a) => `- \`${a.id}\`: ${a.question}`).join("\n");
   const frames = inputs
@@ -191,10 +192,18 @@ not visible to you — answer \`unsure\` rather than guessing.${
     captions
       ? `
 
-The bottom 18% of every still is a burned-in caption band. It shows the narration
+${
+          captions === "phone"
+            ? "A burned-in caption band runs from 54% to 65% of the height of every still."
+            : "The bottom 18% of every still is a burned-in caption band."
+        } It shows the narration
 word by word **on purpose**. Ignore that band completely: it is never the on-screen
 copy the \`copy\` question asks about, never the hero, and never empty space. Judge
-only what is above it.`
+only what is above it.${
+          captions === "phone"
+            ? " Phone apps cover the picture below it, so nothing important there is right, not a fault."
+            : ""
+        }`
       : ""
   } Answer \`fail\` only when
 the still clearly shows the problem. Do not grade taste; grade only the question.
@@ -295,8 +304,8 @@ export async function runJudge(
   projectDir: string,
   opts: {
     canvas: string;
-    /** Burned-in captions own the bottom band; the judge must not grade them. */
-    captions?: boolean;
+    /** Burned-in captions own a band of the picture; the judge must not grade them. */
+    captions?: CaptionPlace;
     blocks: Map<string, string>;
     signal: AbortSignal;
     log: (line: string) => void;
@@ -336,7 +345,7 @@ export async function runJudge(
   const kept = new Map<string, FrameVerdict>();
   const todo: JudgeInput[] = [];
   for (const input of inputs) {
-    const key = inputKey(projectDir, input, opts.canvas, Boolean(opts.captions));
+    const key = inputKey(projectDir, input, opts.canvas, opts.captions ?? false);
     if (key) keys[input.frame] = key;
     const before = previous.get(input.frame);
     if (key && before && state.seen?.[input.frame] === key && !failures([before]).length) {
@@ -407,7 +416,7 @@ type BatchResult = { verdicts: FrameVerdict[]; costUsd: number; error?: string }
 async function judgeBatch(
   projectDir: string,
   inputs: JudgeInput[],
-  opts: { canvas: string; captions?: boolean; abort: AbortController; budgetUsd: number },
+  opts: { canvas: string; captions?: CaptionPlace; abort: AbortController; budgetUsd: number },
 ): Promise<BatchResult> {
   const options: Options = {
     cwd: projectDir,

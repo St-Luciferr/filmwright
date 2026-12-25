@@ -121,6 +121,10 @@ export type VideoSpec = {
   kit?: KitSnapshot;
   /** The logo shown in the bottom right corner throughout (`logo.ts`). */
   watermark?: string;
+  /** Leave the finished sound as loud as it was mixed (`loudness.ts`). */
+  keepLoudness?: boolean;
+  /** Keeps text and captions clear of what the phone apps draw (`caption-place.ts`). Absent on older videos. */
+  phoneSafe?: boolean;
   /** The video this one continues or resembles (`follow.ts`). */
   follows?: {
     jobId: string;
@@ -206,7 +210,7 @@ export type Kit = KitSnapshot & {
   /** New videos start with the logo in their corner. */
   watermark?: boolean;
   /** Settings a new video starts from. */
-  defaults: Omit<VideoSpec, "prompt" | "kit" | "follows" | "watermark">;
+  defaults: Omit<VideoSpec, "prompt" | "kit" | "follows" | "watermark" | "phoneSafe">;
 };
 
 /** Text for posting a finished video, written on request (`post-copy.ts`). */
@@ -258,7 +262,7 @@ export type Interaction = {
   summary?: string;
   /** Repo-relative path of the artifact under review. */
   artifact?: string;
-  /** Frame stills to review, captured for the pre-render gate. */
+  /** Frame stills to review, captured for the look and pre-render gates. */
   storyboard?: StoryboardManifest;
   /** The runtime this question offers to make the target length (`length.ts`). */
   proposedSeconds?: number;

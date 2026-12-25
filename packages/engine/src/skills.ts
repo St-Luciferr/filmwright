@@ -22,6 +22,28 @@ export function skillsReady(): boolean {
 }
 
 /**
+ * The skills a run is shown: those written for HyperFrames, plus any named in
+ * `FILMWRIGHT_EXTRA_SKILLS`. Recognised by their text, not a list of names,
+ * because upstream renames and splits them.
+ */
+export function videoSkills(): string[] | "all" {
+  let names: string[];
+  try {
+    names = fs.readdirSync(config.skillsDir).filter((name) => {
+      try {
+        return /hyperframes/i.test(fs.readFileSync(path.join(config.skillsDir, name, "SKILL.md"), "utf8"));
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    names = [];
+  }
+  // None found: show whatever there is rather than hide a differently named pack.
+  return names.length ? [...new Set([...names.sort(), ...config.extraSkills])] : "all";
+}
+
+/**
  * Newer HyperFrames releases folded the per-workflow skills into reference
  * files inside `hyperframes`. Which file covers a workflow that has no skill of
  * its own any more.

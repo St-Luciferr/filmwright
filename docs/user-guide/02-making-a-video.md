@@ -59,6 +59,10 @@ video. The kit decides whether it starts ticked. It is laid over the finished re
 cannot cover it and a revision keeps it. On a finished video, **⋯ → Logo in the corner…** adds,
 changes or removes it for free. TikTok, Reels and Shorts may cover part of that corner with their own buttons.
 
+**Loudness** is evened out after every render, to about -14 LUFS, which is where YouTube plays videos.
+The whole video gets one change of volume, so a moment made quieter on purpose stays as much quieter.
+Tick **Keep the original loudness** under Sound for a video that is meant to be quiet throughout.
+
 ## The next episode
 
 **⋯ → Make a follow-up** on a finished video opens this form with its settings, and gives

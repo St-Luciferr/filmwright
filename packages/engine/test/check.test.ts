@@ -50,11 +50,16 @@ describe("checkArgs", () => {
   });
 
   it("adds the caption keep-out at error severity only when captions are on", () => {
-    const args = checkArgs({ captions: true });
+    const args = checkArgs({ captions: "bottom" });
     const i = args.indexOf("--caption-zone");
     expect(i).toBeGreaterThan(0);
     expect(args[i + 1]).toMatch(/y0=\.82/);
     expect(args[i + 1]).toMatch(/severity=error/);
+  });
+
+  it("keeps text out of the captions and what phone apps cover", () => {
+    const args = checkArgs({ captions: "phone" });
+    expect(args[args.indexOf("--caption-zone") + 1]).toMatch(/y0=\.545;x1=1;y1=1;severity=error/);
   });
 
   it("passes --strict through", () => {

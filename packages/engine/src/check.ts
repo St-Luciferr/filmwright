@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { PHONE, type CaptionPlace } from "./caption-place";
 import { quietCliLog } from "./cli-log";
 import { config, hyperframes } from "./config";
 import { childEnv } from "./env";
@@ -61,13 +62,13 @@ export const LIGHT_TRANSITION_SAMPLES = 10;
  *
  * `--at-transitions` samples at every tween boundary, which is where text laid
  * out for its final position collides mid-flight. `--frame-check` reports media
- * leaving the canvas. The caption zone is the bottom 18% at error severity,
- * only when the video will carry captions; the storyboard and the workers are
- * both told to keep text above 83% of the height (`textArea`), so this is the
+ * leaving the canvas. The caption zone is the band the captions own and all
+ * below it (`caption-place.ts`), at error severity, only when there are captions; the storyboard and the workers are
+ * both told to keep text above it (`textArea`), so this is the
  * check that makes the rule binding.
  */
 export function checkArgs(opts: {
-  captions: boolean;
+  captions: CaptionPlace;
   strict?: boolean;
   /** Fewer samples and a longer page-ready wait, after a missed deadline. */
   light?: boolean;
@@ -89,7 +90,8 @@ export function checkArgs(opts: {
   ];
   if (opts.light) args.push("--timeout", "15000");
   if (opts.captions) {
-    args.push("--caption-zone", "x0=0;y0=.82;x1=1;y1=1;severity=error");
+    const top = opts.captions === "phone" ? ".545" : ".82";
+    args.push("--caption-zone", `x0=0;y0=${top};x1=1;y1=1;severity=error`);
   }
   if (opts.strict) args.push("--strict");
   return args;
@@ -145,6 +147,33 @@ export function parseCheckReport(json: unknown): CheckReport {
     findings,
     reportPath: str(saved?.report),
     version: str(meta?.version),
+  };
+}
+
+/**
+ * Make captions underneath an app's own buttons an error.
+ *
+ * The CLI only warns, and a warning does not fail a run. Bottom edge only: at
+ * the sides the strictest app leaves too little room for a centred line.
+ */
+export function holdCaptionsClear(report: CheckReport): CheckReport {
+  const covered = (f: CheckFinding) =>
+    f.code === "outside_safe_zone" &&
+    f.severity === "warning" &&
+    /captions\.html$/.test(f.sourceFile ?? "") &&
+    /\bbottom\b[^()]*\bedges?\b/.test(f.message);
+  const n = report.findings.filter(covered).length;
+  if (!n) return report;
+  return {
+    ...report,
+    ok: false,
+    errors: report.errors + n,
+    warnings: Math.max(0, report.warnings - n),
+    findings: report.findings.map((f) =>
+      covered(f)
+        ? { ...f, severity: "error", fixHint: `End the captions at or above y = ${PHONE.bottom}px.` }
+        : f,
+    ),
   };
 }
 
@@ -281,7 +310,7 @@ export type CheckRun = {
 export async function runCheck(
   projectDir: string,
   opts: {
-    captions: boolean;
+    captions: CaptionPlace;
     signal: AbortSignal;
     log: (line: string) => void;
     strict?: boolean;
@@ -353,7 +382,7 @@ async function runCheckOnce(
     };
   }
 
-  const report = parseCheckReport(parsed);
+  const report = opts.captions === "phone" ? holdCaptionsClear(parseCheckReport(parsed)) : parseCheckReport(parsed);
   if (report.reportPath) opts.log(`Check report: ${report.reportPath}`);
   const ok = checkPassed(report, strict);
   return { ok, detail: describeFindings(report, strict), report };

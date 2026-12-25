@@ -81,7 +81,7 @@ Key options, and why:
 
 ```ts
 settingSources: ["user", "project"]   // ~/.claude/skills + project CLAUDE.md
-skills: "all"                          // the /hyperframes router
+skills: videoSkills()                  // the HyperFrames skills only (ADR-0026)
 tools: { type: "preset", preset: "claude_code" }
 disallowedTools: ["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"]
 permissionMode: "bypassPermissions"

@@ -29,6 +29,7 @@ export const config = {
   workerConcurrency: 2,
   workerMaxTurns: 10,
   skillsDir: path.join(ROOT, "skills"),
+  extraSkills: [] as string[],
   checkStrict: false,
   promptCacheTtl: "auto",
   judge: true,

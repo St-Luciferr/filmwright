@@ -396,8 +396,8 @@ assumption wastes far more than a question does.
   an answer to \`ask_user\` or an edit to the brief does not move the target.
 
 You do **not** need to ask for the fixed sign-off points. The platform opens
-those gates itself — after the script, after the storyboard, and before the
-render — using your end-of-stage summary as what it puts in front of them. If
+those gates itself — after the script, after the storyboard, after the
+first two frames of a longer video, and before the render — using your end-of-stage summary as what it puts in front of them. If
 they ask for changes, you will be told, and the run stays on that stage until
 they are happy.
 

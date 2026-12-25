@@ -8,6 +8,8 @@ import { runJudge } from "./judge";
 import { durationTolerance, offLength } from "./length";
 import { renderVideo } from "./logo";
 import { readTimeline, isFrame } from "./timeline";
+import { captionPlace, textAreaFor } from "./caption-place";
+import { LOOK_FRAMES, approvedLook, hasLookCheck, lookSettled } from "./look";
 import { missingTracks, silentRender, trackInstruction } from "./tracks";
 import { ASPECTS, STAGES, type Job, type Stage } from "./types";
 import {
@@ -78,6 +80,8 @@ export type StageContract = {
   validate: (ctx: StageContext) => string | null;
   /** Ask a person to sign this stage off before the plan moves on. */
   gateAfter?: boolean;
+  /** The look check (`look.ts`): part of `frames`, with a gate of its own. */
+  look?: boolean;
   /** Ask a person to sign off before this stage runs at all. */
   gateBefore?: boolean;
   /**
@@ -264,28 +268,7 @@ export function lengthProblem(
 
 const VOICE_EXTS = [".wav", ".mp3"];
 
-/**
- * Where text may sit, told to the storyboard and to the workers alike.
- *
- * Only the workers used to know, and they were held to the caption line even
- * with captions off: a line planned for the middle of a band at the bottom of
- * an uncaptioned end card was pushed up against the band's top edge.
- */
-export function textArea(job: Job): string {
-  const { width, height } = ASPECTS[job.spec.aspect];
-  if (job.spec.captions) {
-    return (
-      `Captions: enabled — keep all text, and any shape it sits on, above y = ${Math.round(height * 0.83)}px. ` +
-      "The captions own the bottom 17%; only plain background continues below."
-    );
-  }
-  const x = Math.round(width * 0.05);
-  const y = Math.round(height * 0.05);
-  return (
-    `Captions: disabled — the full height is yours. Keep text inside x ${x}-${width - x}, ` +
-    `y ${y}-${height - y}; backgrounds and shapes may run to the canvas edge.`
-  );
-}
+export const textArea = (job: Job): string => textAreaFor(job.spec);
 
 export const WORKFLOW: StageContract[] = [
   // scaffold and brief are produced by the engine before the session opens
@@ -389,6 +372,29 @@ yet. When the media is on disk, reply with what you generated.`;
   },
   {
     stage: "frames",
+    look: true,
+    applies: hasLookCheck,
+    instruct: async ({ job, projectDir, signal, log }) => {
+      const packets = await buildFramePackets(projectDir, signal, log);
+      const { width, height } = ASPECTS[job.spec.aspect];
+      return `Before the whole video is built, the person sees what it will look like. Build **${LOOK_FRAMES} frames only**.
+
+${packets.ok ? packets.detail : `The packets could not be built. Fix the storyboard first:\n\n${packets.detail}`}
+
+Choose the frame that best shows what the viewer looks at for most of the video, and the
+one that looks least like it. Not a title card or an end card, unless there is nothing else.
+
+${dispatchInstruction(packets.frames, { projectDir, width, height, captions: textArea(job), assemble: null, look: true })}`;
+    },
+    validate: ({ projectDir }) => {
+      if (lookSettled(projectDir, plannedFrames(projectDir))) return null;
+      const built = filesIn(projectDir, "compositions/frames", [".html"]).length;
+      if (built < LOOK_FRAMES) return `${built} of the ${LOOK_FRAMES} frames for the look check are built.`;
+      return placementProblem(projectDir);
+    },
+  },
+  {
+    stage: "frames",
     applies: () => true,
     // The engine builds the packets before asking (ADR-0016): the orchestrator
     // starts with `.hyperframes/frame-packets/` on disk and is told to dispatch,
@@ -400,6 +406,8 @@ yet. When the media is on disk, reply with what you generated.`;
       const assemble = assembleScript(job.spec.workflow);
       const captions = textArea(job);
       const tracks = trackInstruction(job.spec);
+      const approved = approvedLook(projectDir);
+      const left = packets.frames.filter((id) => !approved.includes(id));
 
       if (!packets.ok) {
         return `Now the frames. The platform tried to build the per-frame worker packets and could not:
@@ -409,14 +417,14 @@ ${packets.detail}
 Fix that first — it is a storyboard problem, not a frame problem. Then build the
 packets with the command above and continue with the dispatch below.
 
-${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble, tracks })}`;
+${dispatchInstruction(left, { projectDir, width, height, captions, assemble, tracks, approved })}`;
       }
 
-      return `Now author the frames — all ${packets.frames.length} of them — by **dispatching one worker per frame**. Do not write frame files yourself.
+      return `Now author the frames — ${approved.length ? `the remaining ${left.length}` : `all ${left.length} of them`} — by **dispatching one worker per frame**. Do not write frame files yourself.
 
 ${packets.detail}.
 
-${dispatchInstruction(packets.frames, { projectDir, width, height, captions, assemble, tracks })}`;
+${dispatchInstruction(left, { projectDir, width, height, captions, assemble, tracks, approved })}`;
     },
     validate: ({ projectDir }) => {
       const planned = plannedFrames(projectDir);
@@ -460,7 +468,7 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions, ass
         const { width, height } = ASPECTS[job.spec.aspect];
         const judged = await runJudge(projectDir, {
           canvas: `${width}x${height}`,
-          captions: job.spec.captions,
+          captions: captionPlace(job.spec),
           blocks: blocksBySrc(projectDir),
           signal,
           log,
@@ -525,12 +533,21 @@ export function dispatchInstruction(
     assemble: string | null;
     /** What goes on the timeline besides the frames (`trackInstruction`). */
     tracks?: string;
+    /** Frames the person has approved the look of: kept, and shown to the other workers. */
+    approved?: string[];
+    /** Only the frames for the look check. */
+    look?: boolean;
   },
 ): string {
   const list = frames.length
     ? frames.map((id) => `- \`${id}\` → \`${PACKETS_DIR}/${id}.md\` → writes \`compositions/frames/${id}.html\``).join("\n")
     : "- (one per `## Frame` block in STORYBOARD.md, once the packets exist)";
-  const assemble = opts.assemble
+  const [model] = opts.approved ?? [];
+  const assemble = opts.look
+    ? "Place just these in `index.html`, one after the other from 0, each for its storyboard duration, on the " +
+      "background the finished video will have. It is a preview: leave out the voice, music and captions, and run no " +
+      "assembler. You build the real timeline later."
+    : opts.assemble
     ? `Then assemble the timeline with the workflow's assembler, through the platform's wrapper:\n\n` +
       `\`node ${path.join(ROOT, "scripts", "assemble.mjs")} ${opts.assemble} --storyboard STORYBOARD.md --hyperframes .\`\n\n` +
       "It writes `index.html` from STORYBOARD.md, the frame files and `audio_meta.json`. " +
@@ -545,7 +562,7 @@ export function dispatchInstruction(
 
   return `## Dispatch
 
-Use the \`Agent\` tool with \`subagent_type: "${FRAME_WORKER}"\` — **one call per frame,
+${model ? `The person approved the look of ${opts.approved!.map((id) => `\`${id}\``).join(" and ")}. Those are finished: do not rebuild them, and make the rest match.\n\n` : ""}Use the \`Agent\` tool with \`subagent_type: "${FRAME_WORKER}"\` — **one call per frame,
 all in the same message so they run in parallel**. The platform caps concurrency;
 if it queues some, that is fine. Never merge two frames into one worker, and never
 author a frame yourself. Each worker's prompt is this dispatch context, filled in:
@@ -560,10 +577,10 @@ Canvas: ${opts.width}x${opts.height}
 ${opts.captions}
 GSAP: <script src="${gsapUrl(projectGsap(opts.projectDir))}"></script>
 Confirmed sketch: none — build from the packet.
-Write exactly one file: compositions/frames/<id>.html
+${model ? `Approved look: compositions/frames/${model}.html — read it, and match its type, colours, drawing style and level of detail. Do not copy its layout.\n` : ""}Write exactly one file: compositions/frames/<id>.html
 \`\`\`
 
-Frames to dispatch:
+${opts.look ? "Choose from:" : "Frames to dispatch:"}
 ${list}
 
 ## Wait and verify
@@ -580,7 +597,7 @@ because parallel workers race the registry.
 
 ${assemble}${opts.tracks ? `\n\n${opts.tracks}` : ""}
 
-Reply when every frame and track is in place, with one line per frame.`;
+${opts.look ? "Reply when they are in place. Say in two or three plain sentences what the look is, for the person who decides on it." : "Reply when every frame and track is in place, with one line per frame."}`;
 }
 
 /** The stages this job will actually run, in order. */
@@ -635,7 +652,7 @@ async function checkProject(
   if (fixed.length) {
     log(`Pointed ${fixed.length} file(s) at the project's own GSAP version: ${fixed.join(", ")}`);
   }
-  return runCheck(projectDir, { captions: job.spec.captions, signal, log });
+  return runCheck(projectDir, { captions: captionPlace(job.spec), signal, log });
 }
 
 /** Why the timeline cannot be rendered as wired, or null. */
@@ -649,7 +666,7 @@ function placementProblem(projectDir: string): string | null {
 
 /** Look a contract up by stage. */
 export function contractFor(stage: Stage): StageContract | undefined {
-  return WORKFLOW.find((c) => c.stage === stage);
+  return WORKFLOW.find((c) => c.stage === stage && !c.look);
 }
 
 /**

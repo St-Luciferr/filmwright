@@ -107,13 +107,13 @@ export function Decision({
 
     return (
       <div className={shell}>
-        <DecisionHead label={`review ${STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes"}`} parked={parked} />
+        <DecisionHead label={`review ${interaction.stage === "look" ? "the look" : (STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes")}`} parked={parked} />
         <div className="space-y-3 p-4">
-          <p className="text-[14px] leading-relaxed text-fg">{interaction.summary}</p>
+          <p className="whitespace-pre-line text-[14px] leading-relaxed text-fg">{interaction.summary}</p>
 
           {interaction.artifact && <Artifact jobId={jobId} file={interaction.artifact} />}
 
-          {interaction.stage === "pre-render" && (
+          {(interaction.stage === "pre-render" || interaction.stage === "look") && (
             <Storyboard
               jobId={jobId}
               manifest={interaction.storyboard ?? null}
@@ -130,6 +130,8 @@ export function Decision({
             placeholder={
               interaction.stage === "pre-render"
                 ? "Anything about the video as a whole (leave empty to approve)…"
+                : interaction.stage === "look"
+                  ? "What should look different? Colours, pictures, characters, style (leave empty to approve)…"
                 : "Changes you want (leave empty to approve as-is)…"
             }
             value={notes}

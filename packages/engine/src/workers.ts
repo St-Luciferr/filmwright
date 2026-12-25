@@ -46,7 +46,8 @@ packet. Work in this order:
    from the URL in your dispatch message. Run the role file's
    self-check before you finish, and rewrite the file if it fails.
 
-Do not open \`STORYBOARD.md\`, the skill documents, or any other frame's file. Do not
+Do not open \`STORYBOARD.md\`, the skill documents, or any other frame's file, except one
+your dispatch names as the approved look. Do not
 author \`<audio>\`. Do not run the CLI, start a preview, or edit anything but your own
 frame file. If the dispatch context includes check findings for this frame, fix
 exactly those and keep everything else.

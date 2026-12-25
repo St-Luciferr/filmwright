@@ -107,7 +107,7 @@ describe("judgePrompt", () => {
     const text = judgePrompt(
       [{ frame: "01-hook", image: "storyboard/a.png", block: "- scene: x" }],
       "1080x1920",
-      true,
+      "bottom",
     );
     expect(text).toMatch(/bottom 18% of every still is a burned-in caption band/);
     expect(text).toMatch(/never the on-screen\s+copy/);

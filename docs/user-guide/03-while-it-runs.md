@@ -63,11 +63,14 @@ from where it stopped. Nothing is lost and the queue never stalls.
 
 ## Review gates
 
-The run also pauses at three fixed points:
+The run also pauses at fixed points:
 
 1. **after the script** — you read `SCRIPT.md` inline
 2. **after the storyboard** — you read `STORYBOARD.md` inline
-3. **before rendering** — you review the actual frames, covered in
+3. **the look** — two very different frames are built first and you see the pictures. Say what
+   should change about colours, characters or style, and the rest are built to match. Videos under
+   five frames, and those made from your own footage, skip this
+4. **before rendering** — you review the actual frames, covered in
    [chapter 4](04-reviewing-frames.md)
 
 Each offers **Approve** or **Request changes**. Changes go back as instructions

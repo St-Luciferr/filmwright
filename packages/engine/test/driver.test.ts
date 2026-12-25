@@ -371,3 +371,87 @@ describe("the stage driver", () => {
     });
   });
 });
+
+describe("the look check", () => {
+  /** Storyboard and media done, `built` of six frames made and placed. */
+  const started = (built: number) => {
+    const dir = project({ frames: false });
+    const ids = [1, 2, 3, 4, 5, 6].map((i) => `0${i}-f`);
+    write(dir, "STORYBOARD.md", ids.map((id) => `## Frame ${id}\n- src: compositions/frames/${id}.html\n- duration: 4s\n${"x".repeat(60)}`).join("\n\n"));
+    build(dir, ids.slice(0, built));
+    return { dir, ids };
+  };
+  const build = (dir: string, ids: string[]) => {
+    for (const id of ids) write(dir, `compositions/frames/${id}.html`, "<template></template>");
+    write(dir, "index.html", ids.map((id, i) =>
+      `<div data-composition-id="${id}" data-composition-src="compositions/frames/${id}.html" data-start="${i * 4}" data-duration="4"></div>`).join("") +
+      `<audio id="v1" src="assets/voice/01.wav"></audio><audio id="bgm" src="assets/bgm/track.wav"></audio><div id="captions"></div>`);
+  };
+  const asked = (over: Record<string, unknown> = {}) => job({ interactive: true, ...over });
+  const look = (id: string, decision: string, notes?: string) => ({
+    interaction: { id, kind: "checkpoint", stage: "look", askedAt: "" },
+    answer: { id, answeredAt: "", decision, notes },
+  });
+
+  it("shows two frames, applies the notes, then builds only the rest to match", async () => {
+    const { dir, ids } = started(0);
+    const { driver, sent } = harness(dir, true, undefined, asked());
+    const { opening } = await driver.begin();
+    expect(opening).toContain("2 frames only");
+    expect(opening).toContain("Choose from:");
+
+    build(dir, ids.slice(0, 2));
+    gate.mockResolvedValueOnce({ approved: false, notes: "Draw real characters." });
+    await driver.onTurnEnd({ ok: true, text: "Flat shapes on navy." });
+    expect(gate.mock.calls[0]![0]).toMatchObject({ stage: "look", summary: expect.stringContaining("Flat shapes on navy.") });
+    expect(sent.at(-1)).toContain("Draw real characters.");
+    expect(sent.at(-1)).toContain("frame.md");
+
+    await driver.onTurnEnd({ ok: true, text: "Characters added." });
+    expect(gate).toHaveBeenCalledTimes(2);
+    expect(sent.at(-1)).toContain("the remaining 4");
+    expect(sent.at(-1)).toContain("Approved look: compositions/frames/01-f.html");
+    expect(sent.at(-1)).not.toContain("- `01-f` →");
+    expect(sent.at(-1)).toContain("- `03-f` →");
+  });
+
+  it("still asks when more frames were built than it wanted", async () => {
+    const { dir, ids } = started(0);
+    const { driver } = harness(dir, true, undefined, asked());
+    await driver.begin();
+    build(dir, ids.slice(0, 3));
+    await driver.onTurnEnd({ ok: true, text: "Three." });
+    expect(gate).toHaveBeenCalledOnce();
+  });
+
+  it("acts on an answer given while the run was parked, once", async () => {
+    const yes = started(2);
+    const approved = await harness(yes.dir, true, undefined, asked({ answered: [look("a", "approve")] })).driver.begin();
+    expect(gate).not.toHaveBeenCalled();
+    expect(approved.opening).toContain("the remaining 4");
+
+    const no = started(2);
+    const parked = asked({ answered: [look("b", "revise", "Warmer colours.")] });
+    const run = harness(no.dir, true, undefined, parked).driver;
+    expect((await run.begin()).opening).toContain("Warmer colours.");
+    await run.onTurnEnd({ ok: true, text: "Warmer." });
+    expect(gate).toHaveBeenCalledOnce();
+  });
+
+  it("asks again when the run stopped without an answer", async () => {
+    const { dir } = started(2);
+    await harness(dir, true, undefined, asked()).driver.begin();
+    expect(gate.mock.calls[0]![0]).toMatchObject({ stage: "look" });
+  });
+
+  it("stays out of unattended runs, short videos, the person's footage, and work past it", async () => {
+    const open = async (dir: string, j: Job, interactive = true) => (await harness(dir, interactive, undefined, j).driver.begin()).opening;
+    expect(await open(started(0).dir, job({ interactive: false }), false)).toContain("all 6 of them");
+    expect(await open(started(3).dir, asked())).toContain("all 6 of them");
+    expect(await open(project({ frames: false }), asked())).toContain("all 1 of them");
+    const footage = asked();
+    footage.spec = { ...footage.spec, workflow: "talking-head" };
+    expect(await open(started(0).dir, footage)).toContain("all 6 of them");
+    expect(gate).not.toHaveBeenCalled();
+  });
+});

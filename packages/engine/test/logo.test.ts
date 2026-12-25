@@ -84,7 +84,7 @@ describe("the logo in the corner", () => {
     const sound = audio(file);
     const lines: string[] = [];
     render.result = { ok: true, output: file };
-    await renderVideo(ROOT, { watermark: kit.logo }, (l) => lines.push(l), new AbortController().signal);
+    await renderVideo(ROOT, { watermark: kit.logo, keepLoudness: true }, (l) => lines.push(l), new AbortController().signal);
     expect(lines.join()).toMatch(/Added the logo/);
     const box = cornerBox(w, h);
     for (const at of [0, 0.5, 0.9]) {
@@ -105,9 +105,9 @@ describe("the logo in the corner", () => {
     const before = fs.readFileSync(file);
     render.result = { ok: true, output: file };
     const lines: string[] = [];
-    await renderVideo(ROOT, {}, (l) => lines.push(l), new AbortController().signal);
+    await renderVideo(ROOT, { keepLoudness: true }, (l) => lines.push(l), new AbortController().signal);
     expect(lines).toEqual([]);
-    expect((await renderVideo(ROOT, { watermark: "0".repeat(64) }, (l) => lines.push(l), new AbortController().signal)).ok).toBe(true);
+    expect((await renderVideo(ROOT, { watermark: "0".repeat(64), keepLoudness: true }, (l) => lines.push(l), new AbortController().signal)).ok).toBe(true);
     expect(lines.join()).toMatch(/could not be added/);
     expect(fs.readFileSync(file).equals(before)).toBe(true);
   });

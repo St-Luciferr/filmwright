@@ -206,6 +206,8 @@ async function queueRetry(parent: Job, mode: RetryMode, changes: unknown): Promi
     if (err instanceof SpecError) throw new RetryRefused(err.message);
     throw err;
   }
+  // Starting over lays the video out again, so it can take the current text area.
+  if (!resume) spec = { ...spec, phoneSafe: true };
   // A fresh run needs a directory of its own from the moment it is queued: a
   // name already in use would group this job into an unrelated project in the
   // library and, worse, count as a live run there — blocking that project's

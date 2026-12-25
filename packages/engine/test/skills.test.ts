@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/config", () => import("./helpers/tmp-config"));
 import { config } from "../src/config";
-import { skillsReady, workflowGuide } from "../src/skills";
+import { skillsReady, videoSkills, workflowGuide } from "../src/skills";
 
 const write = (f: string) => {
   const p = path.join(config.skillsDir, f);
@@ -27,6 +27,23 @@ describe("installed skills", () => {
     expect(workflowGuide("product-launch-video")).toContain("references/types/launch.md");
     write("product-launch-video/SKILL.md");
     expect(workflowGuide("product-launch-video")).toBe("Its skill is `/product-launch-video`.");
+  });
+
+  it("shows a run only the skills written for HyperFrames", () => {
+    const skill = (name: string, text: string) => {
+      write(`${name}/SKILL.md`);
+      fs.writeFileSync(path.join(config.skillsDir, name, "SKILL.md"), text);
+    };
+    for (const name of fs.readdirSync(config.skillsDir)) skill(name, "x");
+    expect(videoSkills()).toBe("all"); // nothing recognised: hide nothing
+    skill("hyperframes", "Make a video with HyperFrames");
+    skill("media-use", "Media for a HyperFrames video");
+    skill("blog-writer", "Write a blog post");
+    fs.mkdirSync(path.join(config.skillsDir, "synced"), { recursive: true });
+    expect(videoSkills()).toEqual(["hyperframes", "media-use"]);
+    config.extraSkills.push("my-style");
+    expect(videoSkills()).toContain("my-style");
+    config.extraSkills.length = 0;
   });
 
   it("tells the agent what our own kinds are, and names only guides that exist", () => {

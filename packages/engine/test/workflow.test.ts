@@ -283,7 +283,7 @@ describe("textArea", () => {
   const instruct = (stage: string, over: Partial<VideoSpec>) => {
     const dir = project();
     write(dir, "STORYBOARD.md", storyboard(["01-a"]));
-    return WORKFLOW.find((s) => s.stage === stage)!.instruct!(ctx(dir, over));
+    return WORKFLOW.find((s) => s.stage === stage && !s.look)!.instruct!(ctx(dir, over));
   };
 
   it("reserves the caption band only when there are captions", () => {

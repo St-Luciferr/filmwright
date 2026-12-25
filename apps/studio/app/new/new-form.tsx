@@ -170,6 +170,7 @@ export function NewVideoForm({
   const [demoUrl, setDemoUrl] = React.useState(start?.demo?.url ?? "");
   const [demoShow, setDemoShow] = React.useState(start?.demo?.show ?? "");
   const [demoSize, setDemoSize] = React.useState<Demo["size"]>(start?.demo?.size ?? "phone");
+  const [keepLoudness, setKeepLoudness] = React.useState(Boolean(start?.keepLoudness));
   const [threeD, setThreeD] = React.useState(Boolean(start?.threeD) && hasBlender);
   const [sourceUrl, setSourceUrl] = React.useState(start?.sourceUrl ?? "");
   const [workflow, setWorkflow] = React.useState<Workflow>(start?.workflow ?? "product-launch-video");
@@ -283,6 +284,7 @@ export function NewVideoForm({
     setMusic(d.music);
     setInteractive(d.interactive ?? interactiveDefault);
     setThreeD(Boolean(d.threeD) && hasBlender);
+    setKeepLoudness(Boolean(d.keepLoudness));
     setProviders({ ...DEFAULT_PROVIDERS, ...d.providers });
   }
 
@@ -338,6 +340,7 @@ export function NewVideoForm({
           providers,
           demo: demo ? { url: demoAt, show: demoShow, size: demoSize } : undefined,
           threeD,
+          keepLoudness,
           clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })),
           kitId: kitId === NO_KIT ? undefined : kitId,
           watermark: Boolean(kit?.logo) && watermark,
@@ -713,6 +716,13 @@ export function NewVideoForm({
               checked={music}
               onChange={(e) => setMusic(e.target.checked)}
             />
+            <Checkbox
+              label="Keep the original loudness"
+              description="For a video that is meant to be quiet. Otherwise it is turned up or down to about YouTube’s level; quiet moments stay quieter."
+              className="sm:col-span-3"
+              checked={keepLoudness}
+              onChange={(e) => setKeepLoudness(e.target.checked)}
+            />
           </div>
 
           {narration && VOICES[providers.voice] && (
@@ -743,7 +753,7 @@ export function NewVideoForm({
         >
           <Checkbox
             label="Check with me along the way"
-            description="Shows you the script, the storyboard and the scenes before moving on, and asks when a choice would change the video."
+            description="Shows you the script, the storyboard, two sample scenes and then all of them before moving on, and asks when a choice would change the video."
             checked={interactive}
             onChange={(e) => setInteractive(e.target.checked)}
           />

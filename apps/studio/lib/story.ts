@@ -24,6 +24,7 @@ const DONE: Partial<Record<Stage, string>> = {
 const REVIEW: Record<string, string> = {
   script: "the script",
   storyboard: "the storyboard",
+  look: "the look",
   "pre-render": "the scenes, before the final video",
 };
 const reviewed = (stage: string) => REVIEW[stage] ?? stage;

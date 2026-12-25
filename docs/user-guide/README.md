@@ -17,7 +17,7 @@ You describe a video. A worker builds it as a real
 [HyperFrames](https://hyperframes.heygen.com) project — script, storyboard,
 frame compositions, voiceover, music, captions — and renders it to MP4.
 
-You are involved at three points, and can interrupt at any time:
+You are involved at four points, and can interrupt at any time:
 
 ```
    prompt
@@ -27,6 +27,7 @@ You are involved at three points, and can interrupt at any time:
      │                                     │
      ├──► script gate     ──► you approve ─┤
      ├──► storyboard gate ──► you approve ─┤
+     ├──► look check      ──► you approve ─┤
      ├──► frame review    ──► you approve ─┘
      ▼
    render ──► watch it ──► pin notes ──► revise ──► v2, v3 …

@@ -8,6 +8,7 @@ import {
 import { pinHyperframes } from "./cli-pin";
 import { config } from "./config";
 import { STUDIO_TOOL_NAMES, studioTools, type InteractContext } from "./interact";
+import { videoSkills } from "./skills";
 import { FRAME_WORKER, frameWorkerDefinition } from "./workers";
 
 export type ToolCall = { name: string; summary: string };
@@ -194,7 +195,9 @@ export async function runAuthoringSession(opts: {
 
     // Load the user's global skills (~/.claude/skills) and the project CLAUDE.md.
     settingSources: ["user", "project"],
-    skills: "all",
+    // Video skills only. Every skill listed costs tokens on every turn, and
+    // most of what a person has installed is not about video (ADR-0026).
+    skills: videoSkills(),
     tools: { type: "preset", preset: "claude_code" },
     // Only the servers named here. A signed-in user's claude.ai connectors
     // (mail, issue tracker, drive) load by default, and this session runs with

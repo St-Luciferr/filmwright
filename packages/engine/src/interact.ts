@@ -97,7 +97,7 @@ async function pollForAnswer(
 }
 
 /** Which fixed gate a review is for. */
-export type GateStage = "script" | "storyboard" | "pre-render";
+export type GateStage = "script" | "storyboard" | "look" | "pre-render";
 
 /** What a person decided at a gate. */
 export type ReviewOutcome = {
@@ -133,11 +133,11 @@ export async function runReviewGate(opts: {
     artifact,
   };
 
-  // Before the render gate, capture a still per frame. Reviewing a storyboard
+  // Before the look and render gates, capture a still per frame. Reviewing a storyboard
   // is the only way to comment on how the video *looks* before paying for a
   // render, and the platform captures it rather than the agent so the stills
   // always correspond to what is actually on the timeline.
-  if (stage === "pre-render") {
+  if (stage === "pre-render" || stage === "look") {
     // The visual judge has usually just captured these. `isStale` covers every
     // file the stills are drawn from, so a current set is shown as it is rather
     // than spending another 36-80 s capturing the same pictures.
