@@ -34,6 +34,7 @@ vi.mock("../src/interact", async () => {
 
 import { createStageDriver } from "../src/pipeline";
 import { InputStream } from "../src/agent";
+import { castInstruction, placeCharacterKit } from "../src/character";
 import { contractFor, revisionPlan } from "../src/workflow";
 import type { Job, Stage } from "../src/types";
 
@@ -453,5 +454,44 @@ describe("the look check", () => {
     footage.spec = { ...footage.spec, workflow: "talking-head" };
     expect(await open(started(0).dir, footage)).toContain("all 6 of them");
     expect(gate).not.toHaveBeenCalled();
+  });
+
+  it("shows the character first in a character story, and keeps the sheet out of the video", async () => {
+    const { dir, ids } = started(0);
+    const story = asked();
+    story.spec = { ...story.spec, workflow: "character-story" };
+    placeCharacterKit(dir, story.spec);
+    const { driver, sent } = harness(dir, true, undefined, story);
+    const { opening } = await driver.begin();
+    expect(opening).toContain("assets/rig/PUPPET.md");
+    expect(opening).toContain("compositions/character-sheet.html");
+
+    build(dir, ids.slice(0, 2));
+    await driver.onTurnEnd({ ok: true, text: "Done." });
+    expect(gate).not.toHaveBeenCalled();
+    expect(sent.at(-1)).toContain("cast.js");
+
+    write(dir, "assets/rig/cast.js", "window.Cast = {}");
+    write(dir, "compositions/character-sheet.html", "<template></template>");
+    const index = path.join(dir, "index.html");
+    const without = fs.readFileSync(index, "utf8");
+    fs.writeFileSync(index, `<div data-composition-id="character-sheet" data-composition-src="compositions/character-sheet.html" data-start="0" data-duration="2"></div>${without}`);
+    await driver.onTurnEnd({ ok: true, text: "Done." });
+    expect(gate.mock.calls[0]![0]).toMatchObject({ summary: expect.stringContaining("Your character, and two frames") });
+    expect(sent.at(-1)).toContain("They are drawn");
+    expect(contractFor("frames")!.validate({ job: story, projectDir: dir } as never)).toMatch(/Only 2 of the 6/);
+    build(dir, ids);
+    fs.appendFileSync(index, '<div data-composition-id="character-sheet" data-composition-src="compositions/character-sheet.html"></div>');
+    expect(contractFor("frames")!.validate({ job: story, projectDir: dir } as never)).toMatch(/off the timeline/);
+  });
+
+  it("gives other kinds of video, and films with a rig of their own, no kit", () => {
+    const { dir } = started(0);
+    placeCharacterKit(dir, asked().spec);
+    expect(fs.existsSync(path.join(dir, "assets/rig"))).toBe(false);
+    write(dir, "assets/rig/own.js", "x");
+    placeCharacterKit(dir, { workflow: "character-story" });
+    expect(fs.readdirSync(path.join(dir, "assets/rig"))).toEqual(["own.js"]);
+    expect(castInstruction(dir, { workflow: "character-story" })).toBe("");
   });
 });

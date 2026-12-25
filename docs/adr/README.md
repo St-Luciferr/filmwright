@@ -39,6 +39,7 @@ old one and update the status line; do not rewrite history.
 | [0025](0025-a-music-library-and-free-sound-changes.md) | A music library, and sound changes without a model | Accepted |
 | [0026](0026-video-skills-only-and-captions-clear-of-the-apps.md) | Show runs only the video skills; keep phone captions clear of the apps | Accepted |
 | [0027](0027-one-loudness-and-a-look-check.md) | Give every video one loudness; show two frames before building the rest | Accepted |
+| [0028](0028-characters-that-move.md) | A movement kit and a character sheet for character stories | Accepted |
 
 ## Template
 

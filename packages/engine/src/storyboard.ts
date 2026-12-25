@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { isSheet } from "./character";
 import { hyperframes } from "./config";
 import { runCommand } from "./render";
 import { isFrame, readTimeline } from "./timeline";
@@ -104,7 +105,7 @@ export async function buildStoryboard(
     return existing;
   }
 
-  const clips = readTimeline(projectDir).filter(isFrame);
+  const clips = readTimeline(projectDir).filter((c) => isFrame(c) || isSheet(c));
   if (!clips.length) {
     throw new Error(
       "No frame compositions found — a storyboard needs compositions/frames/*.html.",

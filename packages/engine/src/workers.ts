@@ -47,7 +47,8 @@ packet. Work in this order:
    self-check before you finish, and rewrite the file if it fails.
 
 Do not open \`STORYBOARD.md\`, the skill documents, or any other frame's file, except one
-your dispatch names as the approved look. Do not
+your dispatch names as the approved look. When it names characters, their guide in the
+project is part of your contract. Do not
 author \`<audio>\`. Do not run the CLI, start a preview, or edit anything but your own
 frame file. If the dispatch context includes check findings for this frame, fix
 exactly those and keep everything else.

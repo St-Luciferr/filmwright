@@ -9,6 +9,7 @@ import { durationTolerance, offLength } from "./length";
 import { renderVideo } from "./logo";
 import { readTimeline, isFrame } from "./timeline";
 import { captionPlace, textAreaFor } from "./caption-place";
+import { castInstruction, castLine, sheetLeftIn, sheetProblem } from "./character";
 import { LOOK_FRAMES, approvedLook, hasLookCheck, lookSettled } from "./look";
 import { missingTracks, silentRender, trackInstruction } from "./tracks";
 import { ASPECTS, STAGES, type Job, type Stage } from "./types";
@@ -384,13 +385,13 @@ ${packets.ok ? packets.detail : `The packets could not be built. Fix the storybo
 Choose the frame that best shows what the viewer looks at for most of the video, and the
 one that looks least like it. Not a title card or an end card, unless there is nothing else.
 
-${dispatchInstruction(packets.frames, { projectDir, width, height, captions: textArea(job), assemble: null, look: true })}`;
+${castInstruction(projectDir, job.spec, { sheet: true })}${dispatchInstruction(packets.frames, { projectDir, width, height, captions: textArea(job), assemble: null, look: true, cast: castLine(projectDir, job.spec) })}`;
     },
-    validate: ({ projectDir }) => {
+    validate: ({ job, projectDir }) => {
       if (lookSettled(projectDir, plannedFrames(projectDir))) return null;
       const built = filesIn(projectDir, "compositions/frames", [".html"]).length;
       if (built < LOOK_FRAMES) return `${built} of the ${LOOK_FRAMES} frames for the look check are built.`;
-      return placementProblem(projectDir);
+      return sheetProblem(projectDir, job.spec) ?? placementProblem(projectDir);
     },
   },
   {
@@ -407,6 +408,7 @@ ${dispatchInstruction(packets.frames, { projectDir, width, height, captions: tex
       const captions = textArea(job);
       const tracks = trackInstruction(job.spec);
       const approved = approvedLook(projectDir);
+      const cast = castInstruction(projectDir, job.spec);
       const left = packets.frames.filter((id) => !approved.includes(id));
 
       if (!packets.ok) {
@@ -417,14 +419,14 @@ ${packets.detail}
 Fix that first — it is a storyboard problem, not a frame problem. Then build the
 packets with the command above and continue with the dispatch below.
 
-${dispatchInstruction(left, { projectDir, width, height, captions, assemble, tracks, approved })}`;
+${cast}${dispatchInstruction(left, { projectDir, width, height, captions, assemble, tracks, approved, cast: castLine(projectDir, job.spec) })}`;
       }
 
       return `Now author the frames — ${approved.length ? `the remaining ${left.length}` : `all ${left.length} of them`} — by **dispatching one worker per frame**. Do not write frame files yourself.
 
 ${packets.detail}.
 
-${dispatchInstruction(left, { projectDir, width, height, captions, assemble, tracks, approved })}`;
+${cast}${dispatchInstruction(left, { projectDir, width, height, captions, assemble, tracks, approved, cast: castLine(projectDir, job.spec) })}`;
     },
     validate: ({ projectDir }) => {
       const planned = plannedFrames(projectDir);
@@ -440,7 +442,7 @@ ${dispatchInstruction(left, { projectDir, width, height, captions, assemble, tra
           `index.html: ${orphans.join(", ")}. Wire them up — an unplaced frame does not render.`
         );
       }
-      return null;
+      return sheetLeftIn(projectDir);
     },
   },
   {
@@ -537,6 +539,8 @@ export function dispatchInstruction(
     approved?: string[];
     /** Only the frames for the look check. */
     look?: boolean;
+    /** Where the characters come from (`character.ts`). */
+    cast?: string;
   },
 ): string {
   const list = frames.length
@@ -577,7 +581,7 @@ Canvas: ${opts.width}x${opts.height}
 ${opts.captions}
 GSAP: <script src="${gsapUrl(projectGsap(opts.projectDir))}"></script>
 Confirmed sketch: none — build from the packet.
-${model ? `Approved look: compositions/frames/${model}.html — read it, and match its type, colours, drawing style and level of detail. Do not copy its layout.\n` : ""}Write exactly one file: compositions/frames/<id>.html
+${model ? `Approved look: compositions/frames/${model}.html — read it, and match its type, colours, drawing style and level of detail. Do not copy its layout.\n` : ""}${opts.cast ?? ""}Write exactly one file: compositions/frames/<id>.html
 \`\`\`
 
 ${opts.look ? "Choose from:" : "Frames to dispatch:"}

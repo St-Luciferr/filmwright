@@ -68,7 +68,8 @@ The run also pauses at fixed points:
 1. **after the script** — you read `SCRIPT.md` inline
 2. **after the storyboard** — you read `STORYBOARD.md` inline
 3. **the look** — two very different frames are built first and you see the pictures. Say what
-   should change about colours, characters or style, and the rest are built to match. Videos under
+   should change about colours, characters or style, and the rest are built to match. A character
+   story also shows a sheet of your character: standing, walking, reaching, and four faces. Videos under
    five frames, and those made from your own footage, skip this
 4. **before rendering** — you review the actual frames, covered in
    [chapter 4](04-reviewing-frames.md)

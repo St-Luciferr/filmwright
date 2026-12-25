@@ -2,6 +2,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { captionPlace } from "./caption-place";
+import { SHEET, placeCharacterKit } from "./character";
 import { approveLook, lookSettled, parkedLookAnswer } from "./look";
 import { PROJECTS_DIR, ROOT, config, hyperframes } from "./config";
 import { InputStream, runAuthoringSession, type TurnEnd } from "./agent";
@@ -474,9 +475,10 @@ function describeForGate(stage: Stage, projectDir: string): string {
 }
 
 /** What the look check asks. The agent's own words about the look follow it. */
-function lookSummary(words: string): string {
+function lookSummary(words: string, sheet: boolean): string {
   return (
-    "Two frames of the video, before the rest are made. Is this the look you want? " +
+    (sheet ? "Your character, and two frames of the video, before the rest are made. " : "Two frames of the video, before the rest are made. ") +
+    "Is this the look you want? " +
     "It is much cheaper to change now than once every frame is built." +
     (words.trim() ? `\n\n${words.trim()}` : "")
   );
@@ -619,7 +621,7 @@ export function createStageDriver(opts: {
   ): Promise<boolean> => {
     const stage = contract.look ? "look" : GATE_FOR[contract.stage];
     if (!stage || !interactive) return true;
-    let text = contract.look ? lookSummary(summary) : summary.trim() || describeForGate(contract.stage, projectDir);
+    let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir);
     // The person signing off the render sees what the engine noticed but did
     // not fail on: off-palette colours, long holds after the narration ends.
     if (contract.stage === "render") {
@@ -669,7 +671,7 @@ export function createStageDriver(opts: {
         `${outcome.notes ?? "(no detail given)"}${edited}\n\n` +
         (contract.look
           ? "Write what applies to every frame into `frame.md`, creating it if there is none, so the rest are built to it. " +
-            "Then change only these frames, through fresh workers. "
+            "Then change only these frames, through fresh workers; a character changes in `assets/rig/cast.js`, if there is one, and its sheet. "
           : "") +
         "Apply them and reply when done. Do not move on to any later stage.",
     );
@@ -979,6 +981,7 @@ export async function runJob(job: Job): Promise<void> {
     syncBriefLength(projectDir, job.spec.seconds);
     writePronunciations(projectDir, job.spec.kit);
     placeLogo(projectDir, job.spec.kit?.logo);
+    placeCharacterKit(projectDir, job.spec);
     writeDemoPolicy(projectDir, job.spec);
     await closeEditorForRun(projectDir, log);
     // A revision is told about every hand edit in its prompt, so none is left
