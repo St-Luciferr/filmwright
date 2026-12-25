@@ -1,0 +1,147 @@
+# Designing a world
+
+A world is the folder `world/`: numbers in `world/world.json`, and Blender code (Python) for how things look.
+You decide how everything looks. The platform moves it: walking, gestures, eyes, lip-sync, the camera and the light of
+the day all work on what you design. Everything here is drawn again for later episodes, so make it worth keeping.
+
+```json
+{
+  "name": "Lantern Harbour",
+  "about": "A foggy harbour of crooked timber houses, teal water and paper lanterns. Everyone who lives here is an animal.",
+  "cast": {
+    "pim": { "kind": "person", "voice": "af_sky", "about": "A small fox who delivers post and reads the postcards.",
+             "look": { "size": 0.95, "skin": "#d9722e", "style": "bald", "wear": "shirt", "cloth": "#24566b", "trim": "#f2d388", "nose": 0, "above": 0.12 } }
+  },
+  "sets": {
+    "harbour": { "about": "The quay, with crates, a boat and the post office.",
+      "marks": { "off-left": [-4.6, -0.4], "left": [-1.6, 0], "centre": [0, 0], "right": [1.6, 0], "crates": [2.2, 0.2], "off-right": [4.8, -0.4] },
+      "places": { "boat": [-3, 4, 0.6], "crates": [2.9, 0.9, 0.4], "lantern": [0.8, 1.6, 2.1], "sea": [0, 15, 0.5] },
+      "tops": { "crates": [2.7, 0.7, 0.62] },
+      "bounds": [-5, -0.9, 5, 1.2], "solid": { "the crates": [2.4, 0.5, 3.6, 1.4] }, "back": -9 }
+  },
+  "things": { "postcard": { "about": "A postcard with a picture of the sea." } },
+  "gestures": { "salute": { "hand": [0.23, -0.17, 0.55], "elbow": [1, 0.2, -0.3], "curl": 0, "seconds": 1.2 } }
+}
+```
+
+Names are short, in small letters. Run `world` often: it says what is wrong, and draws a sheet of each design.
+
+## The look of it
+
+Decide these before any code, and keep to them in every file:
+
+- **One idea** you can say in a sentence, and that nobody else's series has.
+- **A palette**: about five colours. The background is calmer and paler than the people in front of it.
+- **One kind of shape**: round and soft, or crooked and tall, or neat blocks. Houses, trees and props share it.
+- **Silhouettes**: with the colours gone, you can still tell every character from the others, by size, build, head, ears or hat.
+
+Things in the distance need little detail. Spend it where people stand: a floor with something on it, two or three
+objects by the path, something behind each mark. Empty ground and bare walls look unfinished.
+
+## Characters: `cast`
+
+`kind` is `person`: a body on two legs, about 1.3 m tall at `size` 1, that can be anyone: a child, a robot, a fox, a
+turnip. (`goat` is a ready-made goat, with colours only.) `look` takes everything in the story guide, and:
+
+| | |
+| --- | --- |
+| `head` 0.75 to 1.3, `wide`, `tall` 0.85 to 1.25 | the size and shape of the head; the face follows |
+| `build` 0.75 to 1.6, `limbs` 0.7 to 1.5 | how broad the body, how thick the arms and legs |
+| `eyes` 0.75 to 1.15, `nose` 0 to 2.5 | `nose` 0 for none, when you make your own |
+| `iris`, `lip`, `blush` | colours. `skin` can be any colour: fur, metal, leaf |
+| `wear` | `dress`, `shirt`, or `robe` to the ankles |
+| `above` 0 to 0.6 | how far ears or a hat rise over the hair, so that the camera leaves room |
+
+For anything more, write `world/cast/<name>.py`. It adds to the body, or takes parts away:
+
+```python
+import math
+from clay import ball, clay
+
+
+def dress(p):
+    fur, dark, white = p.skin, clay("fox dark", (0.05, 0.025, 0.02), 0.8), clay("fox white", (0.90, 0.84, 0.74), 0.8)
+    p.hide("ears")
+    p.ears = []
+    for s in (-1, 1):
+        e = ball("fox ear", (0.075, 0.035, 0.13), fur, p.head, (s * 0.16, 0.02, 0.27), lambda x, y, z: (x * (1 - 0.75 * max(0, z)), y, z), rot=(0, s * 0.30, 0))
+        ball("inner ear", (0.045, 0.02, 0.085), dark, e, (0, -0.026, 0), lambda x, y, z: (x * (1 - 0.75 * max(0, z)), y, z))
+        p.ears.append(e)
+    ball("nose tip", (0.030, 0.022, 0.022), dark, p.head, (0, -0.262, -0.050))
+    p.tail = ball("tail", (0.085, 0.25, 0.085), fur, p.hips, (0, 0.27, -0.02), rot=(0.5, 0, 0))
+    ball("tail tip", (0.066, 0.09, 0.066), white, p.tail, (0, 0.18, 0))
+
+
+def move(p, t, pose):
+    p.tail.rotation_euler.z = 0.35 * math.sin(t * 2.4)
+```
+
+- Attach everything to one of these, or it stays behind. Faces look along **-y**; `x` is to the side, `z` up.
+  - `p.head`: origin in the middle of the head, which is 0.26 across each way. The eyes are at x 0.10 and z 0.01, the
+    mouth at z -0.13 on the front (y about -0.24). Keep the front clear between z -0.20 and -0.09, or the mouth is hidden.
+  - `p.chest`: origin at the hips, leans with the body. Shoulders at x 0.135, z 0.30; the neck at z 0.35; the chest is about 0.15 deep in x and 0.12 in y.
+  - `p.hips`: the same origin, without the lean. For tails, belts and skirts.
+  - `p.hand("left")`, `p.foot("right")`: the hand's fingers point along -z.
+- `p.hide(...)`: `hair` `ears` `nose` `brows` `clothes` `sleeves` `bangles` `arms` `legs` `shoes` `hands` `neck`. Keep the hands and the eyes.
+- Materials to share: `p.skin` `p.cloth` `p.trim` `p.hair`.
+- `move(p, t, pose)` is optional and runs for every drawing: a tail, an antenna. `t` is in seconds. Set, never add to, what you move.
+
+## Places: `sets`
+
+Write `world/sets/<name>.py` with `build(time)`, where time is `morning`, `day`, `evening` or `night`, and `live(t)` for what
+moves: leaves, smoke, water, a sign. `live` sets positions from `t` alone.
+
+- x runs left to right, y away from the camera, z up, in metres. **The floor people walk on is flat, at z = 0.** The camera
+  looks from y -5 to -9 towards y 0, up to 45 degrees round either side: leave the front open, and make the back wide enough
+  (about 20 m either side at a distance of 15) that no edge shows.
+- `bounds`: where people can walk, usually 6 to 10 m wide and 2 deep. `marks`: spots in it to stand on. Always `centre`, near
+  [0, 0]; `left` and `right` about 1.6 to the sides; outdoors `off-left` and `off-right` beyond the picture, about 4.6 out; and one by each
+  thing worth standing at. `places`: what can be looked and pointed at, at its real height. `tops`: where things can be put
+  down. `seats`: marks to sit on: the hips go to about 0.22 high and 0.2 behind the mark, so put a low stool or a rock there.
+- `solid`: what nobody can walk through, as boxes. The platform measures the place and tells you which are missing.
+- `light`: leave it out for daylight and a sky. `soft` is even light for a room; add lamps and windows of your own. With `own`,
+  your code makes all of it. `sky`: three colours of your own, low, a little higher, overhead; or by time of day.
+- Read `time` where it matters: windows glow at night.
+
+## Things and gestures
+
+`world/things/<name>.py` has `make(e, colour)`. Build round the origin, where the hand holds it, facing -y, and give every part
+the parent `e`. `colour` is None unless a shot asks for one. `"drink": true` lets people drink from it. Ready-made: `bread` `apple`
+`ball` `flower` `book` `letter` `cup` `basket` `stick` `lantern`.
+
+A gesture is where the **right** hand goes, from the hips: x out to the side, y negative to the front, z up. The shoulder is at
+[0.135, 0, 0.30] and an arm is 0.36 long. `elbow` is the way the elbow points. `curl` 0 is an open hand, 1 a fist. `point`, `twist` in
+degrees, `both` hands, `seconds` until it ends by itself, and `beat`: `{ "by": [0, 0, 0.05], "every": 0.5 }` to go to and fro.
+
+## Shapes: `from clay import ...`
+
+Colours in code are linear light, darker than they look on a screen: `(0.05, 0.30, 0.38)` is a clear teal, and `#rrggbb` values do not carry over.
+
+| | |
+| --- | --- |
+| `clay(name, colour, rough=0.65, bump=0.1, scale=9, emit=0)` | the usual material. One name is one material |
+| `glow(name, colour, strength=1)` | lit from inside |
+| `blend(name, [(height, colour), ...], "height" or "slope", noise=0, scale=1)` | colours by height or steepness, for land and cliffs |
+| `ball(name, r, mat, parent=None, at=(0,0,0), shape=None, seg=28, rings=18, keep=None, rot=(0,0,0))` | `r` is a number or three. `shape(x, y, z)` moves each point of a unit ball: the way to make almost anything. `keep=0.5` is the upper half |
+| `box(name, size, at, mat, parent=None, bevel=0.03, rot=(0,0,0))` | a block with soft edges |
+| `mesh(name, points, faces, mat, parent=None, smooth=True)` | anything else |
+| `Tube(name, mat, rings=14, seg=16, parent=None)` | then `.along(points, radii)`, or `.through(a, bend, c, (r1, r2, r3))`; with `rings` points |
+| `empty(name, parent=None, at=(0,0,0))` | to group and turn things |
+| `again(thing, at, rot=(0,0,0), scale=1, parent=None)` | a copy that costs almost nothing. Use it for anything there are many of |
+| `light("POINT" or "AREA" or "SUN", name, at, aim, colour, power, size)` | a few at most. A lamp is about 10 to 90 |
+
+Ready-made in `village`: `tree(at, scale, colour, seed)`, `house(at, turn, scale, wall, roof)`, `hen(at, turn, colour)`, `mountains()`,
+`clouds()`, `birds()`; call `village.live(t)` from your `live` to move them. In `room`: `pot(at, r, mat)`. They look like the hill
+village: use them for something far away, not as the face of your world. `bpy` itself is there for the rest. Each
+file stands alone: it cannot import another of yours, read files, or use `random` without `random.Random(7)`.
+
+## Looking at the sheets
+
+A character: front, side, back, happy, then two close-ups. A place: from the front, from both sides, at night. Ask:
+
+- Is anything floating, sunk into something, or cutting through the face, the arms or the clothes? From the back too?
+- Is the mouth clear in the close-ups? Do both eyes show?
+- Do the people stand out from what is behind them, by day and at night? Does the edge of the world show?
+- Beside each other, do the sheets look like one place?
+
+If someone already in a world changes, every episode after this one would show them changed: leave them, unless you are asked.

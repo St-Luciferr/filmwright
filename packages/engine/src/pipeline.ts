@@ -24,6 +24,8 @@ import { missingClips, neededClips } from "./uploads";
 import { describeFailure } from "./failure";
 import { placeLogo, renderVideo } from "./logo";
 import { renderStamp, runCommand } from "./render";
+import { blenderInstalled } from "./blender";
+import { NO_BLENDER, finishEstimate, hasNewDesigns, isStory, placeStory } from "./story3d";
 import {
   describeExisting,
   detectStages,
@@ -321,7 +323,7 @@ async function runRenderJob(job: Job): Promise<void> {
   const projectDir = path.resolve(ROOT, job.projectDir);
 
   let poller: NodeJS.Timeout | undefined;
-  let timeout: NodeJS.Timeout | undefined;
+  let clock: RunClock | undefined;
   let cancelled = false;
   let failureKind: FailureKind | undefined;
   let renderAtStart: string | null = null;
@@ -346,14 +348,14 @@ async function runRenderJob(job: Job): Promise<void> {
     await closeEditorForRun(projectDir, log);
     markEditsReported(projectDir);
 
-    timeout = setTimeout(() => {
+    clock = createRunClock(config.timeoutMs, () => {
       failureKind = "timeout";
       void appendEvent(job.id, {
         kind: "error",
         message: `Timed out after ${config.timeoutMs / 60_000} minutes`,
       });
       abort.abort();
-    }, config.timeoutMs);
+    });
 
     renderAtStart = renderStamp(findRender(projectDir));
 
@@ -406,7 +408,7 @@ async function runRenderJob(job: Job): Promise<void> {
     }, config.pollMs);
 
     if (job.rerecord) restoreDemos = await rerecordDemos(projectDir, log, abort.signal);
-    const result = await renderVideo(projectDir, job.spec, log, abort.signal);
+    const result = await renderVideo(projectDir, job.spec, log, abort.signal, clock);
     if (cancelled || isCancelRequested(job.id)) throw new Cancelled();
     if (!result.ok) {
       failureKind ??= "render";
@@ -444,7 +446,7 @@ async function runRenderJob(job: Job): Promise<void> {
     await recordStop(job, err, { projectDir, cancelled, failureKind, renderAtStart });
   } finally {
     if (poller) clearInterval(poller);
-    if (timeout) clearTimeout(timeout);
+    clock?.clear();
     await clearCancel(job.id);
   }
 }
@@ -555,7 +557,7 @@ export function createStageDriver(opts: {
     else opening.push(text);
   };
 
-  const ctxFor = (): StageContext => ({ job, projectDir, signal, log });
+  const ctxFor = (): StageContext => ({ job, projectDir, signal, log, clock: ctx.clock });
 
   const fail = (stage: Stage, why: string): never => {
     throw new StageFailed(
@@ -619,14 +621,15 @@ export function createStageDriver(opts: {
     contract: StageContract,
     summary: string,
   ): Promise<boolean> => {
-    const stage = contract.look ? "look" : GATE_FOR[contract.stage];
-    if (!stage || !interactive) return true;
+    const stage = contract.look ? "look" : contract.world ? "world" : GATE_FOR[contract.stage];
+    if (!stage || !interactive || (contract.world && !hasNewDesigns(projectDir))) return true;
     let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir);
     // The person signing off the render sees what the engine noticed but did
     // not fail on: off-palette colours, long holds after the narration ends.
     if (contract.stage === "render") {
       const notes = [designNotes(projectDir), judgeNotes(projectDir)].filter(Boolean).join(" ");
       if (notes) text += `\n\nThe platform noticed (not blocking): ${notes}`;
+      if (isStory(job.spec)) text += `\n\n${finishEstimate(projectDir, job.spec)}`;
     }
     const outcome = (contract.look && parkedLookAnswer(job, projectDir)) || await runReviewGate({
       jobId: job.id,
@@ -634,7 +637,7 @@ export function createStageDriver(opts: {
       projectDir,
       stage,
       summary: text,
-      artifact: ARTIFACT_FOR[contract.stage],
+      artifact: contract.world ? undefined : ARTIFACT_FOR[contract.stage],
     });
     // The pre-render gate is where a person may have edited the timeline by
     // hand. Whatever they decided, the editor closes now — the run is about to
@@ -667,12 +670,12 @@ export function createStageDriver(opts: {
     }
     markEditsReported(projectDir);
     send(
-      `The person reviewed ${contract.look ? "the look, from the frames built so far," : contract.stage} and asked for changes:\n\n` +
+      `The person reviewed ${contract.look ? "the look, from the frames built so far," : contract.world ? "the characters and places" : contract.stage} and asked for changes:\n\n` +
         `${outcome.notes ?? "(no detail given)"}${edited}\n\n` +
         (contract.look
           ? "Write what applies to every frame into `frame.md`, creating it if there is none, so the rest are built to it. " +
             "Then change only these frames, through fresh workers; a character changes in `assets/rig/cast.js`, if there is one, and its sheet. "
-          : "") +
+          : contract.world ? "Change the designs in `world/`, draw them again and look at the pictures. " : "") +
         "Apply them and reply when done. Do not move on to any later stage.",
     );
     return false;
@@ -691,6 +694,13 @@ export function createStageDriver(opts: {
       if (!contract || contract.instruct) return true;
       onStage(contract.stage);
 
+      if (contract.prepare) {
+        const ready = await contract.prepare(ctxFor());
+        if (!ready.ok) {
+          await correct(contract, ready.detail);
+          return false;
+        }
+      }
       if (contract.gateBefore && !(await gate(contract, gateSummary))) {
         return false;
       }
@@ -877,7 +887,7 @@ export async function runJob(job: Job): Promise<void> {
       abort.abort();
     });
 
-    const missing = missingTools();
+    const missing = missingTools() ?? (isStory(job.spec) && !blenderInstalled() ? NO_BLENDER : null);
     if (missing) {
       // A resumed run or a revision still has its work on disk, so it must stay
       // continuable once FFmpeg is there; only a fresh run has nothing to keep.
@@ -982,6 +992,7 @@ export async function runJob(job: Job): Promise<void> {
     writePronunciations(projectDir, job.spec.kit);
     placeLogo(projectDir, job.spec.kit?.logo);
     placeCharacterKit(projectDir, job.spec);
+    placeStory(projectDir, job.spec);
     writeDemoPolicy(projectDir, job.spec);
     await closeEditorForRun(projectDir, log);
     // A revision is told about every hand edit in its prompt, so none is left
@@ -1039,7 +1050,7 @@ export async function runJob(job: Job): Promise<void> {
     const revising = Boolean(job.appliedNotes?.length);
     const driver = createStageDriver({
       job,
-      plan: revising ? revisionPlan() : undefined,
+      plan: revising ? revisionPlan(job) : undefined,
       projectDir,
       input,
       interactive,

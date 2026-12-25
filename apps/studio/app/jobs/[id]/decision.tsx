@@ -107,18 +107,20 @@ export function Decision({
 
     return (
       <div className={shell}>
-        <DecisionHead label={`review ${interaction.stage === "look" ? "the look" : (STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes")}`} parked={parked} />
+        <DecisionHead label={`review ${interaction.stage === "look" ? "the look" : interaction.stage === "world" ? "the characters and places" : (STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes")}`} parked={parked} />
         <div className="space-y-3 p-4">
           <p className="whitespace-pre-line text-[14px] leading-relaxed text-fg">{interaction.summary}</p>
 
           {interaction.artifact && <Artifact jobId={jobId} file={interaction.artifact} />}
 
-          {(interaction.stage === "pre-render" || interaction.stage === "look") && (
+          {(interaction.stage === "pre-render" || interaction.stage === "look" || interaction.storyboard) && (
             <Storyboard
               jobId={jobId}
               manifest={interaction.storyboard ?? null}
               // If the automatic capture failed, the gate must not be a dead end.
-              allowCapture
+              // Before the timeline is built there is nothing to capture.
+              allowCapture={interaction.stage === "pre-render" || interaction.stage === "look"}
+              title={interaction.stage === "world" ? "Characters and places" : undefined}
               notes={frameNotes}
               onNote={(clipId, text) => setFrameNotes((n) => ({ ...n, [clipId]: text }))}
             />
@@ -130,7 +132,7 @@ export function Decision({
             placeholder={
               interaction.stage === "pre-render"
                 ? "Anything about the video as a whole (leave empty to approve)…"
-                : interaction.stage === "look"
+                : interaction.stage === "look" || interaction.stage === "world"
                   ? "What should look different? Colours, pictures, characters, style (leave empty to approve)…"
                 : "Changes you want (leave empty to approve as-is)…"
             }

@@ -38,7 +38,9 @@ shows what is running; there is a searchable library, a new-video form with star
 points and a spending limit, a live page that tells each video's story as a conversation, and a health page that preflights every provider.
 
 **Record a demo** films your real site or app being used, from a sentence saying what to
-show, and can film it again when the site changes. **3D shots** adds short Blender renders.
+show, and can film it again when the site changes. **3D shots** adds short Blender renders,
+and the **3D story** type makes a whole episode: characters and places designed for your story, who act and talk,
+and are kept for the next episode.
 
 **Brand kits** hold what is true of every video for a brand (facts, wording, how
 names are said, default settings), so it is written once. **Make a follow-up**

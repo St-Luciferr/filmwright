@@ -15,6 +15,7 @@ import type { VideoSpec } from "./types";
 const PARTS: [file: string, what: string][] = [
   ["SCRIPT.md", "what was said"],
   ["STORYBOARD.md", "how it was told, frame by frame"],
+  ["episode.json", "the cast, their clothes and voices, and every shot, for a 3D story"],
   ["frame.md", "the design: palette, type, spacing"],
   ["assets/images", "pictures you may copy and reuse"],
   ["assets/video", "clips you may copy and reuse"],

@@ -14,11 +14,11 @@ export const LOOK_FRAMES = 2;
 /** Shorter videos are nearly built by the time two frames are. */
 const MIN_FRAMES = 5;
 
-/** The person's own footage is the look of these. */
+/** The person's own footage is the look of these. A 3D story shows pictures with its storyboard. */
 const FOOTAGE: Workflow[] = ["footage-edit", "talking-head", "testimonial"];
 
 export const hasLookCheck = (job: Job): boolean =>
-  Boolean(job.interactive ?? job.spec.interactive) && !FOOTAGE.includes(job.spec.workflow);
+  Boolean(job.interactive ?? job.spec.interactive) && !FOOTAGE.includes(job.spec.workflow) && job.spec.workflow !== "story-3d";
 
 type State = {
   /** The frames that were approved, by id. */

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runCheck } from "./check";
+import type { RunClock } from "./clock";
 import { ROOT, config, hyperframes } from "./config";
 import { normaliseGsap, projectGsap, gsapUrl } from "./gsap";
 import { designNotes, designProblems, voiceOverruns } from "./design";
@@ -11,8 +12,10 @@ import { readTimeline, isFrame } from "./timeline";
 import { captionPlace, textAreaFor } from "./caption-place";
 import { castInstruction, castLine, sheetLeftIn, sheetProblem } from "./character";
 import { LOOK_FRAMES, approvedLook, hasLookCheck, lookSettled } from "./look";
+import { STORY_GUIDE, STORY_TOOL, isStory, prepareStory, readStory, stills, storyProblem, worldProblem } from "./story3d";
+import { WORLD_DIR, WORLD_GUIDE, readWorld } from "./world";
 import { missingTracks, silentRender, trackInstruction } from "./tracks";
-import { ASPECTS, STAGES, type Job, type Stage } from "./types";
+import { ASPECTS, STAGES, VOICES, type Job, type Stage } from "./types";
 import {
   FRAME_WORKER,
   PACKETS_DIR,
@@ -43,6 +46,8 @@ export type StageContext = {
   /** Aborted on cancellation or timeout; engine-run stages must honour it. */
   signal: AbortSignal;
   log: (message: string) => void;
+  /** The run's time limit, stopped while the machine draws a 3D story. */
+  clock?: Pick<RunClock, "pause" | "resume">;
 };
 
 /** What an engine-run stage did. */
@@ -83,8 +88,12 @@ export type StageContract = {
   gateAfter?: boolean;
   /** The look check (`look.ts`): part of `frames`, with a gate of its own. */
   look?: boolean;
+  /** The design of a 3D story's characters and places: part of `storyboard`, with a gate of its own. */
+  world?: boolean;
   /** Ask a person to sign off before this stage runs at all. */
   gateBefore?: boolean;
+  /** Done by the engine before that question, so that it shows the work as it now is. */
+  prepare?: (ctx: StageContext) => Promise<StageRun>;
   /**
    * Ask for this stage even when its artifact already validates. A revision
    * starts from a finished project, where every artifact does.
@@ -508,8 +517,8 @@ ${cast}${dispatchInstruction(left, { projectDir, width, height, captions, assemb
     // Performed by the engine's renderer. The gate in front of it is the one
     // the prompt used to ask for and never got.
     gateBefore: true,
-    run: async ({ projectDir, job, signal, log }) => {
-      const result = await renderVideo(projectDir, job.spec, log, signal);
+    run: async ({ projectDir, job, signal, log, clock }) => {
+      const result = await renderVideo(projectDir, job.spec, log, signal, clock);
       if (!result.ok) {
         return { ok: false, detail: result.error ?? "The render produced no mp4." };
       }
@@ -520,6 +529,137 @@ ${cast}${dispatchInstruction(left, { projectDir, width, height, captions, assemb
     validate: () => null,
   },
 ];
+
+/**
+ * A 3D story (ADR-0029). The AI writes the words, the voices and a shot list;
+ * the engine turns that into the storyboard, the timeline and the pictures. The
+ * voices come before the shots, because the acting is timed to them.
+ */
+export const STORY_WORKFLOW: StageContract[] = [
+  {
+    ...WORKFLOW.find((c) => c.stage === "script")!,
+    instruct: ({ job }) => {
+      const { seconds } = job.spec;
+      return `Read \`${STORY_GUIDE}\` in full first: it says who and what can be on screen, and what they can do. ${worldLine(job)} Then write \`SCRIPT.md\`, and only that.
+
+Open with \`# \` and the title: two to eight words a viewer would recognise. Then the cast, one line
+each: who they are, what they want, how they look and sound. Then the story, shot by shot: the place,
+what happens, and each spoken line with its speaker${job.spec.narration ? "" : ". Nobody speaks in this one: tell it with what they do"}.
+
+${seconds === "auto" ? "There is no fixed length: let the story decide." : `It runs ${seconds}s, within ${durationTolerance(seconds).toFixed(1)}s. A shot is usually 3 to 7 seconds, and a spoken line takes about a second for every two and a half words.`}
+Somebody wants something, something is in the way, and it ends differently from how it began. Write only
+what the guide can show. If the brief asks for something it cannot, tell the nearest story it can and say so.
+
+Do not record anything or write shots yet. Reply with a short plain-language summary of the story: that is what a person signs off.`;
+    },
+  },
+  {
+    stage: "storyboard",
+    world: true,
+    applies: () => true,
+    instruct: ({ job, projectDir }) => {
+      const known = readWorld(path.join(projectDir, WORLD_DIR)).world;
+      const how = `Follow \`${WORLD_GUIDE}\`: read it in full first. \`${STORY_TOOL} world\` checks the designs and draws a sheet of each;
+allow the command ten minutes. Look at every sheet, fix what is wrong and draw it again: two or three rounds is normal.`;
+      if (job.spec.world && job.spec.world.id !== "new" && known) {
+        return `This story continues in the world **${job.spec.world.name}**, in \`world/world.json\`. Its people and places stay as they are.
+
+Does the script need a character, a place, a thing or a gesture that is not there? Add only that, in the same style. ${how}
+
+If nothing is missing, change nothing and say so in one line. Do not record anything or write shots yet.`;
+      }
+      return `Now design the world of this story: its characters, its places, and the things and gestures that are its own. Only that.
+
+${how}
+
+Make what the script needs and no more: usually two to four characters, one to three places, a few things. Make them
+this story's own: people should know the video from one frame of it.
+
+Reply with a short plain-language summary of who and where: the person approves it beside the pictures, and the
+next episodes are made with the same ones.`;
+    },
+    validate: ({ projectDir }) => worldProblem(projectDir),
+    gateAfter: true,
+  },
+  {
+    ...WORKFLOW.find((c) => c.stage === "media")!,
+    instruct: ({ job }) => `Now record the sound. Only that.
+
+${[
+      job.spec.narration &&
+        `- **Voices**: one file for every spoken line, \`assets/voice/01.wav\`, \`02.wav\`… in the order they are said, with ` +
+          "`--frame 1`, `--frame 2`… to match and `--caption` for the text as it should be read. Give each character a voice of their own " +
+          "with `--voice`, and keep it to them for the whole video." + (job.spec.providers?.voiceId ? ` The main character speaks with \`${job.spec.providers.voiceId}\`, which the person chose.` : "") + (voicesToChoose(job) ? ` The voices: ${voicesToChoose(job)}.` : ""),
+      job.spec.music && "- **Music**: one bed for the whole video in `assets/bgm/`. The platform places it and sets its level.",
+      "- **Sounds**: the few that matter, in `assets/sfx/`.",
+    ].filter(Boolean).join("\n")}
+
+Reply with what you made, and how long each line runs.`,
+    validate: (ctx) => {
+      const missing = WORKFLOW.find((c) => c.stage === "media")!.validate(ctx);
+      if (missing || !ctx.job.spec.narration) return missing;
+      const timed = new Set(
+        ((JSON.parse(read(ctx.projectDir, "audio_meta.json") ?? "{}") as { voices?: { path?: string; words?: unknown[] }[] }).voices ?? [])
+          .filter((v) => v.words?.length)
+          .map((v) => path.basename(v.path ?? "")),
+      );
+      const without = filesIn(ctx.projectDir, "assets/voice", VOICE_EXTS).filter((f) => !timed.has(f));
+      return without.length ? `These lines have no word times, which the mouths need: ${without.join(", ")}. Record them again with \`--frame\`, a different number for each.` : null;
+    },
+  },
+  {
+    stage: "storyboard",
+    applies: () => true,
+    instruct: ({ job }) => `Now direct it: write \`episode.json\`, in the format of \`${STORY_GUIDE}\`. Only that; the platform
+writes \`STORYBOARD.md\`, \`index.html\` and the captions from it, and draws every shot.
+
+1. Write the whole shot list, then \`${STORY_TOOL} check\`. It says what does not work, in words.
+2. \`${STORY_TOOL} stills\` draws a picture of every shot, about ten seconds each: allow the command ten minutes. Look at each one. Is the
+   right person in frame, doing the right thing, with the right face? Is the hand where it should be?
+   \`${STORY_TOOL} still shot-03 --at 2.5\` shows another moment: use it for a walk, a handover, a surprise.
+3. Fix what is wrong and look again. The platform does not move on until every shot has a current picture.
+
+${job.spec.seconds === "auto" ? "" : `The shots must add up to ${job.spec.seconds}s, within ${durationTolerance(job.spec.seconds).toFixed(1)}s; the platform checks.\n\n`}Reply with a summary of the shots for the person who signs off. They see the pictures beside it.`,
+    validate: ({ job, projectDir }) => {
+      const problem = storyProblem(projectDir, job.spec);
+      if (problem) return problem;
+      const { story: told } = readStory(projectDir, job.spec);
+      const unseen = stills(projectDir, told!).flatMap((s, i) => (s ? [] : [told!.shots[i]!.id]));
+      if (unseen.length) return `Nobody has looked at ${unseen.join(", ")} as it is now. Run \`${STORY_TOOL} stills\`, look at each picture, and fix what is wrong.`;
+      return job.appliedNotes?.length ? null : lengthProblem("storyboard", job, projectDir)?.problem ?? null;
+    },
+    gateAfter: true,
+  },
+  {
+    stage: "frames",
+    applies: () => true,
+    run: async ({ job, projectDir, signal, log, clock }) => prepareStory(projectDir, job.spec, { onLine: log, signal, clock }),
+    validate: ({ job, projectDir }) => storyProblem(projectDir, job.spec),
+  },
+  {
+    ...WORKFLOW.find((c) => c.stage === "check")!,
+    run: async ({ job, projectDir, signal, log, clock }) => {
+      const drawn = await prepareStory(projectDir, job.spec, { onLine: log, signal, clock });
+      if (!drawn.ok) return drawn;
+      const result = await checkProject(job, projectDir, signal, log);
+      return { ok: result.ok, detail: result.detail };
+    },
+    validate: (ctx) => storyProblem(ctx.projectDir, ctx.job.spec) ?? WORKFLOW.find((c) => c.stage === "check")!.validate(ctx),
+  },
+  {
+    ...WORKFLOW.find((c) => c.stage === "render")!,
+    prepare: async ({ job, projectDir, signal, log, clock }) => prepareStory(projectDir, job.spec, { onLine: log, signal, clock }),
+  },
+];
+
+/** Where the story is set, for whoever writes its script. */
+const worldLine = (job: Job): string =>
+  job.spec.world && job.spec.world.id !== "new"
+    ? `It is set in the world **${job.spec.world.name}**: read \`world/world.json\` for its people and places. Use them, and add someone or somewhere only if the story needs it.`
+    : "Its characters and places are yours to invent: you design them next, in 3D. ";
+
+const voicesToChoose = (job: Job): string =>
+  (VOICES[job.spec.providers?.voice ?? "kokoro"]?.voices ?? []).map((v) => `\`${v.id}\` (${v.label})`).join(", ");
 
 /**
  * How the orchestrator fans the frames out — the harness-specific half of
@@ -606,7 +746,7 @@ ${opts.look ? "Reply when they are in place. Say in two or three plain sentences
 
 /** The stages this job will actually run, in order. */
 export function planFor(job: Job): StageContract[] {
-  return WORKFLOW.filter((c) => c.applies(job));
+  return (isStory(job.spec) ? STORY_WORKFLOW : WORKFLOW).filter((c) => c.applies(job));
 }
 
 /**
@@ -623,7 +763,8 @@ export function planFor(job: Job): StageContract[] {
  * nobody criticised, and there is no fixed gate because the notes *are* the
  * sign-off — the agent can still ask for a review.
  */
-export function revisionPlan(): StageContract[] {
+export function revisionPlan(job?: Job): StageContract[] {
+  if (job && isStory(job.spec)) return storyRevision();
   return [
     {
       stage: "frames",
@@ -644,6 +785,22 @@ export function revisionPlan(): StageContract[] {
     { ...contractFor("render")!, gateBefore: false },
   ];
 }
+
+const story = (stage: Stage): StageContract => STORY_WORKFLOW.find((c) => c.stage === stage && !c.world)!;
+
+const storyRevision = (): StageContract[] => [
+  {
+    ...story("storyboard"),
+    always: true,
+    gateAfter: false,
+    instruct: () =>
+      `Make the changes now, in \`episode.json\`, or in \`world/\` for how someone or somewhere looks (\`${WORLD_GUIDE}\`; draw it with \`${STORY_TOOL} world\`). Look at each shot you changed (\`${STORY_TOOL} stills\`). ` +
+      "Reply when every note is addressed, with one line per note saying what you changed.",
+  },
+  // The brief's length does not bind someone asking for a longer ending.
+  { ...story("check"), validate: ({ job, projectDir }) => storyProblem(projectDir, job.spec) },
+  { ...story("render"), gateBefore: false },
+];
 
 /** Put the project's GSAP URLs in order, then run the CLI's check. */
 async function checkProject(

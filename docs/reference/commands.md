@@ -22,6 +22,19 @@ All commands run from the repository root.
 | `npm run build` | Production build of the studio |
 | `npm start` | Production studio + worker |
 
+## `story3d`
+
+For a **3D story**. The run uses it; from the project's folder you can too.
+
+```bash
+../../node_modules/.bin/tsx ../../scripts/story3d.ts world                    # check the characters and places, and draw the ones that changed
+../../node_modules/.bin/tsx ../../scripts/story3d.ts check                    # what is wrong with episode.json, if anything
+../../node_modules/.bin/tsx ../../scripts/story3d.ts stills                   # a picture of every shot that changed
+../../node_modules/.bin/tsx ../../scripts/story3d.ts still shot-03 --at 2.5   # one shot at one moment
+```
+
+The format of `episode.json` is in `packages/engine/story3d/STORY.md`, and of `world/` in `WORLD.md` beside it.
+
 ## `free-media` in detail
 
 Every media asset a run needs, from sources that cost nothing. The agent is

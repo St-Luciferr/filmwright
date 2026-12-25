@@ -35,7 +35,7 @@ vi.mock("../src/interact", async () => {
 import { createStageDriver } from "../src/pipeline";
 import { InputStream } from "../src/agent";
 import { castInstruction, placeCharacterKit } from "../src/character";
-import { contractFor, revisionPlan } from "../src/workflow";
+import { contractFor, revisionPlan, type StageContract } from "../src/workflow";
 import type { Job, Stage } from "../src/types";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "filmwright-driver-"));
@@ -237,6 +237,40 @@ describe("the stage driver", () => {
     const start = await driver.begin();
     expect(start.complete).toBe(true);
     expect(gate).not.toHaveBeenCalled();
+  });
+
+  it("asks about a 3D story's characters and places only when there are new ones", async () => {
+    const dir = project();
+    gate.mockResolvedValue({ approved: true });
+    const plan = (): StageContract[] => [{ stage: "storyboard", world: true, applies: () => true, always: true, instruct: () => "Design it.", validate: () => null, gateAfter: true }];
+    const turn = async () => {
+      const { driver } = harness(dir, true, plan());
+      await driver.begin();
+      await driver.onTurnEnd({ ok: true, text: "Nothing is missing." });
+    };
+    await turn();
+    expect(gate).not.toHaveBeenCalled();
+    fs.mkdirSync(path.join(dir, "world/sets"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "world/sets/bay.py"), "def build(time):\n    pass\n");
+    fs.writeFileSync(path.join(dir, "world/world.json"), JSON.stringify({ name: "Bay", cast: { pim: { kind: "person" } }, sets: { bay: { marks: { centre: [0, 0], left: [-1, 0], right: [1, 0] }, places: {}, bounds: [-2, -1, 2, 1], back: -8 } } }));
+    await turn();
+    expect(gate).toHaveBeenCalledWith(expect.objectContaining({ stage: "world", artifact: undefined }));
+  });
+
+  it("brings the work up to date before asking about it, and not at all when it cannot", async () => {
+    const dir = project();
+    const ready = { ok: false, detail: "Shot 2 is broken" };
+    const prepare = vi.fn(async () => ready);
+    const run = vi.fn(async () => ({ ok: true, detail: "" }));
+    gate.mockResolvedValue({ approved: true });
+    const { driver, sent } = harness(dir, true, [{ stage: "render", applies: () => true, gateBefore: true, validate: () => null, prepare, run }]);
+    expect((await driver.begin()).opening).toContain("Shot 2 is broken");
+    expect(gate).not.toHaveBeenCalled();
+    ready.ok = true;
+    await driver.onTurnEnd({ ok: true, text: "Fixed." });
+    expect(sent).toEqual([]);
+    expect(gate).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("blocks the render behind the gate", async () => {

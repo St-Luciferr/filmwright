@@ -38,6 +38,12 @@ export const IDEAS: { label: string; workflow: Workflow; prompt: string }[] = [
     prompt:
       "A drawn character, [who they are], wants [what] but [what gets in the way]. Something small changes their mind, and they [how it ends]. Original character design, expressive face, simple shapes, warm colours. Tell it with actions, with almost no text.",
   },
+  {
+    label: "Tell a 3D story",
+    workflow: "story-3d",
+    prompt:
+      "[Who, a person or a talking animal] in [where: a harbour, a forest, a small village] wants [what], but [what gets in the way]. They talk it over with [who else]. It ends with [how it ends]. Warm and funny, for [children or families], with a clear beginning, middle and end.",
+  },
 ];
 
 const BLANK = /\[[^\][\n]{1,60}\]/g;

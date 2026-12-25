@@ -22,6 +22,7 @@ export const WORKFLOWS = [
   "footage-edit",
   "talking-head",
   "character-story",
+  "story-3d",
   "motion-graphics",
   "music-to-video",
   "slideshow",
@@ -56,6 +57,7 @@ export const WORKFLOW_INFO: Record<Workflow, WorkflowInfo> = {
   "motion-graphics": { label: "Motion graphic", group: "Design and story", about: "Short and design-led: a logo sting, a stat, moving type." },
   "music-to-video": { label: "Music / beat-synced", group: "Design and story", about: "A track sets the pace and the cuts." },
   "character-story": { label: "Character story", group: "Design and story", about: "A drawn character or mascot acts out a short story." },
+  "story-3d": { label: "3D story", group: "Design and story", about: "Clay-like characters act and speak in a 3D world, designed for your story or kept from an earlier one. Drawn on this computer: about two hours for each finished minute." },
   slideshow: { label: "Slideshow / deck", group: "Design and story", about: "A sequence of slides to present." },
   "general-video": { label: "General video", group: "Anything else", about: "Anything the others do not describe, at any length." },
 };
@@ -117,6 +119,8 @@ export type VideoSpec = {
   threeD?: boolean;
   /** Videos attached to the prompt. Never part of a kit: they belong to one video. */
   clips?: AttachedClip[];
+  /** Where a 3D story takes place, and with whom (`world.ts`). Absent, or "new", for one the AI designs. */
+  world?: StoryWorld;
   /** The brand kit as it stood when the video was requested (`kits.ts`). */
   kit?: KitSnapshot;
   /** The logo shown in the bottom right corner throughout (`logo.ts`). */
@@ -188,6 +192,11 @@ export const PICK_SAMPLE = 64 * 1024;
 
 /** What a browser tells about a chosen or dropped file. `sample` is SHA-256 of both ends. */
 export type PickedFile = { name: string; size: number; modified: number; sample: string };
+
+/** A 3D story's characters and places, kept from one episode to the next. */
+export type StoryWorld = { id: string; name: string };
+export const NEW_WORLD: StoryWorld = { id: "new", name: "A new one" };
+export const VILLAGE_WORLD: StoryWorld = { id: "village", name: "Hill village" };
 
 /** How a term is written, and how the voice should say it. */
 export type Pronunciation = { write: string; say: string };
@@ -287,6 +296,8 @@ export type StoryboardFrame = {
   at: number;
   /** Project-relative path of the PNG. */
   image?: string;
+  /** What it shows, when it is not a moment in the video. */
+  label?: string;
 };
 
 export type StoryboardManifest = {

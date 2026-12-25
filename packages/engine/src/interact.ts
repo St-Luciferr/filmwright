@@ -5,6 +5,7 @@ import { config } from "./config";
 import type { RunClock } from "./clock";
 import { decidedLength, lengthQuestion } from "./length";
 import { notify } from "./notify";
+import { storyStills, worldSheets } from "./story3d";
 import { buildStoryboard, isStale, readManifest } from "./storyboard";
 import {
   appendEvent,
@@ -97,7 +98,7 @@ async function pollForAnswer(
 }
 
 /** Which fixed gate a review is for. */
-export type GateStage = "script" | "storyboard" | "look" | "pre-render";
+export type GateStage = "script" | "world" | "storyboard" | "look" | "pre-render";
 
 /** What a person decided at a gate. */
 export type ReviewOutcome = {
@@ -159,6 +160,10 @@ export async function runReviewGate(opts: {
       });
     }
   }
+
+  // A 3D story has a picture of every shot by now; nothing else has any yet.
+  if (stage === "storyboard") interaction.storyboard = storyStills(projectDir);
+  if (stage === "world") interaction.storyboard = worldSheets(projectDir);
 
   const answer = await waitForAnswer(jobId, interaction, ctx);
   if (answer.decision === "revise") {

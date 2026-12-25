@@ -28,6 +28,7 @@ export function Storyboard({
   notes,
   onNote,
   allowCapture = false,
+  title = "Frames",
 }: {
   jobId: string;
   manifest: StoryboardManifest | null;
@@ -35,6 +36,7 @@ export function Storyboard({
   notes?: FrameNotes;
   onNote?: (clipId: string, text: string) => void;
   allowCapture?: boolean;
+  title?: string;
 }) {
   const [board, setBoard] = useState(manifest);
   const [stale, setStale] = useState(false);
@@ -92,7 +94,7 @@ export function Storyboard({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-[13px] font-semibold text-fg">
-          Frames
+          {title}
           {frames.length > 0 && (
             <span className="tabular ml-1.5 font-normal text-subtle">
               {frames.length}
@@ -155,19 +157,25 @@ export function Storyboard({
                 </span>
               </button>
               <figcaption className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="truncate font-mono text-[11.5px] text-muted">
-                  {f.clipId.replace(/^\d+-/, "")}
-                </span>
-                <span className="tabular shrink-0 font-mono text-[11px] text-subtle">
-                  {fmt(f.start)} · {f.duration.toFixed(1)}s
-                </span>
+                {f.label ? (
+                  <span className="truncate text-[12.5px] text-muted">{f.label}</span>
+                ) : (
+                  <>
+                    <span className="truncate font-mono text-[11.5px] text-muted">
+                      {f.clipId.replace(/^\d+-/, "")}
+                    </span>
+                    <span className="tabular shrink-0 font-mono text-[11px] text-subtle">
+                      {fmt(f.start)} · {f.duration.toFixed(1)}s
+                    </span>
+                  </>
+                )}
               </figcaption>
               {onNote && (
                 <textarea
-                  placeholder="Change this frame…"
+                  placeholder={f.label ? "Change this…" : "Change this frame…"}
                   value={notes?.[f.clipId] ?? ""}
                   onChange={(e) => onNote(f.clipId, e.target.value)}
-                  aria-label={`Note for frame ${f.clipId}`}
+                  aria-label={`Note for ${f.label ?? `frame ${f.clipId}`}`}
                   className="mt-1.5 min-h-14 w-full resize-y rounded-[6px] border border-line bg-inset px-2 py-1.5 text-[12px] leading-snug placeholder:text-subtle focus:border-accent focus:outline-none"
                 />
               )}

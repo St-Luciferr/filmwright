@@ -1,0 +1,43 @@
+{
+  "name": "Hill village",
+  "about": "A warm clay village under snow mountains, with marigolds, stone walls and a goat who gets into everything.",
+  "cast": {
+    "suri": { "kind": "person", "voice": "af_heart", "about": "A curious girl of eight who asks one question too many.", "look": { "size": 0.95, "style": "plait", "skin": "brown", "wear": "dress", "cloth": "#d63c70", "trim": "#f9be44", "flower": true, "earrings": true } },
+    "maya": { "kind": "person", "voice": "af_nova", "about": "Suri's older cousin, quick and sure of herself.", "look": { "size": 1.02, "style": "bun", "skin": "tan", "wear": "dress", "cloth": "#2f7d8c", "trim": "#f2c14e", "earrings": true } },
+    "baje": { "kind": "person", "voice": "bm_george", "about": "Their grandfather. Slow to speak, slower to admit he has lost his glasses.", "look": { "size": 1.28, "hair": "white", "skin": "brown", "wear": "shirt", "cloth": "#e9dcc3", "trim": "#b8262c", "legs": "#4b4a55", "hat": "topi", "glasses": true, "moustache": true } },
+    "biscuit": { "kind": "goat", "about": "The goat. Always hungry, never sorry.", "look": {} }
+  },
+  "sets": {
+    "village": {
+      "about": "The path in front of the house, with a stone wall, a washing line and hens.",
+      "marks": { "off-left": [-4.6, -0.5], "far-left": [-3, 0], "left": [-1.6, 0], "centre": [0, 0], "right": [1.6, 0], "far-right": [3.2, 0], "off-right": [5.6, -0.5], "wall": [-1.2, 0.8], "door": [2.5, 1.85], "washing": [5, 2.1] },
+      "places": { "house": [2.6, 2.6, 1.1], "door": [2.6, 2.4, 0.7], "chimney": [3.3, 3.4, 2.9], "mountains": [-4, 40, 11], "wall": [-2, 1.42, 0.45], "tree": [0.72, 3, 1.7], "washing": [5.3, 2.9, 1.2], "hens": [1.8, 0.8, 0.15], "hills": [-5, 12, 3], "sky": [0, 14, 10] },
+      "bounds": [-6, -0.8, 6.2, 2.25],
+      "solid": { "the wall": [-7.4, 1.2, 0.75, 1.65], "the hen": [1.45, 0.6, 2.05, 0.95], "the hen and her chicks": [3.35, 0.65, 4.2, 1.15], "the house": [2.75, 1.98, 3.8, 2.6] },
+      "back": -9
+    },
+    "meadow": {
+      "about": "Open grass above the village, with a tree and a rock to sit on.",
+      "marks": { "off-left": [-4.6, -0.5], "far-left": [-3, 0], "left": [-1.6, 0], "centre": [0, 0], "right": [1, 0], "far-right": [3.2, 0], "off-right": [5.6, -0.5], "rock": [1.9, 0.5], "tree": [-1.9, 1.8] },
+      "seats": ["rock"],
+      "places": { "mountains": [-4, 40, 11], "tree": [-2.5, 2.5, 1.9], "rock": [1.9, 0.95, 0.35], "hills": [-5, 12, 3], "sky": [0, 14, 10] },
+      "tops": { "rock": [2.05, 0.82, 0.42] },
+      "bounds": [-6, -0.8, 6.2, 2.25],
+      "solid": { "the rock": [1.45, 0.62, 2.6, 1.35], "the tree": [-2.75, 2.2, -2.25, 2.8] },
+      "back": -9
+    },
+    "room": {
+      "about": "One room of the house: a window, a hearth, a table with two stools, shelves of pots.",
+      "light": "own",
+      "marks": { "left": [-1.2, 0], "centre": [0, 0], "right": [1.1, 0], "window": [-0.75, 1.1], "hearth": [-1.9, 0.5], "table": [1.55, 0.3], "stool-left": [0.68, 0.66], "stool-right": [2.44, 0.58] },
+      "seats": ["stool-left", "stool-right"],
+      "places": { "window": [-0.75, 1.75, 1.2], "hearth": [-2.35, 0.95, 0.45], "table": [1.55, 0.78, 0.64], "shelf": [1.65, 1.6, 1.4], "lamp": [0.35, 0.45, 1.95] },
+      "tops": { "table": [1.42, 0.72, 0.64] },
+      "bounds": [-2.7, -1.2, 2.7, 1.45],
+      "solid": { "the table": [1.0, 0.62, 2.1, 1.3], "the hearth": [-2.9, 0.92, -1.85, 1.6] },
+      "back": -5
+    }
+  },
+  "things": {},
+  "gestures": {}
+}

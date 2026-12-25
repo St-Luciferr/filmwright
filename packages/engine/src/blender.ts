@@ -4,14 +4,20 @@ import path from "node:path";
 import { ROOT } from "./config";
 import type { VideoSpec } from "./types";
 
-/** Whether there is a Blender for `scripts/blender.mjs` to use. */
-export function blenderInstalled(): boolean {
+/** The Blender `scripts/blender.mjs` would use: the managed copy, newest first, or one the person installed. */
+export function blenderPath(): string | null {
   const declared = process.env.FILMWRIGHT_BLENDER;
-  if (declared) return fs.existsSync(declared);
+  if (declared) return fs.existsSync(declared) ? declared : null;
   const cache = path.join(process.env.FILMWRIGHT_MEDIA_CACHE || path.join(os.homedir(), ".cache/filmwright"), "blender");
-  const managed = fs.existsSync(cache) && fs.readdirSync(cache).some((d) => fs.existsSync(path.join(cache, d, "blender")));
-  return managed || (process.env.PATH ?? "").split(path.delimiter).some((d) => fs.existsSync(path.join(d, "blender")));
+  const managed = fs.existsSync(cache)
+    ? fs.readdirSync(cache).sort((a, b) => b.localeCompare(a, "en", { numeric: true })).map((d) => path.join(cache, d, "blender"))
+    : [];
+  const installed = (process.env.PATH ?? "").split(path.delimiter).map((d) => path.join(d, "blender"));
+  return [...managed, ...installed].find((f) => fs.existsSync(f)) ?? null;
 }
+
+/** Whether there is a Blender to use. */
+export const blenderInstalled = (): boolean => blenderPath() !== null;
 
 /** What the agent is told about 3D. Empty unless the person turned it on. */
 export function blenderSection(spec: VideoSpec): string {

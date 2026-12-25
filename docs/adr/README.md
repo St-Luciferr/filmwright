@@ -40,6 +40,8 @@ old one and update the status line; do not rewrite history.
 | [0026](0026-video-skills-only-and-captions-clear-of-the-apps.md) | Show runs only the video skills; keep phone captions clear of the apps | Accepted |
 | [0027](0027-one-loudness-and-a-look-check.md) | Give every video one loudness; show two frames before building the rest | Accepted |
 | [0028](0028-characters-that-move.md) | A movement kit and a character sheet for character stories | Accepted |
+| [0029](0029-3d-stories-from-a-shot-list.md) | 3D stories: the AI writes a shot list, the engine draws it | Accepted |
+| [0030](0030-story-worlds.md) | Story worlds: the AI designs how things look, the platform moves them | Accepted |
 
 ## Template
 

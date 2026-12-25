@@ -106,6 +106,28 @@ does that, and films it with a visible pointer. Loading and waiting are cut out.
 render on this computer, on the graphics card where it can. A shot is at most 6 seconds and
 is refused if it would take more than 20 minutes.
 
+**A 3D story.** With Blender installed, choose **3D story** under Type of video. Clay-like characters
+walk, talk, hand things over and react, at any time of day. You describe the story; the AI writes the
+script, designs the characters and places, gives each character a voice and directs the shots. The
+studio moves the characters and draws the film.
+
+- **Characters and places** says where it is set. *Design new ones* makes them for this story. Or choose a world from an
+  earlier story, or the ready-made hill village; someone or somewhere new is added if the story needs it.
+- You approve the script, then pictures of the new characters and places, then a picture of every shot,
+  then a quick, rough version of the whole story: stills, and the editor plays it. The rough version takes
+  about 12 minutes for each finished minute.
+- Approving that starts the drawing at full quality: about two hours for each finished minute on
+  an ordinary computer. It costs nothing, does not count towards the run's time limit, and goes on from
+  where it was if the computer is switched off: open the video and press
+  **Continue where it stopped**. Other videos wait until it is done.
+- A note on a finished story redraws only the shots it changes. Captions and music change
+  without drawing anything.
+- **Story worlds** in the menu shows every world you have. A new one is saved there once you approve the shots of its first
+  story. **New story here**, or **Make a follow-up** on the video, starts the next episode with the same characters, clothes
+  and voices. A costume for one episode stays in that episode.
+- Characters have two legs, two arms and a face: a child, a fox, a robot. There is also a goat. Nothing flies, swims or
+  walks on four legs yet; it can be part of the scenery, but not act. The script says so when a story asks for it.
+
 Creative Commons assets carry a credit condition. Anything downloaded under one
 is listed in the project's `ATTRIBUTION.md` — keep that file with the video.
 

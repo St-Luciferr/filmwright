@@ -4,6 +4,7 @@ import {
   Activity,
   FolderOpen,
   House,
+  Mountain,
   Palette,
   Settings,
 } from "lucide-react";
@@ -24,6 +25,7 @@ export const NAV: NavItem[] = [
   { href: "/", label: "Home", icon: House, exact: true },
   { href: "/library", label: "Library", icon: FolderOpen },
   { href: "/kits", label: "Brand kits", icon: Palette },
+  { href: "/worlds", label: "Story worlds", icon: Mountain },
   { href: "/health", label: "Health", icon: Activity },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

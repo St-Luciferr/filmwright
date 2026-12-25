@@ -68,4 +68,5 @@ export {
   type EditorSession,
 } from "./editor";
 export { demoTakes, signedInHosts } from "./demo";
+export { deleteWorld, getWorld, listWorlds, renameWorld, worldOfProject, worldPicture, type SavedWorld } from "./world";
 export { blenderInstalled } from "./blender";

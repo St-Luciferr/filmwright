@@ -127,6 +127,11 @@ const KINDS: Partial<Record<Workflow, { guides: string[]; shape: string }>> = {
     shape:
       "One character who wants something, meets a problem, and is changed by the end. The action carries the story; words come second.",
   },
+  "story-3d": {
+    guides: [],
+    shape:
+      "Characters act out a short story in 3D. You write the script, design the characters and places in Blender code or use ones from an earlier episode, record the voices and write a shot list. The platform moves the characters and draws the film. You write no HTML and no captions.",
+  },
 };
 
 /**

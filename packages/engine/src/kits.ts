@@ -4,8 +4,10 @@ import path from "node:path";
 import { DATA_DIR } from "./config";
 import { SpecError, parseSpec } from "./create";
 import { LogoError, PROJECT_LOGO, cornerRule, logoFile, saveLogo } from "./logo";
+import { isStory } from "./story3d";
 import { attachedClips } from "./uploads";
-import type { Aspect, Job, Kit, KitSnapshot, Pronunciation, VideoSpec } from "./types";
+import { getWorld, worldOfProject } from "./world";
+import { NEW_WORLD, type Aspect, type Job, type Kit, type KitSnapshot, type Pronunciation, type VideoSpec } from "./types";
 
 /**
  * Brand kits: what is true of every video for one brand.
@@ -167,6 +169,13 @@ export async function attachContext(
     const previous = await findJob(b.followsId);
     if (!previous?.projectDir) throw new SpecError("The video to follow no longer exists.");
     out.follows = { jobId: previous.id, slug: previous.slug, projectDir: previous.projectDir, ...(b.translate === true ? { translate: true } : {}) };
+  }
+  if (isStory(out)) {
+    const asked = typeof b.worldId === "string" && b.worldId ? b.worldId : null;
+    // The next episode is set where the last one was, unless they chose otherwise.
+    const world = asked === null ? (out.follows && worldOfProject(out.follows.slug)) || NEW_WORLD : asked === NEW_WORLD.id ? NEW_WORLD : getWorld(asked);
+    if (!world) throw new SpecError("That story world no longer exists.");
+    out.world = world;
   }
   const clips = await attachedClips(b.clips);
   if (clips.length) out.clips = clips;

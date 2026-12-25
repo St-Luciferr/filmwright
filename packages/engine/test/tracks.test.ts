@@ -10,7 +10,7 @@ import { missingTracks, silentRender, trackInstruction } from "../src/tracks";
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "filmwright-tracks-"));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const ALL = { narration: true, music: true, captions: true, aspect: "16:9" } as const;
+const ALL = { narration: true, music: true, captions: true, aspect: "16:9", destination: "web" } as const;
 const VOICE = '<audio id="v1" src="assets/voice/01.wav"></audio><audio id="v2" src="assets/voice/02.wav"></audio>';
 const MUSIC = '<audio id="bgm" src="assets/bgm/track.wav"></audio>';
 const CAPTIONS = '<div id="captions" data-track-kind="captions"></div>';

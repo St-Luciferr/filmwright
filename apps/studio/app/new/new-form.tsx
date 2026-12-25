@@ -129,6 +129,9 @@ export function NewVideoForm({
   translate = false,
   samples,
   attachByPath,
+  worlds,
+  initialWorld,
+  story: opensStory,
   hasBlender,
   signedIn,
 }: {
@@ -145,6 +148,11 @@ export function NewVideoForm({
   samples: Sample[];
   /** Videos can be used where they are on this computer. */
   attachByPath: boolean;
+  /** Where a 3D story can be set. */
+  worlds: { id: string; name: string; about: string; ready: boolean }[];
+  initialWorld: string;
+  /** Opened from a story world, so it starts as a 3D story. */
+  story: boolean;
   hasBlender: boolean;
   /** Sites the recorder can open signed in. */
   signedIn: string[];
@@ -173,7 +181,9 @@ export function NewVideoForm({
   const [keepLoudness, setKeepLoudness] = React.useState(Boolean(start?.keepLoudness));
   const [threeD, setThreeD] = React.useState(Boolean(start?.threeD) && hasBlender);
   const [sourceUrl, setSourceUrl] = React.useState(start?.sourceUrl ?? "");
-  const [workflow, setWorkflow] = React.useState<Workflow>(start?.workflow ?? "product-launch-video");
+  const [workflow, setWorkflow] = React.useState<Workflow>(opensStory && hasBlender ? "story-3d" : (start?.workflow ?? "product-launch-video"));
+  const [worldId, setWorldId] = React.useState(initialWorld);
+  const world = worlds.find((w) => w.id === worldId);
   const [aspect, setAspect] = React.useState<string>(start?.aspect ?? "9:16");
   const [seconds, setSeconds] = React.useState<VideoSpec["seconds"]>(start?.seconds ?? 25);
   const [destination, setDestination] = React.useState(start?.destination ?? "tiktok");
@@ -199,7 +209,7 @@ export function NewVideoForm({
 
   // What was typed last time, unless this form was opened to start from something.
   const [restored, setRestored] = React.useState(false);
-  const plain = !start && !follows;
+  const plain = !start && !follows && !opensStory;
   const loaded = React.useRef(false);
   React.useEffect(() => {
     const draft = plain ? readDraft() : null;
@@ -236,6 +246,8 @@ export function NewVideoForm({
   const clips = useClips(attachByPath);
   const videos = clips.items.filter((i) => i.kind === "video").length;
   const kind = WORKFLOW_INFO[workflow];
+  /** Drawn from a shot list, so the ways of showing a product do not apply. */
+  const story = workflow === "story-3d";
   /** Set when choosing a type turned the voiceover off, so leaving it can turn it back on. */
   const mutedByType = React.useRef(false);
 
@@ -252,6 +264,7 @@ export function NewVideoForm({
 
   /** People speak for themselves in their own footage, so a voiceover starts off there. */
   function chooseWorkflow(next: Workflow) {
+    if (next === "story-3d" && !hasBlender) return;
     setWorkflow(next);
     if (WORKFLOW_INFO[next].footage) {
       if (narration) {
@@ -273,7 +286,7 @@ export function NewVideoForm({
     if (!d) return;
     setAudience(d.audience ?? "");
     setSourceUrl(d.sourceUrl ?? "");
-    setWorkflow(d.workflow);
+    if (d.workflow !== "story-3d" || hasBlender) setWorkflow(d.workflow);
     setAspect(d.aspect);
     setSeconds(d.seconds);
     setDestination(d.destination);
@@ -293,7 +306,7 @@ export function NewVideoForm({
   // The site to record is usually the one the video is about.
   const demoAt = demoUrl.trim() || sourceUrl.trim();
   const demoHost = URL.canParse(demoAt) ? new URL(demoAt).hostname.replace(/^www\./, "") : null;
-  const demoReady = !demo || (/^https?:\/\//i.test(demoAt) && demoHost !== null && demoShow.trim().length >= 10);
+  const demoReady = !demo || story || (/^https?:\/\//i.test(demoAt) && demoHost !== null && demoShow.trim().length >= 10);
   const unfilled = blank(prompt);
   const limitBad = maxUsd.trim() !== "" && !(Number(maxUsd) >= 1 && Number(maxUsd) <= maxBudgetUsd);
   const cap = maxUsd.trim() && !limitBad ? Number(maxUsd) : maxBudgetUsd;
@@ -338,12 +351,13 @@ export function NewVideoForm({
           interactive,
           maxUsd: maxUsd.trim() ? Number(maxUsd) : undefined,
           providers,
-          demo: demo ? { url: demoAt, show: demoShow, size: demoSize } : undefined,
-          threeD,
+          demo: demo && !story ? { url: demoAt, show: demoShow, size: demoSize } : undefined,
+          threeD: threeD && !story,
           keepLoudness,
           clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })),
           kitId: kitId === NO_KIT ? undefined : kitId,
           watermark: Boolean(kit?.logo) && watermark,
+          worldId: story ? worldId : undefined,
           followsId: previous?.id,
           translate: Boolean(previous && translate) || undefined,
           startAfter,
@@ -473,7 +487,7 @@ export function NewVideoForm({
               ) : (
                 <>
                   <span className="text-[12px] text-subtle">Start from</span>
-                  {IDEAS.map((idea) => (
+                  {IDEAS.filter((idea) => idea.workflow !== "story-3d" || hasBlender).map((idea) => (
                     <button
                       key={idea.label}
                       type="button"
@@ -562,8 +576,9 @@ export function NewVideoForm({
                     <SelectGroup key={group}>
                       <SelectLabel>{group}</SelectLabel>
                       {WORKFLOWS.filter((w) => WORKFLOW_INFO[w].group === group).map((w) => (
-                        <SelectItem key={w} value={w}>
+                        <SelectItem key={w} value={w} disabled={w === "story-3d" && !hasBlender}>
                           {WORKFLOW_INFO[w].label}
+                          {w === "story-3d" && !hasBlender && " (needs Blender: npm run setup -- --only blender)"}
                         </SelectItem>
                       ))}
                     </SelectGroup>
@@ -585,7 +600,24 @@ export function NewVideoForm({
             </Field>
           </div>
 
-          <fieldset className="space-y-4 border-y border-line py-4">
+          {story && (
+            <Field
+              label="Characters and places"
+              hint={world ? `${world.about} Someone or somewhere new is added if the story needs it.` : "Designed for this story, shown to you first, and kept in Story worlds for the next episode."}
+            >
+              <Select value={worldId} onValueChange={setWorldId}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new">Design new ones</SelectItem>
+                  {worlds.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>From {w.name}{w.ready && " (ready-made)"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
+          <fieldset hidden={story} className="space-y-4 border-y border-line py-4">
             <legend className="sr-only">Show the product</legend>
             <div aria-hidden>
               <p className="text-[13px] font-medium text-fg">Show the product</p>
@@ -699,8 +731,8 @@ export function NewVideoForm({
         >
           <div className="grid gap-2 sm:grid-cols-3">
             <Checkbox
-              label="Voiceover"
-              description="A voice reads the script"
+              label={story ? "Voices" : "Voiceover"}
+              description={story ? "The characters speak" : "A voice reads the script"}
               checked={narration}
               onChange={(e) => setNarration(e.target.checked)}
             />
@@ -726,13 +758,15 @@ export function NewVideoForm({
           </div>
 
           {narration && VOICES[providers.voice] && (
-            <Field label="Voice" hint={
+            <Field label={story ? "Main character’s voice" : "Voice"} hint={
               !voiceFor(language) ? (
                 <span className="text-warn">
                   None of these voices speaks {LANGUAGES[language] ?? language}. Turn off Voiceover, or attach a video of someone speaking.
                 </span>
               ) : providers.voice === "edge" ? (
                 "Open the list and press play to hear each one. These voices are made online by Microsoft Edge, so this step needs the internet."
+              ) : story ? (
+                "The other characters get voices of their own."
               ) : (
                 "Open the list and press play to hear each one."
               )
@@ -753,7 +787,11 @@ export function NewVideoForm({
         >
           <Checkbox
             label="Check with me along the way"
-            description="Shows you the script, the storyboard, two sample scenes and then all of them before moving on, and asks when a choice would change the video."
+            description={
+              story
+                ? `Shows you the script, ${world ? "anyone or anywhere new" : "the characters and places"}, a picture of every shot and then the whole story as a rough version, before the long drawing starts.`
+                : "Shows you the script, the storyboard, two sample scenes and then all of them before moving on, and asks when a choice would change the video."
+            }
             checked={interactive}
             onChange={(e) => setInteractive(e.target.checked)}
           />
@@ -897,22 +935,28 @@ export function NewVideoForm({
           </CardHeader>
           <CardContent className="space-y-3 pt-0 text-[13px]">
             <SummaryRow label="Type">{kind.label}</SummaryRow>
+            {story && <SummaryRow label="World">{world?.name ?? "A new one"}</SummaryRow>}
             <SummaryRow label="Shape">{SHAPE_LABEL[aspect as keyof typeof ASPECTS]}</SummaryRow>
             <SummaryRow label="Length">{seconds === "auto" ? "Fits the content" : formatLength(seconds)}</SummaryRow>
+            {story && (
+              <SummaryRow label="Drawing">
+                {seconds === "auto" ? "About 2 hours a minute" : `About ${duration(Math.max(1, Math.round((seconds * 130) / 300) * 5) * 60_000)}, on this computer`}
+              </SummaryRow>
+            )}
             <SummaryRow label="Sound">
-              {[narration && "Voiceover", music && "Music", captions && "Captions"].filter(Boolean).join(", ") || "Silent"}
+              {[narration && (story ? "Voices" : "Voiceover"), music && "Music", captions && "Captions"].filter(Boolean).join(", ") || "Silent"}
             </SummaryRow>
             {narration && providers.voice !== "none" && (
               <SummaryRow label="Voice">
                 {voiceLabel(providers.voiceId ?? VOICES[providers.voice]?.fallback ?? "")}
               </SummaryRow>
             )}
-            {(clips.items.length > 0 || demo || threeD) && (
+            {(clips.items.length > 0 || ((demo || threeD) && !story)) && (
               <SummaryRow label="Using">
                 {[
                   clips.items.length > 0 && `${clips.items.length} file${clips.items.length === 1 ? "" : "s"} of yours`,
-                  demo && "a recorded demo",
-                  threeD && "3D shots",
+                  demo && !story && "a recorded demo",
+                  threeD && !story && "3D shots",
                 ]
                   .filter(Boolean)
                   .join(", ")}

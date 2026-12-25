@@ -77,7 +77,7 @@ export function SelectItem({
         "relative flex cursor-pointer select-none items-center rounded-[6px] py-1.5 pl-3 pr-8 " +
           "text-sm text-muted outline-none transition-colors " +
           "data-[highlighted]:bg-raised data-[highlighted]:text-fg " +
-          "data-[state=checked]:text-fg",
+          "data-[state=checked]:text-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-60",
         className,
       )}
       {...props}

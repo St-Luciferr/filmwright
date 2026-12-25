@@ -32,6 +32,7 @@ Create and queue a job.
 
 Only `prompt` is required. → `201` with the `Job`, or `400 { error }`.
 
+`worldId` sets a 3D story in a saved [story world](#story-worlds), in `village`, or in a `new` one (the default).
 `kitId` attaches a [brand kit](#brand-kits) and `followsId` names an earlier job this
 one continues. Both are ids the server looks up; `400` if either no longer exists.
 
@@ -391,6 +392,16 @@ Change any of those fields, or send `{ "addRule": "…" }` to add one line to th
 
 ### `DELETE /api/kits/{id}`
 Videos already made with it keep their copy.
+
+## Story worlds
+
+### `PATCH /api/worlds/{id}` · `DELETE /api/worlds/{id}`
+
+Rename a story world with `{ "name": "…" }`, or delete it. Videos set in it keep their own copy.
+
+### `GET /api/worlds/{id}/image?file=…`
+
+The picture of one character or place, by the file name the Story worlds page lists.
 
 ## Publishing
 

@@ -1,0 +1,675 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { blenderPath } from "./blender";
+import { PHONE, captionPlace } from "./caption-place";
+import type { RunClock } from "./clock";
+import { ROOT } from "./config";
+import { FPS, compileEpisode, compileShot, type Compiled, type Episode, type Shot, type Voice, type Word, type World } from "./episode";
+import { gsapUrl, projectGsap } from "./gsap";
+import { runCommand } from "./render";
+import { ASPECTS, type StoryboardManifest, type VideoSpec } from "./types";
+import { BACKDROP, SHEETS, WORLD_DIR, designs, ownDesigns, placeWorld, readWorld, saveWorld, type Design } from "./world";
+
+/**
+ * 3D stories (ADR-0029): from `episode.json` to a HyperFrames project.
+ *
+ * Each shot becomes an ordinary frame holding one clip, so stills, notes, the
+ * caption editor, the Music tab and exports work as they do for any video. The
+ * storyboard, timeline and captions are written from the shot list and never by
+ * the AI. Shots are drawn small and quickly for review, and at full quality when
+ * the video is rendered.
+ */
+const KIT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "story3d");
+const PUPPET = path.join(KIT, "..", "character", "puppet.js");
+export const EPISODE = "episode.json";
+/** Everything the platform keeps about a story: unfinished drawings, stills, what each clip shows. */
+const DIR = ".story3d";
+const TOOL = `${ROOT}/node_modules/.bin/tsx ${ROOT}/scripts/story3d.ts`;
+
+type Spec = Pick<VideoSpec, "workflow" | "aspect" | "destination" | "phoneSafe" | "captions" | "music" | "language">;
+export const isStory = (spec: Pick<VideoSpec, "workflow">): boolean => spec.workflow === "story-3d";
+
+/** Leave the settings where `scripts/story3d.ts` finds them. */
+export function placeStory(dir: string, spec: VideoSpec): void {
+  if (!isStory(spec)) return;
+  const { workflow, aspect, destination, phoneSafe, captions, music, language } = spec;
+  save(at(dir, DIR, "spec.json"), JSON.stringify({ workflow, aspect, destination, phoneSafe, captions, music, language } satisfies Spec));
+  placeWorld(dir, spec);
+}
+export const storySpec = (dir: string): Spec | null => json<Spec | null>(at(dir, DIR, "spec.json"), null);
+
+export const NO_BLENDER = "A 3D story needs Blender. Run: npm run setup -- --only blender";
+
+type Quality = "rough" | "full";
+/** How each is drawn: percent of full size, samples, and how many of the 12 drawings a second. */
+const HOW: Record<Quality, { scale: number; samples: number; every: number }> = {
+  rough: { scale: 34, samples: 6, every: 2 },
+  full: { scale: 100, samples: 16, every: 1 },
+};
+type State = {
+  /** What each finished clip shows, and how well. */
+  clips: Record<string, { print: string; quality: Quality }>;
+  /** Seconds one full-quality drawing takes here. */
+  each?: number;
+  /** What was last written to each file, so a person's change to one is kept until the story changes it. */
+  wrote: Record<string, string>;
+};
+
+const at = (dir: string, ...rest: string[]) => path.join(dir, ...rest);
+const text = (file: string): string | null => {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+};
+const json = <T>(file: string, otherwise: T): T => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) as T;
+  } catch {
+    return otherwise;
+  }
+};
+const save = (file: string, body: string) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.part`, body);
+  fs.renameSync(`${file}.part`, file);
+};
+const readState = (dir: string): State => ({ clips: {}, wrote: {}, ...json<Partial<State>>(at(dir, DIR, "state.json"), {}) });
+const writeState = (dir: string, s: State) => save(at(dir, DIR, "state.json"), `${JSON.stringify(s, null, 2)}\n`);
+
+const CLIP = (id: string) => `assets/video/${id}.mp4`;
+const s3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Every recorded line, by its file name, with the words that have times. */
+function voices(dir: string): Map<string, Voice> {
+  const meta = json<{ voices?: { path?: string; duration_s?: number; words?: Word[] }[] }>(at(dir, "audio_meta.json"), {});
+  const out = new Map<string, Voice>();
+  for (const v of meta.voices ?? []) {
+    if (!v.path || !v.duration_s || !fs.existsSync(at(dir, v.path))) continue;
+    out.set(path.parse(v.path).name, { seconds: v.duration_s, words: v.words ?? [] });
+  }
+  return out;
+}
+
+const voiceFile = (dir: string, id: string): string =>
+  [".wav", ".mp3"].map((e) => `assets/voice/${id}${e}`).find((f) => fs.existsSync(at(dir, f))) ?? `assets/voice/${id}.wav`;
+
+type Puppet = { speak(t: number, w: Word[]): { open: number; wide: number; teeth: number }; stress(t: number, w: Word[]): number };
+let puppet: Puppet | undefined;
+/** The mouth for every drawing, with the same rules as the drawn characters' (`puppet.js`). */
+function mouth(words: Word[], frames: number): number[][] {
+  if (!puppet) {
+    const box: { window: { Puppet?: Puppet }; Puppet?: Puppet } = { window: {} };
+    vm.runInNewContext(fs.readFileSync(PUPPET, "utf8"), box);
+    puppet = (box.window.Puppet ?? box.Puppet)!;
+  }
+  return Array.from({ length: frames }, (_, i) => {
+    const m = puppet!.speak(i / FPS, words);
+    return [m.open, m.wide, m.teeth, puppet!.stress(i / FPS, words)].map(s3);
+  });
+}
+
+export type Story = { episode: Episode; shots: Compiled[] };
+
+/** Read and check the shot list. Problems are sentences for whoever wrote it. */
+export function readStory(dir: string, spec: Spec): { story: Story | null; problems: string[] } {
+  const { world, problems: broken } = readWorld(at(dir, WORLD_DIR));
+  if (!world) return { story: null, problems: broken };
+  const raw = text(at(dir, EPISODE));
+  if (raw === null) return { story: null, problems: [`\`${EPISODE}\` does not exist yet.`] };
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch (err) {
+    return { story: null, problems: [`\`${EPISODE}\` is not valid JSON: ${err instanceof Error ? err.message : String(err)}`] };
+  }
+  const { width, height } = ASPECTS[spec.aspect];
+  // Framed with room for captions either way: turning them on or off must not redraw every shot.
+  const got = compileEpisode(data, { width, height, captions: captionPlace({ ...spec, captions: true }), voices: voices(dir), mouth, world });
+  const problems = [...got.problems];
+  for (const shot of got.shots) {
+    for (const s of shot.sounds) if (!/^assets\/sfx\/[\w.-]+$/.test(s.file) || !fs.existsSync(at(dir, s.file))) problems.push(`${shot.id}: the sound \`${s.file}\` is not in \`assets/sfx/\`.`);
+  }
+  return problems.length || !got.episode ? { story: null, problems } : { story: { episode: got.episode, shots: got.shots }, problems };
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Text that is safe on one line of Markdown. */
+const line = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+
+function storyboard({ episode, shots }: Story): string {
+  let t = 0;
+  const blocks = shots.map((c, i) => {
+    const shot = episode.shots.find((s) => s.id === c.id)!;
+    const said = c.lines.map((l) => `${l.who}: “${l.words.map((w) => w.text).join(" ")}”`);
+    const block = [
+      `## Frame ${String(i + 1).padStart(2, "0")} — ${line(shot.title)}`,
+      "",
+      `- src: compositions/frames/${c.id}.html`,
+      `- duration: ${s3(c.seconds)}s`,
+      `- starts: ${t.toFixed(1)}s`,
+      `- place: ${shot.set}, ${shot.time ?? "morning"}`,
+      `- scene: ${line(shot.scene)}`,
+      `- voiceover: ${said.length ? said.join(" ") : "none"}`,
+    ].join("\n");
+    t += c.seconds;
+    return block;
+  });
+  return `# ${line(episode.title)}\n\nWritten by the platform from \`${EPISODE}\`. Change that file, not this one.\n\n${blocks.join("\n\n")}\n`;
+}
+
+const frame = (c: Compiled, width: number, height: number, gsap: string) => `<template>
+  <div id="root" data-composition-id="${c.id}" data-start="0" data-duration="${s3(c.seconds)}" data-width="${width}" data-height="${height}">
+    <style>
+      #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; background: #000; }
+      #root video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    </style>
+    <video id="${c.id}-clip" class="clip" src="${CLIP(c.id)}" data-start="0" data-duration="${s3(c.seconds)}" data-track-index="0" muted playsinline></video>
+    <script src="${gsap}"></script>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["${c.id}"] = gsap.timeline({ paused: true });
+    </script>
+  </div>
+</template>
+`;
+
+/** How long a sound runs, or a second when it cannot be told. */
+function soundSeconds(file: string): number {
+  const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8", timeout: 20_000 });
+  return Number(probe.stdout) || 1;
+}
+
+const MUSIC_UNDER_VOICES = 0.16;
+const MUSIC_ALONE = 0.4;
+
+function index(dir: string, { episode, shots }: Story, spec: Spec): string {
+  const { width, height } = ASPECTS[spec.aspect];
+  const total = s3(shots.reduce((n, c) => n + c.seconds, 0));
+  const rows: string[] = [];
+  const sound: string[] = [];
+  let t = 0;
+  let spoken = 0;
+  let effects = 0;
+  for (const c of shots) {
+    rows.push(`<div id="el-${c.id}" class="clip" data-composition-id="${c.id}" data-composition-src="compositions/frames/${c.id}.html" data-start="${s3(t)}" data-duration="${s3(c.seconds)}" data-track-index="1"></div>`);
+    for (const l of c.lines) {
+      sound.push(`<audio id="voice-${esc(l.id)}" src="${voiceFile(dir, l.id)}" data-start="${s3(t + l.at)}" data-duration="${s3(l.seconds)}" data-track-index="${4 + (spoken++ % 2)}" data-volume="1"></audio>`);
+    }
+    for (const s of c.sounds) {
+      sound.push(`<audio id="sound-${effects + 1}" src="${esc(s.file)}" data-start="${s3(t + s.at)}" data-duration="${s3(Math.min(soundSeconds(at(dir, s.file)), total - t - s.at))}" data-track-index="${6 + (effects++ % 3)}" data-volume="${s.volume}"></audio>`);
+    }
+    t += c.seconds;
+  }
+  const bed = spec.music ? (fs.existsSync(at(dir, "assets/bgm")) ? fs.readdirSync(at(dir, "assets/bgm")) : []).filter((f) => /\.(wav|mp3)$/i.test(f)).sort()[0] : undefined;
+  if (bed) sound.push(`<audio id="music" src="assets/bgm/${esc(bed)}" data-start="0" data-duration="${total}" data-track-index="3" data-volume="${spoken ? MUSIC_UNDER_VOICES : MUSIC_ALONE}"></audio>`);
+  if (spec.captions && spoken) rows.push(`<div id="captions" class="clip" data-composition-id="captions" data-track-kind="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="${total}" data-track-index="2"></div>`);
+  return `<!doctype html>
+<html lang="${esc(spec.language)}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=${width}, height=${height}" />
+    <title>${esc(line(episode.title))}</title>
+    <script src="${gsapUrl(projectGsap(dir))}"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: ${width}px; height: ${height}px; overflow: hidden; background: #000; }
+      #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; }
+      .clip { position: absolute; inset: 0; }
+      #captions { z-index: 5; }
+    </style>
+  </head>
+  <body>
+    <!-- Drawn 12 times a second; at 24 frames a second every drawing is held for exactly two. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="${total}" data-fps="24" data-width="${width}" data-height="${height}">
+      ${[...rows, ...sound].join("\n      ")}
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>
+`;
+}
+
+/** The caption font for a language, from the ones that come with Blender (all under the SIL Open Font License). */
+const FONT_FOR: Record<string, string> = {
+  ne: "NotoSansDevanagari-Regular", hi: "NotoSansDevanagari-Regular", mr: "NotoSansDevanagari-Regular", ja: "Noto Sans CJK Regular", zh: "Noto Sans CJK Regular", ko: "Noto Sans CJK Regular",
+  bn: "NotoSansBengali-VariableFont_wdth,wght", ta: "NotoSansTamil-VariableFont_wdth,wght", te: "NotoSansTelugu-VariableFont_wdth,wght", ar: "NotoSansArabic-VariableFont_wdth,wght", ur: "NotoSansArabic-VariableFont_wdth,wght",
+  he: "NotoSansHebrew-Regular", th: "NotoSansThai-VariableFont_wdth,wght", gu: "NotoSansGujarati-Regular", kn: "NotoSansKannada-VariableFont_wdth,wght", ml: "NotoSansMalayalam-VariableFont_wdth,wght", pa: "NotoSansGurmukhi-VariableFont_wdth,wght",
+};
+const FONT = "assets/fonts/captions.woff2";
+
+/** Copies the font in. False when this Blender came without it. */
+function placeFont(dir: string, language: string): boolean {
+  if (fs.existsSync(at(dir, FONT))) return true;
+  const home = blenderPath();
+  if (!home) return false;
+  const root = path.dirname(fs.realpathSync(home));
+  const version = fs.readdirSync(root).find((d) => fs.existsSync(at(root, d, "datafiles", "fonts")));
+  const file = version && at(root, version, "datafiles", "fonts", `${FONT_FOR[language.slice(0, 2).toLowerCase()] ?? "Inter"}.woff2`);
+  if (!file || !fs.existsSync(file)) return false;
+  fs.mkdirSync(path.dirname(at(dir, FONT)), { recursive: true });
+  fs.copyFileSync(file, at(dir, FONT));
+  return true;
+}
+
+/** Lines cut into cues short enough to read, at a pause or a comma where there is one. */
+export function cues(words: Word[], longest: number): Word[][] {
+  const out: Word[][] = [];
+  let now: Word[] = [];
+  for (const [i, w] of words.entries()) {
+    const long = [...now, w].reduce((n, x) => n + x.text.length + 1, 0) > longest;
+    if (now.length && long) {
+      out.push(now);
+      now = [];
+    }
+    now.push(w);
+    const left = words.slice(i + 1).reduce((n, x) => n + x.text.length + 1, 0);
+    if (/[.!?…।,;:]$/.test(w.text) && now.length > 2 && left > 8) {
+      out.push(now);
+      now = [];
+    }
+  }
+  if (now.length) out.push(now);
+  return out;
+}
+
+function captions({ shots }: Story, spec: Spec, gsap: string, font: boolean): string {
+  const { width, height } = ASPECTS[spec.aspect];
+  const phone = captionPlace(spec) === "phone";
+  const tall = height > width;
+  const size = tall ? 58 : width === height ? 46 : 50;
+  const wide = phone ? 2 * (PHONE.right - 540) : Math.round(width * 0.84);
+  const longest = Math.floor(wide / (size * 0.54));
+  const total = s3(shots.reduce((n, c) => n + c.seconds, 0));
+  let t = 0;
+  const all = shots.flatMap((c) => {
+    const from = t;
+    t += c.seconds;
+    return c.lines.flatMap((l) => cues(l.words, longest).map((words) => words.map((w) => ({ text: w.text, start: s3(from + l.at + w.start), end: s3(from + l.at + w.end) }))));
+  });
+  const groups = all.map((words, i) => ({
+    id: `caption-group-${i}`,
+    start: words[0]!.start,
+    // Held a moment after the last word, never into the next cue.
+    end: s3(Math.min(words.at(-1)!.end + 0.35, all[i + 1]?.[0]!.start ?? total, total)),
+    text: words.map((w) => w.text).join(" "),
+    words: words.map((w, k) => ({ id: `caption-word-${i}-${k}`, ...w })),
+  }));
+  const top = phone ? PHONE.captions + 60 : Math.round(height * 0.865);
+  const family = font ? '"Captions", sans-serif' : "sans-serif";
+  return `<template>
+  <div id="root" data-composition-id="captions" data-start="0" data-duration="${total}" data-width="${width}" data-height="${height}">
+    <style>
+      ${font ? `@font-face { font-family: "Captions"; font-weight: 100 900; src: url("${FONT}"); }` : ""}
+      #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; }
+      #root .caption-group { position: absolute; left: ${Math.round((width - wide) / 2)}px; top: ${top}px; width: ${wide}px; line-height: ${Math.round(size * 1.3)}px; text-align: center; font-family: ${family}; font-weight: 700; font-size: ${size}px; color: #ffffff; text-shadow: 0 0 6px rgba(20, 12, 10, 0.95), 0 0 14px rgba(20, 12, 10, 0.85), 0 3px 4px rgba(20, 12, 10, 0.9); opacity: 0; visibility: hidden; }
+    </style>
+    <div id="caption-stage" class="clip" data-start="0" data-duration="${total}" data-track-index="0"></div>
+    <script src="${gsap}"></script>
+    <script>
+      (function () {
+        var GROUPS = ${JSON.stringify(groups).replace(/</g, "\\u003c")};
+        var stage = document.getElementById("caption-stage");
+        var tl = gsap.timeline({ paused: true });
+        GROUPS.forEach(function (g) {
+          var box = document.createElement("div");
+          box.className = "caption-group";
+          box.id = g.id;
+          g.words.forEach(function (w, i) {
+            var span = document.createElement("span");
+            span.id = w.id;
+            span.textContent = w.text;
+            box.appendChild(span);
+            if (i < g.words.length - 1) box.appendChild(document.createTextNode(" "));
+          });
+          stage.appendChild(box);
+          tl.set(box, { opacity: 1, visibility: "visible" }, g.start);
+          tl.set(box, { opacity: 0, visibility: "hidden" }, g.end);
+        });
+        window.__timelines = window.__timelines || {};
+        window.__timelines["captions"] = tl;
+      })();
+    </script>
+  </div>
+</template>
+`;
+}
+
+/**
+ * Write the project's files from the shot list.
+ *
+ * A file is written only when the story would now write something different from
+ * last time, so captions a person corrected survive a change that does not move them.
+ */
+export function writeStory(dir: string, story: Story, spec: Spec): void {
+  const state = readState(dir);
+  const { width, height } = ASPECTS[spec.aspect];
+  const gsap = gsapUrl(projectGsap(dir));
+  const put = (file: string, body: string) => {
+    const mark = createHash("sha1").update(body).digest("hex");
+    if (state.wrote[file] === mark && fs.existsSync(at(dir, file))) return;
+    save(at(dir, file), body);
+    state.wrote[file] = mark;
+  };
+  put("STORYBOARD.md", storyboard(story));
+  for (const c of story.shots) put(`compositions/frames/${c.id}.html`, frame(c, width, height, gsap));
+  if (spec.captions) put("compositions/captions.html", captions(story, spec, gsap, placeFont(dir, spec.language)));
+  put("index.html", index(dir, story, spec));
+  // Shots that are no longer in the story, if the story made them.
+  const ids = new Set(story.shots.map((c) => c.id));
+  for (const file of Object.keys(state.wrote)) {
+    const id = /^compositions\/frames\/(.+)\.html$/.exec(file)?.[1];
+    if (!id || ids.has(id)) continue;
+    fs.rmSync(at(dir, file), { force: true });
+    fs.rmSync(at(dir, CLIP(id)), { force: true });
+    delete state.wrote[file];
+    delete state.clips[id];
+  }
+  writeState(dir, state);
+}
+
+/** Why the story cannot go on, or null. Writes the project's files when it can. */
+export function storyProblem(dir: string, spec: Spec): string | null {
+  const { story, problems } = readStory(dir, spec);
+  if (!story) return problems.length > 1 ? `The shot list has these problems:\n\n${problems.map((p) => `- ${p}`).join("\n")}` : problems[0]!;
+  writeStory(dir, story, spec);
+  return null;
+}
+
+// ── drawing ─────────────────────────────────────────────────────────────────
+
+const stillFile = (c: Compiled) => at(DIR, "stills", `${c.id}-${c.print}.png`);
+
+/** Run Blender on one shot. Resolves to the seconds each drawing took. */
+async function blender(dir: string, c: Compiled, out: string, args: string[], onFrame: (done: number, of: number) => void, signal: AbortSignal, onMeasured?: (m: Measured) => void): Promise<number[]> {
+  const bin = blenderPath();
+  if (!bin) throw new Error(NO_BLENDER);
+  const plan = at(dir, DIR, `${c.id}.json`);
+  save(plan, JSON.stringify(c.data));
+  const took: number[] = [];
+  let tail: string[] = [];
+  const { code } = await runCommand(
+    bin,
+    ["-b", "--factory-startup", "--python-exit-code", "3", "--python", at(KIT, "shoot.py"), "--", path.resolve(plan), path.resolve(out), ...args],
+    dir,
+    (l) => {
+      const m = /^FRAME (\d+)\/(\d+) ([\d.]+)/.exec(l);
+      if (l.startsWith("MEASURED ")) return void onMeasured?.(JSON.parse(l.slice(9)) as Measured);
+      if (!m) return void (tail = [...tail, l].slice(-40));
+      took.push(Number(m[3]));
+      onFrame(Number(m[1]), Number(m[2]));
+    },
+    signal,
+  );
+  if (signal.aborted) throw new Error("stopped");
+  if (code !== 0) throw new Error(`Blender could not draw ${c.id}: ${tail.filter((l) => /Error|line \d+/.test(l)).slice(-4).join(" ") || tail.slice(-3).join(" ") || `it stopped with code ${code}`}`);
+  return took;
+}
+
+/** What `measure.py` finds in a place. */
+type Measured = { blocks: { what: string; box: number[] }[]; floor: { mark: string; z: number | null }[]; faces: number; lights: number };
+
+/** More than this makes every drawing slow. The village has about a third of it. */
+const MAX_FACES = 1_500_000;
+const MAX_LIGHTS = 10;
+
+/** One picture on a design's sheet: a shot, and moments in it. */
+type Look = { shot: Omit<Shot, "id" | "title" | "scene">; at: number[] };
+
+/** What to draw to judge a design: a character from all round and with feelings, a place from both sides and at night. */
+function looksAt(world: World, d: Design): { size: [number, number]; across: number; looks: Look[] } {
+  const people = Object.keys(world.cast).sort((a, b) => Number(world.cast[a]!.kind === "goat") - Number(world.cast[b]!.kind === "goat"));
+  const actor = people.find((n) => world.cast[n]!.kind === "person");
+  if (d.kind === "cast") {
+    const goat = world.cast[d.name]!.kind === "goat";
+    const full = (acting: object[]) => acting.map((a) => ({ who: d.name, ...a }));
+    return {
+      size: [540, 720], across: 3,
+      looks: [
+        { shot: { set: "_backdrop", seconds: 5, stage: { [d.name]: { at: "centre", face: goat ? 90 : "camera", look: "camera" } }, camera: { frame: "full" }, acting: full([{ at: 1, face: goat ? 20 : 80, look: "ahead" }, { at: 2.2, face: 180 }, { at: 3.4, face: goat ? 90 : "camera", look: "camera", mood: "happy", ...(goat ? {} : { do: "open" }) }]) }, at: [0.5, 1.9, 3.2, 4.6] },
+        { shot: { set: "_backdrop", seconds: 3, stage: { [d.name]: { at: "centre", face: goat ? 40 : "camera", look: "camera", mood: "calm" } }, camera: { frame: goat ? "medium" : "close" }, acting: full([{ at: 1, mood: "laughing" }, { at: 2, mood: "cross" }]) }, at: [1.6, 2.7] },
+      ],
+    };
+  }
+  if (d.kind === "sets") {
+    const { marks } = world.sets[d.name]!;
+    const other = Object.entries(marks).filter(([n]) => n !== "centre" && !n.startsWith("off")).sort(([, a], [, b]) => Math.abs(Math.hypot(a[0] - marks.centre![0], a[1] - marks.centre![1]) - 1.5) - Math.abs(Math.hypot(b[0] - marks.centre![0], b[1] - marks.centre![1]) - 1.5))[0]![0];
+    const stage = Object.fromEntries(people.slice(0, 2).map((n, i) => [n, { at: i ? other : "centre" }]));
+    const view = (time: string, angle: number): Look => ({ shot: { set: d.name, time, seconds: 1, stage, camera: { frame: "wide", angle } }, at: [0.5] });
+    return { size: [960, 540], across: 2, looks: [view("morning", 0), view("morning", 35), view("day", -35), view("night", 0)] };
+  }
+  const who = actor ?? people[0]!;
+  if (d.kind === "things") {
+    return { size: [540, 540], across: 2, looks: [{ shot: { set: "_backdrop", seconds: 1, stage: { [who]: { at: "centre" } }, things: { it: { kind: d.name, with: who } }, camera: { frame: "medium" }, acting: world.cast[who]!.kind === "person" ? [{ who, at: 0, do: "show", hand: "right" }] : [] }, at: [0.8] }, { shot: { set: "_backdrop", seconds: 1, stage: { [who]: { at: "centre" } }, things: { it: { kind: d.name, at: [0.55, -0.3, 0.1] } }, camera: { frame: "full" } }, at: [0.5] }] };
+  }
+  return { size: [540, 720], across: 3, looks: [{ shot: { set: "_backdrop", seconds: 3, stage: { [who]: { at: "centre" } }, camera: { frame: "full" }, acting: [{ who, at: 0.5, do: d.name, hold: 2 }] }, at: [0.6, 1.2, 1.7] }] };
+}
+
+/**
+ * Draw the sheet of one design. Returns its path, or what has to change first:
+ * then the sheet is only a draft, and the design is not accepted.
+ */
+export async function drawDesign(dir: string, world: World, d: Design, signal: AbortSignal): Promise<{ sheet: string; problems: string[] }> {
+  if (fs.existsSync(at(dir, d.sheet))) return { sheet: d.sheet, problems: [] };
+  const seen: World = {
+    ...world,
+    sets: { ...world.sets, _backdrop: { light: "soft", marks: { centre: [0, 0] }, places: {}, bounds: [-4, -2, 4, 1], back: -9 } },
+    code: { ...world.code, "sets/_backdrop": { file: BACKDROP, mark: "" } },
+  };
+  const { size, across, looks } = looksAt(world, d);
+  const work = at(dir, DIR, "sheet");
+  fs.rmSync(work, { recursive: true, force: true });
+  const problems: string[] = [];
+  let tiles = 0;
+  for (const [i, look] of looks.entries()) {
+    const shot: Shot = { id: `design-${i}`, title: d.name, scene: "", ...look.shot };
+    const got = compileShot({ title: "", shots: [] }, shot, { width: size[0], height: size[1], captions: false, voices: new Map(), mouth: () => [], world: seen });
+    if (!got.shot) throw new Error(`${d.key}: ${got.problems.join(" ")}`);
+    got.shot.data.posed = true;      // nobody blinks for a portrait
+    const place = d.kind === "sets" && i === 0 ? world.sets[d.name]! : null;
+    const measure = place ? ["--measure", JSON.stringify({ bounds: place.bounds, solid: Object.values(place.solid ?? {}), marks: Object.fromEntries(Object.entries(place.marks).filter(([m]) => !place.seats?.includes(m))) })] : [];
+    const out = at(work, String(i));
+    const frames = look.at.map((t) => Math.round(t * FPS));
+    await blender(dir, got.shot, out, ["--only", frames.join(","), "--samples", "8", ...measure], () => {}, signal, (m) => {
+      const box = (b: number[]) => JSON.stringify(b);
+      for (const b of m.blocks.slice(0, 8)) problems.push(`Something people would walk through: "${b.what}". Add \`"${b.what}": ${box(b.box)}\` to \`solid\`, or move it out of \`bounds\`.`);
+      for (const f of m.floor) problems.push(`The mark "${f.mark}" has ${f.z === null ? "no floor under it" : `its floor at height ${f.z}`}. People walk at height 0, so the floor must be there.`);
+      if (m.faces > MAX_FACES) problems.push(`It has ${m.faces.toLocaleString("en")} faces, which makes every drawing slow. Stay under ${MAX_FACES.toLocaleString("en")}: use \`again\` for copies, and fewer \`seg\` and \`rings\` far away.`);
+      if (m.lights > MAX_LIGHTS) problems.push(`It has ${m.lights} lights. Use ${MAX_LIGHTS} at most: \`glow\` makes a window or a lamp look lit without one.`);
+    });
+    for (const f of frames) fs.renameSync(at(out, `${String(f).padStart(5, "0")}.png`), at(work, `${String(tiles++).padStart(3, "0")}.png`));
+  }
+  const sheet = problems.length ? at(SHEETS, `draft-${d.kind}-${d.name}.png`) : d.sheet;
+  fs.mkdirSync(at(dir, SHEETS), { recursive: true });
+  const { code } = await runCommand("ffmpeg", ["-y", "-v", "error", "-i", path.resolve(work, "%03d.png"), "-vf", `tile=${across}x${Math.ceil(tiles / across)}:padding=6:color=0x20242c`, "-frames:v", "1", "-update", "1", path.resolve(dir, sheet)], dir, () => {}, signal);
+  if (code !== 0) throw new Error(`The pictures of ${d.key} could not be put together.`);
+  fs.rmSync(work, { recursive: true, force: true });
+  return { sheet, problems };
+}
+
+/** Why the world is not ready to tell a story in, or null. */
+export function worldProblem(dir: string): string | null {
+  const { world, problems } = readWorld(at(dir, WORLD_DIR));
+  if (!world) return problems.length > 1 ? `The world has these problems:\n\n${problems.map((p) => `- ${p}`).join("\n")}` : problems[0]!;
+  const unseen = designs(world).filter((d) => ownDesigns(dir, world).some((o) => o.key === d.key) && !fs.existsSync(at(dir, d.sheet)));
+  return unseen.length ? `Nobody has looked at ${unseen.map((d) => d.key).join(", ")} as it is now, or it has a problem to fix. Run \`${TOOL} world\`, look at each picture, and fix what is wrong.` : null;
+}
+
+/** Whether this story designed anything that a person has not seen. */
+export function hasNewDesigns(dir: string): boolean {
+  const { world } = readWorld(at(dir, WORLD_DIR));
+  return Boolean(world && ownDesigns(dir, world).length);
+}
+
+/** The pictures of what this story designed, for the person who approves it. */
+export function worldSheets(dir: string): StoryboardManifest | undefined {
+  const { world } = readWorld(at(dir, WORLD_DIR));
+  if (!world) return undefined;
+  const frames = ownDesigns(dir, world).map((d) => {
+    const label = d.name.replace(/[_-]/g, " ");
+    const image = fs.existsSync(at(dir, d.sheet)) ? publish(dir, d.sheet) : undefined;
+    return { clipId: d.key, src: `${WORLD_DIR}/${d.key}`, start: 0, duration: 0, at: 0, label: label[0]!.toUpperCase() + label.slice(1), ...(image ? { image } : {}) };
+  });
+  return { capturedAt: new Date().toISOString(), capturedAtMs: Date.now(), frames };
+}
+
+/** Shown from where the studio already serves pictures. */
+function publish(dir: string, file: string): string {
+  const to = at("storyboard", path.basename(file));
+  fs.mkdirSync(at(dir, "storyboard"), { recursive: true });
+  fs.copyFileSync(at(dir, file), at(dir, to));
+  return to;
+}
+
+/** One picture of a shot, for whoever is writing it. Returns its path in the project. */
+export async function drawStill(dir: string, c: Compiled, seconds: number | undefined, signal: AbortSignal): Promise<string> {
+  const total = Number(c.data.frames);
+  const n = Math.max(0, Math.min(total - 1, Math.round((seconds ?? c.seconds * 0.6) * FPS)));
+  const name = seconds === undefined ? stillFile(c) : at(DIR, "stills", `${c.id}-${c.print}-${n}.png`);
+  if (fs.existsSync(at(dir, name))) return name;
+  const out = at(dir, DIR, `still-${c.id}`);
+  fs.rmSync(out, { recursive: true, force: true });
+  await blender(dir, c, out, ["--only", String(n), "--scale", "50", "--samples", "8"], () => {}, signal);
+  fs.mkdirSync(at(dir, DIR, "stills"), { recursive: true });
+  fs.renameSync(at(out, `${String(n).padStart(5, "0")}.png`), at(dir, name));
+  fs.rmSync(out, { recursive: true, force: true });
+  return name;
+}
+
+/** The current picture of each shot, or null for one not looked at since it changed. */
+export const stills = (dir: string, story: Story): (string | null)[] =>
+  story.shots.map((c) => (fs.existsSync(at(dir, stillFile(c))) ? stillFile(c) : null));
+
+/** Those pictures, for the person who signs the shots off. */
+export function storyStills(dir: string): StoryboardManifest | undefined {
+  const spec = storySpec(dir);
+  const { story } = spec ? readStory(dir, spec) : { story: null };
+  if (!story) return undefined;
+  const images = stills(dir, story);
+  let t = 0;
+  const frames = story.shots.map((c, i) => {
+    const start = s3(t);
+    t += c.seconds;
+    return { clipId: c.id, src: `compositions/frames/${c.id}.html`, start, duration: s3(c.seconds), at: s3(start + c.seconds * 0.6), ...(images[i] ? { image: publish(dir, images[i]!) } : {}) };
+  });
+  return { capturedAt: new Date().toISOString(), capturedAtMs: Date.now(), frames };
+}
+
+const isDrawn = (dir: string, state: State, c: Compiled, quality: Quality) => {
+  const have = state.clips[c.id];
+  return have?.print === c.print && (have.quality === "full" || quality === "rough") && fs.existsSync(at(dir, CLIP(c.id)));
+};
+
+const minutes = (seconds: number) => (seconds < 90 ? "about a minute" : seconds < 5400 ? `about ${Math.round(seconds / 60)} minutes` : `about ${(seconds / 3600).toFixed(1)} hours`);
+
+/** Free space a shot's unfinished drawings may need. */
+const NEEDS_BYTES = 2e9;
+
+export type DrawOptions = { onLine: (line: string) => void; signal: AbortSignal; clock?: Pick<RunClock, "pause" | "resume"> };
+
+/**
+ * Draw every shot whose clip is missing, out of date, or not good enough yet.
+ *
+ * The run's time limit is there to stop an agent that is stuck, and this is a
+ * machine that is working, so it does not count. Each drawing is a file until
+ * its shot is finished: a run that stops goes on from the last one.
+ */
+export async function drawShots(dir: string, story: Story, quality: Quality, { onLine, signal, clock }: DrawOptions): Promise<void> {
+  const how = HOW[quality];
+  const state = readState(dir);
+  const todo = story.shots.filter((c) => !isDrawn(dir, state, c, quality));
+  if (!todo.length) return;
+  const count = (c: Compiled) => Math.ceil(Number(c.data.frames) / how.every);
+  let left = todo.reduce((n, c) => n + count(c), 0);
+  // Small drawings take about a sixth of the time.
+  let each = quality === "full" ? state.each ?? 11 : Math.max(1, (state.each ?? 11) / 6);
+  onLine(`Drawing ${todo.length} shot${todo.length === 1 ? "" : "s"} ${quality === "full" ? "at full quality" : "roughly, for review"}: ${left} pictures, ${minutes(left * each)}`);
+  clock?.pause();
+  try {
+    let said = Date.now();
+    for (const [i, c] of todo.entries()) {
+      const { bavail, bsize } = fs.statfsSync(dir);
+      if (bavail * bsize < NEEDS_BYTES) throw new Error("There is less than 2 GB free on this disk, which is not enough to draw a 3D shot. Free some space, then continue this video.");
+      const out = at(dir, DIR, `${quality}-${c.id}-${c.print}`);
+      for (const old of fs.readdirSync(at(dir, DIR))) if (old.startsWith(`${quality}-${c.id}-`) && !out.endsWith(old)) fs.rmSync(at(dir, DIR, old), { recursive: true, force: true });
+      const before = left;
+      const took = await blender(dir, c, out, ["--scale", String(how.scale), "--samples", String(how.samples), "--every", String(how.every)], (done, of) => {
+        left = before - done;
+        if (Date.now() - said < 60_000) return;
+        said = Date.now();
+        onLine(`Drawing shot ${i + 1} of ${todo.length}, picture ${done} of ${of}. ${minutes(left * each).replace(/^a/, "A")} left`);
+      }, signal);
+      left = before - count(c);
+      // The first drawing also prepares the materials.
+      const usual = took.slice(1).sort((a, b) => a - b)[Math.floor((took.length - 1) / 2)];
+      if (usual) each = usual;
+      await encode(dir, c, out, how.every, onLine, signal);
+      state.clips[c.id] = { print: c.print, quality };
+      if (quality === "full" && usual) state.each = usual;
+      writeState(dir, state);
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+  } finally {
+    clock?.resume();
+  }
+}
+
+/** A clip a browser can seek, in the colours it was drawn in (as `scripts/lib/encode.mjs`). */
+async function encode(dir: string, c: Compiled, frames: string, every: number, onLine: (l: string) => void, signal: AbortSignal): Promise<void> {
+  const [width, height] = [Number(c.data.width), Number(c.data.height)];
+  const out = at(dir, CLIP(c.id));
+  const part = at(dir, DIR, `${c.id}.part.mp4`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const tail: string[] = [];
+  const { code } = await runCommand("ffmpeg", [
+    "-y", "-v", "error", "-framerate", String(FPS / every), "-pattern_type", "glob", "-i", at(path.resolve(frames), "*[0-9].png"),
+    "-vf", `fps=24,tpad=stop_mode=clone:stop_duration=1,scale=${width}:${height}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709`,
+    "-t", c.seconds.toFixed(3), "-c:v", "libx264", "-preset", "fast", "-crf", "16", "-g", "24", "-keyint_min", "24", "-sc_threshold", "0",
+    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", path.resolve(part),
+  ], dir, (l) => void tail.push(l), signal);
+  if (code !== 0) throw new Error(`The clip for ${c.id} could not be written: ${tail.slice(-3).join(" ")}`);
+  fs.renameSync(part, out);
+  if (tail.length) onLine(tail.at(-1)!);
+}
+
+/** Bring the project up to date with the shot list: files, then rough clips. */
+export async function prepareStory(dir: string, spec: Spec, opts: DrawOptions): Promise<{ ok: boolean; detail: string }> {
+  const { story, problems } = readStory(dir, spec);
+  if (!story) return { ok: false, detail: `The shot list has these problems:\n\n${problems.map((p) => `- ${p}`).join("\n")}` };
+  writeStory(dir, story, spec);
+  // The shots are agreed by now, so the next episode can have what is in them.
+  saveWorld(dir);
+  await drawShots(dir, story, "rough", opts);
+  return { ok: true, detail: `${story.shots.length} shots are drawn.` };
+}
+
+/** Before a render: every shot at full quality. Nothing to do for other videos, or when they are drawn. */
+export async function finishStory(dir: string, spec: Spec, opts: DrawOptions): Promise<void> {
+  if (!isStory(spec) || !fs.existsSync(at(dir, EPISODE))) return;
+  const { story, problems } = readStory(dir, spec);
+  if (!story) throw new Error(`The shot list has a problem: ${problems[0]}`);
+  await drawShots(dir, story, "full", opts);
+}
+
+/** What the person approves when they approve the render. */
+export function finishEstimate(dir: string, spec: Spec): string {
+  const { story } = readStory(dir, spec);
+  if (!story) return "";
+  const state = readState(dir);
+  const left = story.shots.filter((c) => !isDrawn(dir, state, c, "full")).reduce((n, c) => n + Number(c.data.frames), 0);
+  return left
+    ? `These stills are quick, small drawings. The finished video is sharper and moves more smoothly. Drawing it takes ${minutes(left * (state.each ?? 11))} on this computer and costs nothing; it can go on while you do something else.`
+    : "";
+}
+
+/** Everything the AI is told to do differently for this kind of video. */
+export const STORY_GUIDE = at(KIT, "STORY.md");
+export const STORY_TOOL = TOOL;

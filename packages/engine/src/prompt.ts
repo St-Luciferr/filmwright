@@ -3,6 +3,8 @@ import { demoSection } from "./demo";
 import { blenderSection } from "./blender";
 import { kitSection } from "./kits";
 import { lengthLine } from "./length";
+import { EPISODE, STORY_GUIDE, STORY_TOOL, isStory } from "./story3d";
+import { WORLD_GUIDE } from "./world";
 import { workflowGuide } from "./skills";
 import { clipsSection } from "./uploads";
 import {
@@ -192,8 +194,8 @@ instead. They run from the project directory, write straight into
 \`assets/\`, seed themselves from the intent so a re-run is reproducible, and
 record Creative Commons attribution automatically.
 
-${MEDIA_KINDS.map(recipe).join("\n")}
-${[demoSection(spec), blenderSection(spec)].filter(Boolean).join("\n")}
+${(isStory(spec) ? (["voice", "music"] as const) : MEDIA_KINDS).map(recipe).join("\n")}
+${(isStory(spec) ? [] : [demoSection(spec), blenderSection(spec)]).filter(Boolean).join("\n")}
 ### sfx — Kenney (CC0)
 
 ${ROOT_HELPER} sfx --intent "<what it sounds like: whoosh, ding, click, impact, error>" --out assets/sfx/name.wav
@@ -238,6 +240,16 @@ Synthesised voice lines are cached by text, voice and speed, so regenerating an
 unchanged line is instant — there is no need to work around re-running it.
 `;
 }
+
+/** What a 3D story's session needs to know in place of frames and workers (ADR-0029). */
+const STORY_RULES = `The story is set in \`world/\`: its characters, places and things, with Blender code for how they look
+(\`${WORLD_GUIDE}\`). What happens comes from one file you write, \`${EPISODE}\`. The platform writes
+\`STORYBOARD.md\`, \`index.html\`, the captions and the frames from it, places the voices and
+the music, moves the characters, and draws the shots. Never edit the files it writes: your changes
+would be overwritten. Do not run Blender yourself: \`${STORY_TOOL} world\` draws your designs. Do the work yourself, with no sub-agents.
+
+\`${STORY_TOOL} check\` says what is wrong with the shot list, and \`${STORY_TOOL} stills\`
+draws a picture of every shot that changed. Look at the pictures: a list that passes can still look wrong.`;
 
 /** The instruction that drives the unattended authoring session. */
 export function buildAgentPrompt(
@@ -290,7 +302,13 @@ ${revision.notes}
 ${brand ? `\n${brand}\n` : ""}
 ## How to do it
 
-1. Read \`STORYBOARD.md\` and \`index.html\` to map each timestamp to the
+${isStory(spec) ? `This is a 3D story. Read \`${STORY_GUIDE}\` first.
+
+${STORY_RULES}
+
+A shot you do not change is not drawn again; a full-quality shot takes many minutes, so change only what the notes ask for.
+
+` : ""}1. Read \`STORYBOARD.md\` and \`index.html\` to map each timestamp to the
    frame that is on screen at it. \`index.html\` holds the real timing in
    \`data-start\` / \`data-duration\`; the frame named in each note above was
    resolved from it, so trust it.
@@ -317,6 +335,7 @@ When every note is addressed, reply with one line per note saying what you
 changed.`;
   }
 
+  const told = isStory(spec);
   const opening = interactive
     ? "You are producing a finished video end to end, consulting the person who commissioned it at the points below."
     : "You are producing a finished video end to end, unattended.";
@@ -343,9 +362,13 @@ The platform drives this video **one stage at a time**. You will be asked for
 exactly one stage, and the next instruction arrives only once the platform has
 checked that the stage's artifact is really there and really valid.
 
-1. Read the \`/hyperframes\` skill first — it is the mandatory entry point and
+1. ${
+    told
+      ? `Read \`${STORY_GUIDE}\` first, not the HyperFrames skills: this video is a **3D story**. ${workflowGuide(spec.workflow)}`
+      : `Read the \`/hyperframes\` skill first — it is the mandatory entry point and
    routes to the owning workflow. \`BRIEF.md\` names the workflow to use:
-   **${spec.workflow}**. ${workflowGuide(spec.workflow)}
+   **${spec.workflow}**. ${workflowGuide(spec.workflow)}`
+  }
 2. Skip the intent-capture / brief-confirmation step. The brief is already
    confirmed; do not re-ask its questions. Skip the skill's install step too
    (\`npx hyperframes skills update\`): the skills and the CLI are installed
@@ -364,11 +387,11 @@ You do not run \`npm run check\` or \`npm run render\` yourself — the platform
 runs both, and hands you anything check reports, grouped by file, so you can fix
 it. The run is finished when the platform says so.
 
-You are the **orchestrator**, not the frame author. At the frames stage the
+${told ? STORY_RULES : `You are the **orchestrator**, not the frame author. At the frames stage the
 platform builds one packet per frame and you dispatch one \`frame-worker\`
 sub-agent per frame, in parallel — the instruction for that stage spells it
 out. A check finding inside a frame file goes back to a fresh worker for that
-frame, with the finding in its dispatch context.
+frame, with the finding in its dispatch context.`}
 
 To learn what is on the timeline, run \`npx --yes ${hyperframes} timeline --json\` rather
 than reading \`index.html\` and every frame file; it costs a fraction of the
@@ -396,8 +419,7 @@ assumption wastes far more than a question does.
   an answer to \`ask_user\` or an edit to the brief does not move the target.
 
 You do **not** need to ask for the fixed sign-off points. The platform opens
-those gates itself — after the script, after the storyboard, after the
-first two frames of a longer video, and before the render — using your end-of-stage summary as what it puts in front of them. If
+those gates itself — after the script, ${told ? "after the design of new characters and places, " : ""}after the storyboard,${told ? "" : " after the\nfirst two frames of a longer video,"} and before the render — using your end-of-stage summary as what it puts in front of them. If
 they ask for changes, you will be told, and the run stays on that stage until
 they are happy.
 
@@ -417,10 +439,10 @@ Budget your questions — aim for at most three \`ask_user\` calls across the ru
 
 ## Rules for this run
 
-- Write \`SCRIPT.md\` and \`STORYBOARD.md\` before authoring frames — the
+${told ? "" : `- Write \`SCRIPT.md\` and \`STORYBOARD.md\` before authoring frames — the
   platform reports progress from those files.
 - Put frame compositions in \`compositions/frames/\` so each one is tracked.
-- Do not start a foreground preview server. If you need to inspect the
+`}- Do not start a foreground preview server. If you need to inspect the
   composition, use \`npx --yes ${hyperframes} snapshot\` or
   \`npx --yes ${hyperframes} preview --background\` and stop it before you finish.
 - Everything must be deterministic: no \`Date.now()\`, no \`Math.random()\`, no

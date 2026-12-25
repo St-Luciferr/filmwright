@@ -1,6 +1,7 @@
 # 3D episodes with Blender — research and plan
 
-Status: proposed, 2026-12-25. Nothing here is built.
+Status: partly built, 2026-12-26, as the `story-3d` video type ([ADR 0029](../adr/0029-3d-stories-from-a-shot-list.md)):
+design points 1, 3, 4 and 6. The series folder (2) is a story world ([ADR 0030](../adr/0030-story-worlds.md)). Not built: a queue of its own (5).
 
 Goal: a person describes a series once, then makes episodes of several minutes in which the
 same characters, places and voices return, on an ordinary computer.

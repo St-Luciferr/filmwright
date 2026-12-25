@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { PROJECTS_DIR, ROOT, config } from "./config";
+import { blenderInstalled } from "./blender";
 import { projectSlug } from "./slug";
+import { NO_BLENDER, isStory } from "./story3d";
 import {
   claim,
   emptyStages,
@@ -267,6 +269,7 @@ export function parseStart(raw: unknown): string | undefined {
 }
 
 export async function createJob(spec: VideoSpec, startAfter?: string): Promise<Job> {
+  if (isStory(spec) && !blenderInstalled()) throw new SpecError(NO_BLENDER);
   const slug = projectSlug(spec.prompt);
   const job: Job = {
     id: randomUUID(),
