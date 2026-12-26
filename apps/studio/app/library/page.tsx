@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export const metadata: Metadata = { title: "Library" };
 
 export default async function LibraryPage() {
-  const jobs = await listJobs();
+  const jobs = (await listJobs()).filter((j) => j.kind !== "world");
 
   if (!jobs.length) {
     return (

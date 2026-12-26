@@ -443,7 +443,7 @@ function looksAt(world: World, d: Design): { size: [number, number]; across: num
       size: [540, 720], across: 3,
       looks: [
         { shot: { set: "_backdrop", seconds: 5, stage: { [d.name]: { at: "centre", face: goat ? 90 : "camera", look: "camera" } }, camera: { frame: "full" }, acting: full([{ at: 1, face: goat ? 20 : 80, look: "ahead" }, { at: 2.2, face: 180 }, { at: 3.4, face: goat ? 90 : "camera", look: "camera", mood: "happy", ...(goat ? {} : { do: "open" }) }]) }, at: [0.5, 1.9, 3.2, 4.6] },
-        { shot: { set: "_backdrop", seconds: 3, stage: { [d.name]: { at: "centre", face: goat ? 40 : "camera", look: "camera", mood: "calm" } }, camera: { frame: goat ? "medium" : "close" }, acting: full([{ at: 1, mood: "laughing" }, { at: 2, mood: "cross" }]) }, at: [1.6, 2.7] },
+        { shot: { set: "_backdrop", seconds: 3, stage: { [d.name]: { at: "centre", face: goat ? 40 : "camera", look: "camera", mood: "calm" } }, camera: { frame: goat ? "medium" : "close" }, acting: full([{ at: 1, mood: "laughing" }, { at: 2, mood: "cross", ...(goat ? {} : { face: 55, look: "ahead" }) }]) }, at: [1.6, 2.9] },
       ],
     };
   }

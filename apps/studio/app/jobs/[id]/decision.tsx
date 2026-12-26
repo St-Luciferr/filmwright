@@ -95,10 +95,13 @@ export function Decision({
   jobId,
   interaction,
   parked,
+  building = false,
 }: {
   jobId: string;
   interaction: Interaction;
   parked: boolean;
+  /** Approving saves a story world, and that is the end of it. */
+  building?: boolean;
 }) {
   const questions = interaction.questions ?? [];
   const [choices, setChoices] = useState<Record<number, string>>({});
@@ -184,7 +187,7 @@ export function Decision({
               title={compiled ? "Clear your notes to approve it as it is" : undefined}
               onClick={() => send({ decision: "approve" })}
             >
-              Approve &amp; continue
+              {building ? "Approve & save" : "Approve & continue"}
             </Button>
             <Button
               variant={compiled ? "primary" : "secondary"}
@@ -193,7 +196,7 @@ export function Decision({
             >
               Request changes
               {perFrame.length > 0 &&
-                ` (${perFrame.length} frame${perFrame.length === 1 ? "" : "s"})`}
+                ` (${perFrame.length} ${interaction.stage === "world" ? "design" : "frame"}${perFrame.length === 1 ? "" : "s"})`}
             </Button>
           </div>
         </div>

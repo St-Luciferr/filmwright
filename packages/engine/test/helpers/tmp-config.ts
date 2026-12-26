@@ -24,6 +24,8 @@ export const config = {
   attachByPath: true,
   model: "test-model",
   effort: "high",
+  worldModel: "test-world-model",
+  worldEffort: "high",
   workerModel: "test-worker-model",
   workerEffort: "medium",
   workerConcurrency: 2,

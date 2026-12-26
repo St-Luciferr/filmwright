@@ -67,6 +67,7 @@ export const STAGE_LABEL: Record<Stage, [name: string, doing: string]> = {
   frames: ["Scenes", "Making the scenes"],
   check: ["Quality check", "Checking the quality"],
   render: ["Final video", "Rendering the final video"],
+  world: ["Characters and places", "Designing the characters and places"],
 };
 
 /** "4/10 frames" as "4 of 10". Other details name files or tools. */

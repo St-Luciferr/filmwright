@@ -185,7 +185,7 @@ async function main(): Promise<void> {
     // not be continued behind the person's back.
     const settled = await getJob(job.id);
     if (settled?.status === "succeeded") {
-      notify({ title: `${titleOf(settled)} is ready`, body: "The video has rendered." });
+      notify({ title: `${titleOf(settled)} is ready`, body: settled.kind === "world" ? "It is saved in Story worlds." : "The video has rendered." });
     } else if (settled?.status === "failed") {
       notify({
         title: `${titleOf(settled)} stopped`,

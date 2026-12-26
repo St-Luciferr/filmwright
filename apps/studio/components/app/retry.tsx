@@ -113,7 +113,7 @@ export function RetryActions({
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(() => draftOf(job.spec));
   // A re-render has no settings: it renders the project as it is.
-  const configurable = job.kind !== "render";
+  const configurable = job.kind !== "render" && job.kind !== "world";
 
   if (availability && !availability.retryable) {
     return (

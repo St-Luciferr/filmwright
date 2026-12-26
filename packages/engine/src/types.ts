@@ -349,7 +349,8 @@ export const STAGES = [
   "check",
   "render",
 ] as const;
-export type Stage = (typeof STAGES)[number];
+/** `world` is the one stage of a job that only makes a story world (`worldbuild.ts`). No video has it. */
+export type Stage = (typeof STAGES)[number] | "world";
 
 export type StageState = {
   stage: Stage;
@@ -460,9 +461,12 @@ export type Job = {
    *
    * `authoring` (the default, and what every job before this field was) runs an
    * agent session. `render` skips the model entirely and only re-renders the
-   * project directory — what a caption fix needs, and it costs nothing.
+   * project directory — what a caption fix needs, and it costs nothing. `world`
+   * makes or changes a story world, and no video.
    */
-  kind?: "authoring" | "render";
+  kind?: "authoring" | "render" | "world";
+  /** The story world a `world` job saved. */
+  savedWorld?: StoryWorld;
   /** Why a `render` job was queued, for the log and the version list. */
   renderReason?: string;
   /** Record the product demos again before rendering. */

@@ -151,10 +151,11 @@ function importedFrom(projectDir: string): Set<string> {
  * Missing clips a run cannot do without. A continued run has its own version of
  * what it already imported, and a revision starts from a finished video.
  */
-export function neededClips(job: Pick<Job, "spec" | "resume" | "revisionOf" | "appliedNotes">, projectDir: string): string[] {
+export function neededClips(job: Pick<Job, "spec" | "resume" | "revisionOf" | "appliedNotes" | "kind">, projectDir: string): string[] {
   const gone = missingClips(job.spec);
   if (!gone.length || !job.resume) return gone;
-  if (job.revisionOf || job.appliedNotes?.length) return [];
+  // A world's pictures were copied into its folder at the start.
+  if (job.kind === "world" || job.revisionOf || job.appliedNotes?.length) return [];
   const have = importedFrom(projectDir);
   return gone.filter((file) => !have.has(file));
 }

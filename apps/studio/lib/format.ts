@@ -55,3 +55,15 @@ export function jobDuration(job: {
   const end = job.finishedAt ? new Date(job.finishedAt).getTime() : Date.now();
   return Number.isFinite(start) && Number.isFinite(end) ? end - start : undefined;
 }
+
+/** A character's or place's name as it is stored, made readable. */
+export const words = (name: string): string => {
+  const said = name.replace(/[_-]/g, " ");
+  return said ? said[0]!.toUpperCase() + said.slice(1) : name;
+};
+
+/** "claude-opus-5-6" as "Claude Opus 5.6". Any other id is shown as it is. */
+export const modelName = (id: string): string => {
+  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/);
+  return m ? `Claude ${m[1]![0]!.toUpperCase()}${m[1]!.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` : id;
+};

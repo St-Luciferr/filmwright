@@ -158,6 +158,8 @@ export async function runAuthoringSession(opts: {
   projectDir: string;
   prompt: string;
   abortController: AbortController;
+  /** Instead of the usual model, effort and skills. */
+  use?: { model: string; effort: Options["effort"]; skills: string[] };
   /** Stop the session when it has cost this much. */
   maxUsd?: number;
   handlers: SessionHandlers;
@@ -184,8 +186,8 @@ export async function runAuthoringSession(opts: {
 
   const options: Options = {
     cwd: projectDir,
-    model: config.model,
-    effort: config.effort,
+    model: opts.use?.model ?? config.model,
+    effort: opts.use?.effort ?? config.effort,
     abortController,
     maxBudgetUsd: opts.maxUsd ?? config.maxBudgetUsd,
     // A person at a review gate routinely takes longer than the 5-minute
@@ -197,7 +199,7 @@ export async function runAuthoringSession(opts: {
     settingSources: ["user", "project"],
     // Video skills only. Every skill listed costs tokens on every turn, and
     // most of what a person has installed is not about video (ADR-0026).
-    skills: videoSkills(),
+    skills: opts.use?.skills ?? videoSkills(),
     tools: { type: "preset", preset: "claude_code" },
     // Only the servers named here. A signed-in user's claude.ai connectors
     // (mail, issue tracker, drive) load by default, and this session runs with

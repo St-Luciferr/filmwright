@@ -121,11 +121,14 @@ export function ClipsField({
   clips,
   wanted,
   byPath,
+  pictures = false,
 }: {
   clips: ReturnType<typeof useClips>;
   wanted: boolean;
   /** Videos are used where they are on this computer. Off when the studio is hosted. */
   byPath: boolean;
+  /** Only pictures, of how something should look. */
+  pictures?: boolean;
 }) {
   const input = React.useRef<HTMLInputElement>(null);
   const [over, setOver] = React.useState(false);
@@ -134,7 +137,7 @@ export function ClipsField({
 
   return (
     <div className="space-y-2">
-      <p className="text-[13px] font-medium text-fg">Your files</p>
+      <p className="text-[13px] font-medium text-fg">{pictures ? "Pictures to go by" : "Your files"}</p>
       {items.map((item) => (
         <div key={item.key} className="flex gap-3 rounded-control border border-line bg-inset p-2.5">
           <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-overlay">
@@ -184,7 +187,7 @@ export function ClipsField({
                   onChange={(e) => clips.note(item.key, e.target.value)}
                   aria-label={`What ${item.file.name} shows`}
                   placeholder={
-                    item.kind === "image" ? "Such as: our logo, or the finished product" : item.kind === "audio" ? "Such as: background music, or my voice" : "Optional: what it shows, or how to use it"
+                    pictures ? "Such as: the shape of the head, or only the colours" : item.kind === "image" ? "Such as: our logo, or the finished product" : item.kind === "audio" ? "Such as: background music, or my voice" : "Optional: what it shows, or how to use it"
                   }
                   className="h-8 text-[13px]"
                 />
@@ -221,7 +224,7 @@ export function ClipsField({
           )}
         >
           <Upload className="size-4" />
-          {items.length ? "Add more, or drop them here" : "Add videos, photos, a logo or music, or drop them here"}
+          {items.length ? "Add more, or drop them here" : pictures ? "Add photos, sketches or drawings, or drop them here" : "Add videos, photos, a logo or music, or drop them here"}
         </button>
       )}
       <input
@@ -229,7 +232,7 @@ export function ClipsField({
         type="file"
         multiple
         hidden
-        accept={["video/*", "audio/*", ...CLIP_EXTS, ...IMAGE_EXTS, ...AUDIO_EXTS].join(",")}
+        accept={(pictures ? IMAGE_EXTS : ["video/*", "audio/*", ...CLIP_EXTS, ...IMAGE_EXTS, ...AUDIO_EXTS]).join(",")}
         aria-label="Add files"
         onChange={(e) => {
           clips.add([...(e.target.files ?? [])]);
@@ -244,6 +247,8 @@ export function ClipsField({
       <p className={cn("text-[12px] leading-relaxed", wanted ? "text-warn" : "text-subtle")}>
         {wanted
           ? "This type of video is made from your own footage. Add a video here."
+          : pictures
+            ? "Optional. It looks at them for shape, colour and character. Say below each one what to take from it."
           : byPath
             ? `Optional. Up to ${MAX_CLIPS} of your own files. They are used where they are, not copied, so leave them there until the video is made.`
             : `Optional. Up to ${MAX_CLIPS} of your own files, 2 GB each. They are copied, not changed.`}

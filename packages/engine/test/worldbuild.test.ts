@@ -1,0 +1,188 @@
+import fs from "node:fs";
+import path from "node:path";
+import { beforeEach, expect, it, vi } from "vitest";
+import type { TurnEnd } from "../src/agent";
+
+type Session = { prompt: string; use?: { model: string; skills: string[] } };
+/** What the AI does in each turn, and what it was sent. */
+let work: ((dir: string) => void)[] = [];
+const sessions: Session[] = [];
+const pushed: string[] = [];
+
+vi.mock("../src/config", () => import("./helpers/tmp-config"));
+vi.mock("../src/preflight", () => ({ missingTools: () => null }));
+vi.mock("../src/blender", async () => ({ ...(await vi.importActual<object>("../src/blender")), blenderInstalled: () => true }));
+vi.mock("../src/editor", async () => ({ ...(await vi.importActual<object>("../src/editor")), closeEditorForRun: async () => {} }));
+vi.mock("../src/agent", async () => ({
+  ...(await vi.importActual<object>("../src/agent")),
+  runAuthoringSession: async (opts: Session & { projectDir: string; input: { sent: number; push(t: string): void }; onTurnEnd(t: TurnEnd): Promise<void> }) => {
+    sessions.push(opts);
+    const push = opts.input.push.bind(opts.input);
+    opts.input.push = (t) => (pushed.push(t), push(t));
+    try {
+      for (let before = -1; work.length && opts.input.sent !== before; ) {
+        before = opts.input.sent;
+        work.shift()!(opts.projectDir);
+        await opts.onTurnEnd({ ok: true, text: "Meet them.", costUsd: 1 });
+      }
+      return { ok: true, text: "", costUsd: 1, numTurns: 1 };
+    } catch (err) {
+      return { ok: false, text: "", costUsd: 1, numTurns: 1, error: (err as Error).message };
+    }
+  },
+}));
+
+import { ROOT, config } from "../src/config";
+import { runJob } from "../src/pipeline";
+import { retryJob } from "../src/retry";
+import { claimNextJob, getJob, listJobs, requeueAnswered, writeAnswer } from "../src/store";
+import type { Job } from "../src/types";
+import { designs, listWorlds, readWorld, saveWorld } from "../src/world";
+import { createWorldBuild } from "../src/worldbuild";
+
+const put = (dir: string, file: string, body: string) => {
+  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  fs.writeFileSync(path.join(dir, file), body);
+};
+/** Change the world, and look at everything in it. */
+const design = (change: (w: any) => void, code: Record<string, string> = {}) => (dir: string) => {
+  const file = path.join(dir, "world/world.json");
+  const w = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { name: "The Bay", cast: {}, sets: {}, things: {}, gestures: {} };
+  change(w);
+  put(dir, "world/world.json", JSON.stringify(w));
+  for (const [f, body] of Object.entries(code)) put(dir, f, body);
+  for (const d of designs(readWorld(path.join(dir, "world")).world!)) put(dir, d.sheet, "png");
+};
+const bay = design((w) => {
+  w.cast.pim = { kind: "person", voice: "af_sky", look: { head: 1.1 } };
+  w.cast.otto = { kind: "person", look: {} };
+  w.sets.bay = { marks: { centre: [0, 0], left: [-1.5, 0], right: [1.5, 0] }, places: {}, bounds: [-3, -1, 3, 1], back: -8 };
+}, { "world/cast/pim.py": "def dress(p):\n    pass\n", "world/sets/bay.py": "def build(time):\n    pass\n" });
+
+const settled = async (id: string): Promise<Job> => {
+  const job = (await claimNextJob())!;
+  expect(job.id).toBe(id);
+  await runJob(job);
+  return (await getJob(id))!;
+};
+const waits = (id: string) => vi.waitFor(async () => expect((await getJob(id))?.pending).toBeTruthy(), { timeout: 5000, interval: 10 }).then(async () => (await getJob(id))!.pending!);
+const say = async (id: string, decision: "approve" | "revise", notes?: string) => {
+  const ask = await waits(id);
+  await writeAnswer(id, { id: ask.id, answeredAt: new Date().toISOString(), decision, ...(notes ? { notes } : {}) });
+  return ask;
+};
+const mine = () => listWorlds().filter((w) => !w.ready);
+
+/** How long a run holds on for an answer before it parks. */
+const patience = (ms: number) => Object.assign(config, { answerGraceMs: ms });
+
+beforeEach(() => {
+  patience(4000);
+  work = [];
+  sessions.length = pushed.length = 0;
+  for (const d of ["data/worlds", "data/jobs", "projects"]) {
+    fs.rmSync(path.join(ROOT, d), { recursive: true, force: true });
+    fs.mkdirSync(path.join(ROOT, d), { recursive: true });
+  }
+});
+
+async function build(body: object, ...turns: typeof work): Promise<Job> {
+  work = turns;
+  const job = await createWorldBuild(body);
+  const [after] = await Promise.all([settled(job.id), say(job.id, "approve")]);
+  return after;
+}
+
+it("makes a world with the world model, asks, makes the changes asked for, and saves it without a video", async () => {
+  work = [bay, design((w) => void (w.cast.pim.look.head = 1.2))];
+  const job = await createWorldBuild({ prompt: "A bay with a fox and an otter" });
+  expect(job).toMatchObject({ kind: "world", interactive: true, stages: [{ stage: "world", status: "pending" }] });
+  const run = settled(job.id);
+  const first = await say(job.id, "revise", "a bigger head");
+  expect(first).toMatchObject({ stage: "world", summary: "Meet them." });
+  expect(first.storyboard?.frames.map((f) => f.clipId)).toEqual(["cast/pim", "cast/otto", "sets/bay"]);
+  expect(mine()).toEqual([]);
+  await vi.waitFor(async () => expect((await getJob(job.id))?.pending?.id).not.toBe(first.id), { timeout: 5000, interval: 10 });
+  await say(job.id, "approve");
+  const after = await run;
+
+  expect(after).toMatchObject({ status: "succeeded", title: "The Bay", savedWorld: { name: "The Bay" }, stages: [{ stage: "world", status: "done" }] });
+  expect(after.videoPath).toBeUndefined();
+  expect(sessions[0]!.use).toMatchObject({ model: "test-world-model", skills: [] });
+  expect(sessions[0]!.prompt).toContain("A bay with a fox and an otter");
+  expect(sessions[0]!.prompt).not.toMatch(/SCRIPT\.md|hyperframes/i);
+  expect(pushed.join()).toContain("a bigger head");
+  const [saved] = mine();
+  expect(saved).toMatchObject({ id: after.savedWorld!.id, episodes: 0 });
+  expect(saved!.cast.every((c) => c.picture)).toBe(true);
+  expect(fs.existsSync(path.join(ROOT, after.projectDir, "hyperframes.json"))).toBe(false);
+});
+
+it("changes what was asked for in a saved world, whoever made it, and leaves the rest", async () => {
+  const { savedWorld } = await build({ prompt: "A bay with a fox and an otter" }, bay);
+  const home = path.join(ROOT, "data/worlds", savedWorld!.id);
+  const before = fs.readFileSync(path.join(home, "world.json"), "utf8");
+  const after = await build({ prompt: "Pim needs a red scarf and a deep voice; drop Otto", worldId: savedWorld!.id },
+    design((w) => { w.cast.pim.voice = "am_adam"; delete w.cast.otto; }, { "world/cast/pim.py": "def dress(p):\n    p.hide('ears')\n" }));
+  expect(after).toMatchObject({ status: "succeeded", title: "The Bay: changes", savedWorld });
+  expect(sessions[1]!.prompt).toContain("You are changing **The Bay**");
+  expect(mine()).toHaveLength(1);
+  expect(mine()[0]!.cast.map((c) => [c.name, Boolean(c.picture)])).toEqual([["pim", true]]);
+  expect(fs.readFileSync(path.join(home, "cast/pim.py"), "utf8")).toContain("hide");
+  const now = JSON.parse(fs.readFileSync(path.join(home, "world.json"), "utf8"));
+  expect(now.cast.pim.voice).toBe("am_adam");
+  expect(now.sets).toEqual(JSON.parse(before).sets);
+  // The build that made her first does not put the old ones back.
+  saveWorld(path.join(ROOT, (await listJobs()).at(-1)!.projectDir));
+  expect(fs.readFileSync(path.join(home, "cast/pim.py"), "utf8")).toContain("hide");
+});
+
+it("does not accept a changed world with nothing changed", async () => {
+  const { savedWorld } = await build({ prompt: "A bay with a fox and an otter" }, bay);
+  pushed.length = 0;
+  await build({ prompt: "Give Pim a deep voice", worldId: savedWorld!.id }, () => {}, design((w) => void (w.cast.pim.voice = "am_adam")));
+  expect(pushed.join()).toMatch(/Nothing in `world\/` is different/);
+});
+
+it("saves changes to the ready-made world as a new one, with its pictures", async () => {
+  const after = await build({ prompt: "A postman for the village", worldId: "village" }, design((w) => void (w.cast.postman = { kind: "person", look: {} })));
+  expect(after.savedWorld!.name).toBe("Hill village 2");
+  const [saved] = mine();
+  expect(saved!.cast.map((c) => c.name)).toContain("postman");
+  expect([...saved!.cast, ...saved!.sets].filter((d) => !d.picture)).toEqual([]);
+});
+
+it.each([["revise", 1], ["approve", 0]] as const)("goes on after an answer that came too late to wait for: %s", async (decision, more) => {
+  work = [bay, design((w) => void (w.cast.pim.look.head = 1.2))];
+  const job = await createWorldBuild({ prompt: "A bay with a fox and an otter" });
+  patience(50);
+  expect((await settled(job.id)).status).toBe("awaiting-input");
+  patience(4000);
+  await say(job.id, decision, decision === "revise" ? "a bigger head" : undefined);
+  await requeueAnswered(job.id);
+  const [after] = await Promise.all([settled(job.id), more ? say(job.id, "approve") : null]);
+  expect(after.status).toBe("succeeded");
+  expect(sessions).toHaveLength(1 + more);
+  if (more) expect(sessions[1]!.prompt).toMatch(/go on from there[\s\S]*asked for changes:\n\na bigger head/);
+  expect(mine()).toHaveLength(1);
+});
+
+it("continues one that failed as a world, and asks again before saving", async () => {
+  work = [() => { throw new Error("agent session ended"); }];
+  const job = await createWorldBuild({ prompt: "A bay with a fox and an otter" });
+  const failed = await settled(job.id);
+  expect(failed).toMatchObject({ status: "failed", failure: { resumable: true, stage: "world" } });
+  bay(path.join(ROOT, failed.projectDir));
+  const next = await retryJob(failed, "resume");
+  expect(next).toMatchObject({ kind: "world", stages: [{ stage: "world" }] });
+  const [after] = await Promise.all([settled(next.id), say(next.id, "approve")]);
+  expect(after.status).toBe("succeeded");
+  expect(sessions).toHaveLength(1);
+});
+
+it("refuses what it cannot work with", async () => {
+  await expect(createWorldBuild({})).rejects.toThrow("A prompt is required.");
+  await expect(createWorldBuild({ prompt: "x", worldId: "00000000-0000-0000-0000-000000000000" })).rejects.toThrow("no longer exists");
+  await createWorldBuild({ prompt: "A postman", worldId: "village" });
+  await expect(createWorldBuild({ prompt: "A baker", worldId: "village" })).rejects.toThrow("already being changed");
+});

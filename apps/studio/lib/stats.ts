@@ -34,14 +34,16 @@ export const needsPerson = (job: Job): boolean =>
  */
 export function summarise(jobs: Job[]): Stats {
   const generated = jobs.filter((j) => j.status !== "imported");
-  const succeeded = generated.filter((j) => j.status === "succeeded").length;
-  const failed = generated.filter((j) => j.status === "failed").length;
+  // Story worlds cost money and can need an answer, but they are not videos.
+  const videos = generated.filter((j) => j.kind !== "world");
+  const succeeded = videos.filter((j) => j.status === "succeeded").length;
+  const failed = videos.filter((j) => j.status === "failed").length;
 
   // Cancelled runs are neither a success nor a failure — counting them as
   // either misrepresents how often the platform works.
   const settled = succeeded + failed;
 
-  const durations = generated
+  const durations = videos
     .filter((j) => j.status === "succeeded")
     .map((j) => jobDuration(j))
     .filter((d): d is number => d !== undefined)

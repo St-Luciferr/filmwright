@@ -25,6 +25,8 @@ import { describeFailure } from "./failure";
 import { placeLogo, renderVideo } from "./logo";
 import { renderStamp, runCommand } from "./render";
 import { blenderInstalled } from "./blender";
+import { saveWorld } from "./world";
+import { buildWorldPrompt, isWorldBuild, lastWorldAnswer, scaffoldWorld, worldPlan, worldStages } from "./worldbuild";
 import { NO_BLENDER, finishEstimate, hasNewDesigns, isStory, placeStory } from "./story3d";
 import {
   describeExisting,
@@ -219,9 +221,9 @@ function writePronunciations(projectDir: string, kit: KitSnapshot | undefined): 
   );
 }
 
-/** Mirror filesystem-derived stage progress onto the job record. */
+/** Mirror filesystem-derived stage progress onto the job record. `checkRan` is the approval, for a world. */
 async function syncStages(job: Job, projectDir: string, checkRan: boolean) {
-  const stages = detectStages(projectDir, { checkRan });
+  const stages = isWorldBuild(job) ? worldStages(checkRan ? "done" : "active") : detectStages(projectDir, { checkRan });
   const changed =
     JSON.stringify(stages) !== JSON.stringify(job.stages);
   job.stages = stages;
@@ -473,6 +475,7 @@ function describeForGate(stage: Stage, projectDir: string): string {
       : `Ready to render: ${frames} frames, ${runtime.toFixed(1)}s. ` +
         "The stills below are the timeline as it stands — approve to render it.";
   }
+  if (stage === "world") return "Here are the characters and places. They are saved when you approve.";
   return `Review ${stage} before continuing.`;
 }
 
@@ -622,7 +625,7 @@ export function createStageDriver(opts: {
     summary: string,
   ): Promise<boolean> => {
     const stage = contract.look ? "look" : contract.world ? "world" : GATE_FOR[contract.stage];
-    if (!stage || !interactive || (contract.world && !hasNewDesigns(projectDir))) return true;
+    if (!stage || !interactive || (contract.world && !isWorldBuild(job) && !hasNewDesigns(projectDir))) return true;
     let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir);
     // The person signing off the render sees what the engine noticed but did
     // not fail on: off-palette colours, long holds after the narration ends.
@@ -669,17 +672,19 @@ export function createStageDriver(opts: {
       return true;
     }
     markEditsReported(projectDir);
-    send(
-      `The person reviewed ${contract.look ? "the look, from the frames built so far," : contract.world ? "the characters and places" : contract.stage} and asked for changes:\n\n` +
-        `${outcome.notes ?? "(no detail given)"}${edited}\n\n` +
-        (contract.look
-          ? "Write what applies to every frame into `frame.md`, creating it if there is none, so the rest are built to it. " +
-            "Then change only these frames, through fresh workers; a character changes in `assets/rig/cast.js`, if there is one, and its sheet. "
-          : contract.world ? "Change the designs in `world/`, draw them again and look at the pictures. " : "") +
-        "Apply them and reply when done. Do not move on to any later stage.",
-    );
+    send(changesAsked(contract, outcome.notes, edited));
     return false;
   };
+
+  /** Put what a person asked for at a gate to the agent. */
+  const changesAsked = (contract: StageContract, notes: string | undefined, edited = ""): string =>
+    `The person reviewed ${contract.look ? "the look, from the frames built so far," : contract.world ? "the characters and places" : contract.stage} and asked for changes:\n\n` +
+      `${notes ?? "(no detail given)"}${edited}\n\n` +
+      (contract.look
+        ? "Write what applies to every frame into `frame.md`, creating it if there is none, so the rest are built to it. " +
+          "Then change only these frames, through fresh workers; a character changes in `assets/rig/cast.js`, if there is one, and its sheet. "
+        : contract.world ? "Change the designs in `world/`, draw them again and look at the pictures. " : "") +
+      "Apply them and reply when done. Do not move on to any later stage.";
 
   /**
    * Run every engine-performed stage sitting at the head of the plan, stopping
@@ -750,6 +755,16 @@ export function createStageDriver(opts: {
             return { opening: opening.join("\n\n"), complete: false };
           }
         }
+        // Drawn, but only the person can say it is done.
+        if (contract.world && isWorldBuild(job)) {
+          onStage(contract.stage);
+          const said = lastWorldAnswer(job);
+          if (said?.decision === "revise") send(`${changesAsked(contract, said.notes)} If they are made already, only check them.`);
+          if (said?.decision === "revise" || (said?.decision !== "approve" && !(await gate(contract, "")))) {
+            started = true;
+            return { opening: opening.join("\n\n"), complete: false };
+          }
+        }
         log(`Stage "${contract.stage}" is already satisfied — skipping.`);
         onStageDone(contract.stage);
         index++;
@@ -810,6 +825,8 @@ export async function runJob(job: Job): Promise<void> {
   // A render-only job shares the queue, the events and the cancel marker, but
   // none of the authoring machinery below it.
   if (job.kind === "render") return runRenderJob(job);
+  /** It ends with a saved world, not a video. */
+  const building = isWorldBuild(job);
 
   const abort = new AbortController();
   const log = (message: string) =>
@@ -873,8 +890,8 @@ export async function runJob(job: Job): Promise<void> {
     await appendEvent(job.id, {
       kind: "log",
       message:
-        `Starting "${job.slug}" — ${job.spec.workflow}, ${job.spec.aspect}, ` +
-        formatLength(job.spec.seconds) +
+        `Starting "${job.slug}" — ` +
+        (building ? `a story world, with ${config.worldModel}` : `${job.spec.workflow}, ${job.spec.aspect}, ${formatLength(job.spec.seconds)}`) +
         (job.attempt > 1 ? ` (attempt ${job.attempt})` : ""),
     });
 
@@ -975,7 +992,7 @@ export async function runJob(job: Job): Promise<void> {
       }
     } else {
       try {
-        projectDir = await scaffold(job, log, abort.signal);
+        projectDir = building ? await scaffoldWorld(job) : await scaffold(job, log, abort.signal);
       } catch (err) {
         // Only a genuine scaffold problem — a cancel or timeout that aborted
         // the CLI mid-run keeps whichever kind set the abort.
@@ -984,6 +1001,7 @@ export async function runJob(job: Job): Promise<void> {
       }
     }
     await updateJob(job.id, (j) => {
+      j.slug = job.slug;
       j.projectDir = rel(projectDir);
     });
     // The length may have been settled while this run was parked, or changed for
@@ -1035,7 +1053,7 @@ export async function runJob(job: Job): Promise<void> {
         steerCursor = nextByte;
         for (const note of notes) {
           void appendEvent(job.id, { kind: "steer", message: note });
-          input.push(`A note from the person commissioning this video:\n\n${note}`);
+          input.push(`A note from the person ${building ? "you are making this for" : "commissioning this video"}:\n\n${note}`);
         }
       });
     }, 2000);
@@ -1050,7 +1068,7 @@ export async function runJob(job: Job): Promise<void> {
     const revising = Boolean(job.appliedNotes?.length);
     const driver = createStageDriver({
       job,
-      plan: revising ? revisionPlan(job) : undefined,
+      plan: building ? worldPlan() : revising ? revisionPlan(job) : undefined,
       projectDir,
       input,
       interactive,
@@ -1061,7 +1079,7 @@ export async function runJob(job: Job): Promise<void> {
         activeStage = stage;
       },
       onStageDone: (stage) => {
-        if (stage === "check") checkRan = true;
+        if (stage === "check" || stage === "world") checkRan = true;
         if (stage === "script" && !job.title) {
           const title = readTitle(projectDir, job.slug);
           if (title) {
@@ -1141,7 +1159,7 @@ export async function runJob(job: Job): Promise<void> {
       }
       const until = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       const when = known ? `It carries on by itself at ${until}.` : `It tries again at ${until}.`;
-      note(`Your Claude plan reached its usage limit, so this video is paused. ${when} Nothing is lost.`);
+      note(`Your Claude plan reached its usage limit, so ${building ? "this" : "this video"} is paused. ${when} Nothing is lost.`);
       notify({ title: `${titleOf(job)} is paused`, body: `Your Claude plan reached its usage limit. ${when}` });
       clock?.pause();
       await setWaiting({ for: "limit", until: new Date(at).toISOString() });
@@ -1173,8 +1191,9 @@ export async function runJob(job: Job): Promise<void> {
           projectDir,
           // What it spent before it parked counts towards the same limit.
           maxUsd: Math.max(0.05, maxUsd - spentBefore.usd),
+          ...(building ? { use: { model: config.worldModel, effort: config.worldEffort, skills: [] } } : {}),
           prompt: [
-            buildAgentPrompt(
+            building ? buildWorldPrompt(job, projectDir, describeDecisions(job)) : buildAgentPrompt(
               job.spec,
               job.slug,
               existing,
@@ -1240,6 +1259,25 @@ export async function runJob(job: Job): Promise<void> {
         (breakdown ? `. By stage: ${breakdown}` : ""),
       data: { costUsd: totalCost, numTurns: session.numTurns, stageCosts },
     });
+    if (building) {
+      if (!driver.done) {
+        failureKind ??= "agent";
+        throw new Error(session.error ?? "The session ended before the designs were approved.");
+      }
+      const saved = saveWorld(projectDir, { edit: true });
+      if (!saved) throw new Error("The designs could not be saved: `world/` has a problem.");
+      await syncStages(job, projectDir, true);
+      await updateJob(job.id, (j) => {
+        j.status = "succeeded";
+        j.finishedAt = new Date().toISOString();
+        j.savedWorld = saved;
+        if (job.spec.world?.id !== saved.id) j.title = saved.name;
+        j.error = undefined;
+        j.failure = undefined;
+      });
+      note(`${saved.name} is saved in Story worlds.`);
+      return;
+    }
     // The plan renders as its last stage, so normally there is nothing to do
     // here. The mp4 that was already on disk does not count: a resumed run
     // whose session dies without rendering would otherwise find the previous

@@ -31,6 +31,8 @@ const time = (j: Job) => j.finishedAt ?? j.startedAt ?? j.createdAt;
 export function groupByProject(jobs: Job[]): Project[] {
   const byDir = new Map<string, Job[]>();
   for (const job of jobs) {
+    // It made a story world, which has a page of its own.
+    if (job.kind === "world") continue;
     const key = job.projectDir || job.id;
     const list = byDir.get(key);
     if (list) list.push(job);

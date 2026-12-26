@@ -45,7 +45,7 @@ export default async function Home() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-warn">
               <TriangleAlert className="size-4" />
-              {needsYou.length === 1 ? "A video is waiting for you" : `${needsYou.length} videos are waiting for you`}
+              {needsYou.length > 1 ? `${needsYou.length} are waiting for you` : needsYou[0]!.kind === "world" ? "A story world is waiting for you" : "A video is waiting for you"}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">

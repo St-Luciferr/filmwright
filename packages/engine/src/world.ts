@@ -269,10 +269,22 @@ export function placeWorld(dir: string, spec: Pick<Job["spec"], "world">): void 
   }
   // Somebody has looked at these already, so they need not be drawn again.
   if (fs.existsSync(path.join(from, "pictures"))) fs.cpSync(path.join(from, "pictures"), path.join(dir, SHEETS), { recursive: true });
-  save(path.join(dir, LINK), { id, given: designs(readWorld(to).world!).map((d) => `${d.key} ${d.print}`) });
+  const world = readWorld(to).world!;
+  save(path.join(dir, LINK), {
+    id,
+    given: designs(world).map((d) => `${d.key} ${d.print}`),
+    was: { name: world.name, about: world.about, entries: Object.fromEntries(designs(world).map((d) => [d.key, entryMark(world, d)])) },
+  } satisfies Link);
 }
 
-type Link = { id: string; given?: string[] };
+type Link = {
+  id: string;
+  /** The designs it was given, as they looked. */
+  given?: string[];
+  /** The same, with what does not show in a picture: names, descriptions, voices. */
+  was?: { name: string; about?: string; entries: Record<string, string> };
+};
+const entryMark = (world: World, d: Design) => mark(world[d.kind][d.name]);
 const link = (dir: string) => json<Link>(path.join(dir, LINK));
 
 /** What this project added to, or changed in, the world it was given. */
@@ -281,13 +293,29 @@ export function ownDesigns(dir: string, world: World): Design[] {
   return designs(world).filter((d) => !given.has(`${d.key} ${d.print}`));
 }
 
+/** Everything in this project's world that is not as it was given: for a job that is there to change it. */
+export function changedDesigns(dir: string): { set: Design[]; gone: string[]; named: boolean; any: boolean } {
+  const { world } = readWorld(path.join(dir, WORLD_DIR));
+  if (!world) return { set: [], gone: [], named: false, any: false };
+  const was = link(dir)?.was;
+  const own = new Set(ownDesigns(dir, world).map((d) => d.key));
+  const every = designs(world);
+  const set = every.filter((d) => own.has(d.key) || (was && was.entries[d.key] !== entryMark(world, d)));
+  const gone = Object.keys(was?.entries ?? {}).filter((key) => !every.some((d) => d.key === key));
+  const named = was !== undefined && was.name !== world.name;
+  return { set, gone, named, any: set.length + gone.length > 0 || named || (was !== undefined && was.about !== world.about) };
+}
+
 /**
  * Keep this project's designs for the next episode.
  *
  * A design belongs to the video that made it, and only that video changes it:
  * a costume for one episode must not become what everybody wears from then on.
+ *
+ * With `edit`, changing the world is what the person asked for: whatever is
+ * different is saved, whoever made it, and it does not count as an episode.
  */
-export function saveWorld(dir: string): StoryWorld | null {
+export function saveWorld(dir: string, { edit = false } = {}): StoryWorld | null {
   const from = path.join(dir, WORLD_DIR);
   const { world } = readWorld(from);
   if (!world) return null;
@@ -295,18 +323,21 @@ export function saveWorld(dir: string): StoryWorld | null {
   const was = link(dir);
   const mine = ownDesigns(dir, world);
   const base = was && was.id !== VILLAGE_WORLD.id ? readMeta(was.id) : null;
-  if (!base && was?.id === VILLAGE_WORLD.id && !mine.length) return VILLAGE_WORLD;
+  const changes = edit && base ? changedDesigns(dir) : null;
+  if (!edit && !base && was?.id === VILLAGE_WORLD.id && !mine.length) return VILLAGE_WORLD;
   const now = new Date().toISOString();
   const id = base?.id ?? randomUUID();
   const names = new Set(all().filter((m) => m.id !== id).map((m) => m.name).concat(VILLAGE_WORLD.name));
-  let name = base?.name ?? world.name.trim();
-  for (let n = 2; !base && names.has(name); n++) name = `${world.name.trim()} ${n}`;
-  const meta: Meta = base ?? { id, name, createdAt: now, updatedAt: now, by: {}, episodes: [] };
+  const naming = !base || changes?.named;
+  let name = naming ? world.name.trim() : base.name;
+  for (let n = 2; naming && names.has(name); n++) name = `${world.name.trim()} ${n}`;
+  const meta: Meta = base ? { ...base, name } : { id, name, createdAt: now, updatedAt: now, by: {}, episodes: [] };
   const to = home(id);
   const kept = json<World>(path.join(to, "world.json")) ?? ({ name, about: world.about, cast: {}, sets: {}, things: {}, gestures: {} } as unknown as World);
-  for (const d of designs(world)) {
+  if (changes) kept.about = world.about;
+  for (const d of changes?.set ?? designs(world)) {
     const owner = meta.by[d.key];
-    if (owner !== undefined && owner !== slug) continue;
+    if (!edit && owner !== undefined && owner !== slug) continue;
     meta.by[d.key] = slug;
     (kept[d.kind] as Record<string, unknown>)[d.name] = world[d.kind][d.name];
     const py = path.join(to, d.kind, `${d.name}.py`);
@@ -317,19 +348,21 @@ export function saveWorld(dir: string): StoryWorld | null {
     } else fs.rmSync(py, { force: true });
     const pictures = path.join(to, "pictures");
     fs.mkdirSync(pictures, { recursive: true });
-    const old = new RegExp(`^${d.kind}-${d.name}-[0-9a-f]{16}\\.png$`);
-    for (const f of fs.readdirSync(pictures)) if (old.test(f) && f !== path.basename(d.sheet)) fs.rmSync(path.join(pictures, f));
-    if (fs.existsSync(path.join(dir, d.sheet))) fs.copyFileSync(path.join(dir, d.sheet), path.join(pictures, path.basename(d.sheet)));
+    const old = new RegExp(`^${d.kind}-${d.name}-[0-9a-f]{16}\\.(png|jpg)$`);
+    // The ready-made world's pictures are JPEGs.
+    const seen = [d.sheet, d.sheet.replace(/png$/, "jpg")].find((f) => fs.existsSync(path.join(dir, f)));
+    for (const f of fs.readdirSync(pictures)) if (old.test(f) && path.parse(f).name !== path.parse(d.sheet).name) fs.rmSync(path.join(pictures, f));
+    if (seen) fs.copyFileSync(path.join(dir, seen), path.join(pictures, path.basename(seen)));
   }
   // Something its maker took out again.
   for (const [key, owner] of Object.entries(meta.by)) {
     const [kind, name] = key.split("/") as [Kind, string];
-    if (owner !== slug || world[kind][name]) continue;
+    if (world[kind][name] || (changes ? !changes.gone.includes(key) : owner !== slug)) continue;
     delete meta.by[key];
     delete (kept[kind] as Record<string, unknown>)[name];
     fs.rmSync(path.join(to, kind, `${name}.py`), { force: true });
   }
-  if (!meta.episodes.includes(slug)) meta.episodes.push(slug);
+  if (!edit && !meta.episodes.includes(slug)) meta.episodes.push(slug);
   save(path.join(to, "world.json"), kept);
   save(path.join(to, "meta.json"), { ...meta, updatedAt: now });
   if (was?.id !== id) save(path.join(dir, LINK), { ...was, id });

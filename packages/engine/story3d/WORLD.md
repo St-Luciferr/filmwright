@@ -84,8 +84,30 @@ def move(p, t, pose):
   - `p.hips`: the same origin, without the lean. For tails, belts and skirts.
   - `p.hand("left")`, `p.foot("right")`: the hand's fingers point along -z.
 - `p.hide(...)`: `hair` `ears` `nose` `brows` `clothes` `sleeves` `bangles` `arms` `legs` `shoes` `hands` `neck`. Keep the hands and the eyes.
+- `from person import RX, RY, RZ, front`: the size of the head, and `front(x, z)`, how far forward the face is there.
 - Materials to share: `p.skin` `p.cloth` `p.trim` `p.hair`.
 - `move(p, t, pose)` is optional and runs for every drawing: a tail, an antenna. `t` is in seconds. Set, never add to, what you move.
+
+### A real animal, or anybody real things are the model for
+
+A round head with ears and a nose stuck on looks like a person in a mask. What makes an animal read at once is the **shape of its head**.
+
+1. **Look at photographs before you write code**: the person's own if there are any, or a few from Wikimedia Commons, saved in `reference/`.
+   From the front, the side and three-quarters. Write down what you see: where the head is widest and how it narrows; how long, wide and
+   blunt the muzzle is beside the head; the shape of the nose; where the ears sit; where each marking starts, bends and ends. They are only
+   to look at: never copy a picture, or a character somebody else made.
+2. **Shape the head itself.** Hide the round one, `next(o for o in p.head.children if o.name.startswith("skull")).hide_render = True`, and draw your
+   own: a `ball` of `(RX, RY, RZ)` whose `shape` gives it the right width at each height. Round the eyes, x to 0.18 and z from -0.07 to 0.10, its
+   front stays at `front(x, z)`, or the eyes and lids no longer fit.
+3. **The muzzle is one `mesh`**: rings of points from inside the forehead and cheeks to the tip, each with its own height and width, so that it
+   grows out of the face. It ends above the mouth. The nose sits on its end, the right shape and size, with nostrils.
+4. **The mouth goes out with the jaw.** Bring the head forward below the muzzle by up to 0.06, and the mouth by the same:
+   `for o in (p.mouth, p.teeth, p.tongue, p.lip.o): o.location.y = -0.05`.
+5. **Markings are painted, not stuck on**: `o.data.color_attributes.new("coat", "FLOAT_COLOR", "POINT")`, a colour for each point from where it is, and
+   a material that reads it with a `ShaderNodeAttribute`. Head and muzzle get the same rule, so a stripe runs on from one to the other.
+   Use 150 or more `seg`, or the edges are ragged.
+
+Then put your sheet beside the photographs. The big eyes are the style; everything else should be that animal and no other.
 
 ## Places: `sets`
 
@@ -142,9 +164,10 @@ file stands alone: it cannot import another of yours, read files, or use `random
 
 ## Looking at the sheets
 
-A character: front, side, back, happy, then two close-ups. A place: from the front, from both sides, at night with its `events` over. Ask:
+A character: front, side, back, happy, then close up: laughing from the front, cross and turned aside. A place: from the front, from both sides, at night with its `events` over. Ask:
 
 - Is anything floating, sunk into something, or cutting through the face, the arms or the clothes? From the back too?
+- Would somebody name the creature from its head alone, from the front and from the side?
 - Is the mouth clear in the close-ups? Do both eyes show, and when they are closed in a laugh?
 - Do the people stand out from what is behind them, by day and at night? Does the edge of the world show?
 - Beside each other, do the sheets look like one place?

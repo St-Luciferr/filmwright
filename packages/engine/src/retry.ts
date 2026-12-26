@@ -198,6 +198,9 @@ async function queueRetry(parent: Job, mode: RetryMode, changes: unknown): Promi
   if (parent.kind === "render" && changes !== undefined) {
     throw new RetryRefused("A re-render has no settings to change — it renders the project as it is.");
   }
+  if (parent.kind === "world" && changes !== undefined) {
+    throw new RetryRefused("A story world has no video settings to change.");
+  }
   let spec = parent.spec;
   let changed: string[] = [];
   try {
@@ -224,7 +227,7 @@ async function queueRetry(parent: Job, mode: RetryMode, changes: unknown): Promi
     projectDir: resume
       ? parent.projectDir
       : path.relative(ROOT, path.join(PROJECTS_DIR, slug)),
-    stages: emptyStages(),
+    stages: parent.kind === "world" ? [{ stage: "world", status: "pending" }] : emptyStages(),
     interactive:
       spec.interactive !== parent.spec.interactive
         ? spec.interactive

@@ -10,6 +10,17 @@ import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/ui/toast";
 
+const SectionContext = React.createContext<(title: string | null) => void>(() => {});
+
+/** Name the topbar from a page whose route does not say what it shows. Null leaves it to the route. */
+export function useSection(title: string | null) {
+  const set = React.useContext(SectionContext);
+  React.useLayoutEffect(() => {
+    set(title);
+    return () => set(null);
+  }, [set, title]);
+}
+
 /** The page title in the topbar, derived from the route rather than passed down. */
 function useSectionTitle() {
   const pathname = usePathname();
@@ -22,13 +33,16 @@ function useSectionTitle() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileNav, setMobileNav] = React.useState(false);
   const pathname = usePathname();
-  const title = useSectionTitle();
+  const [section, setSection] = React.useState<string | null>(null);
+  const byRoute = useSectionTitle();
+  const title = section ?? byRoute;
 
   // Route changes must close the drawer, or navigating from it leaves the
   // overlay covering the page you just asked for.
   React.useEffect(() => setMobileNav(false), [pathname]);
 
   return (
+    <SectionContext.Provider value={setSection}>
     <TooltipProvider delayDuration={200}>
       <ToastProvider>
         <div className="flex min-h-screen">
@@ -106,5 +120,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </ToastProvider>
     </TooltipProvider>
+    </SectionContext.Provider>
   );
 }

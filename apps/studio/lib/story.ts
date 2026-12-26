@@ -19,11 +19,13 @@ const DONE: Partial<Record<Stage, string>> = {
   frames: "Scenes made",
   check: "Quality check passed",
   render: "Video rendered",
+  world: "Characters and places approved",
 };
 
 const REVIEW: Record<string, string> = {
   script: "the script",
   storyboard: "the storyboard",
+  world: "the characters and places",
   look: "the look",
   "pre-render": "the scenes, before the final video",
 };

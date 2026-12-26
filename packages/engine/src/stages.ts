@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readTimeline, isFrame } from "./timeline";
-import { STAGES, type Stage, type StageState } from "./types";
+import { STAGES, type StageState } from "./types";
 
 const exists = (p: string) => fs.existsSync(p);
 
@@ -106,7 +106,7 @@ export function detectStages(
 
   const rendered = findRender(projectDir);
 
-  const done: Record<Stage, { done: boolean; detail?: string }> = {
+  const done: Record<(typeof STAGES)[number], { done: boolean; detail?: string }> = {
     scaffold: { done: exists(path.join(projectDir, "hyperframes.json")) },
     brief: { done: exists(path.join(projectDir, "BRIEF.md")) },
     script: { done: exists(path.join(projectDir, "SCRIPT.md")) },

@@ -398,6 +398,12 @@ Videos already made with it keep their copy.
 
 ## Story worlds
 
+### `POST /api/worlds`
+
+Design a world without a video, or change one: `{ "prompt": "…", "worldId"?, "clips"?: [{ id, note? }], "maxUsd"? }`. Without
+`worldId` it is a new one. `clips` may only be pictures. → `201` with a `Job` whose `kind` is `world`. It asks for approval like any
+other, and then has `savedWorld`. `400` if that world no longer exists, or is being changed already.
+
 ### `PATCH /api/worlds/{id}` · `DELETE /api/worlds/{id}`
 
 Rename a story world with `{ "name": "…" }`, or delete it. Videos set in it keep their own copy.

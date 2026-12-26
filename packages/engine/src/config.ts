@@ -82,6 +82,14 @@ export const config = {
   /** Reasoning effort for the orchestrator session. */
   effort: effort("FILMWRIGHT_EFFORT", "high"),
   /**
+   * Model and effort for making a story world by itself (`worldbuild.ts`).
+   *
+   * Not `model`: somebody who picks a cheaper one for videos would get worse
+   * characters, and every later episode shows them.
+   */
+  worldModel: process.env.FILMWRIGHT_WORLD_MODEL ?? "claude-opus-5-6",
+  worldEffort: effort("FILMWRIGHT_WORLD_EFFORT", "high"),
+  /**
    * Model and effort for the per-frame workers (ADR-0016).
    *
    * Frame authoring is the most expensive stage and the most mechanical: each

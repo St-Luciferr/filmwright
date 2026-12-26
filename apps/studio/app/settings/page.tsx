@@ -56,6 +56,7 @@ export default async function SettingsPage() {
         <CardContent className="pt-0">
           <Row label="Model" value={config.model} env="FILMWRIGHT_MODEL" />
           <Row label="Reasoning effort" value={config.effort} env="FILMWRIGHT_EFFORT" />
+          <Row label="Model for story worlds" value={config.worldModel} env="FILMWRIGHT_WORLD_MODEL" note="Characters and places built on the Story worlds page." />
           <Row
             label="Budget ceiling"
             value={`$${config.maxBudgetUsd}`}

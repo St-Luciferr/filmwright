@@ -1,23 +1,21 @@
 "use client";
 
 import type { SavedWorld } from "@filmwright/engine";
-import { Clapperboard, Pencil, Trash2 } from "lucide-react";
+import type { Job } from "@filmwright/engine/types";
+import { Clapperboard, Paintbrush, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { JobRow } from "@/components/app/job-row";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-
-const words = (name: string) => {
-  const said = name.replace(/[_-]/g, " ");
-  return said[0]!.toUpperCase() + said.slice(1);
-};
+import { words } from "@/lib/format";
 
 /** The characters and places of 3D stories, kept from one episode to the next. */
-export function WorldsView({ initial, hasBlender }: { initial: SavedWorld[]; hasBlender: boolean }) {
+export function WorldsView({ initial, builds, hasBlender }: { initial: SavedWorld[]; builds: Job[]; hasBlender: boolean }) {
   const toast = useToast();
   const [worlds, setWorlds] = React.useState(initial);
   const [removing, setRemoving] = React.useState<SavedWorld | null>(null);
@@ -48,10 +46,26 @@ export function WorldsView({ initial, hasBlender }: { initial: SavedWorld[]; has
 
   return (
     <div className="space-y-4">
-      <p className="max-w-2xl text-[13px] leading-relaxed text-muted">
-        The characters and places of your 3D stories. A new story’s are saved here once you approve its shots, so the
-        next episode has the same ones.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-2xl text-[13px] leading-relaxed text-muted">
+          The characters and places of your 3D stories. Build them here by themselves, or let a new story make its own:
+          those are saved once you approve its shots, so the next episode has the same ones.
+        </p>
+        {hasBlender && (
+          <Button asChild variant="primary" size="sm">
+            <Link href="/worlds/build"><Plus />Build a world</Link>
+          </Button>
+        )}
+      </div>
+
+      {builds.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle>Being designed</CardTitle></CardHeader>
+          <CardContent className="pt-0">
+            <div className="-mx-1.5">{builds.map((job) => <JobRow key={job.id} job={job} />)}</div>
+          </CardContent>
+        </Card>
+      )}
 
       {worlds.map((world) => (
         <Card key={world.id}>
@@ -78,12 +92,12 @@ export function WorldsView({ initial, hasBlender }: { initial: SavedWorld[]; has
               <CardTitle>{world.name}</CardTitle>
             )}
             <p className="mt-0.5 text-[12px] text-subtle">
-              {world.ready ? "Ready-made" : `${world.episodes} ${world.episodes === 1 ? "video" : "videos"}`}
+              {world.ready ? "Ready-made" : !world.episodes ? "No videos yet" : `${world.episodes} ${world.episodes === 1 ? "video" : "videos"}`}
             </p>
           </CardHeader>
           <CardContent className="space-y-4 pt-0">
             {world.about && <p className="max-w-2xl text-[13px] leading-relaxed text-muted">{world.about}</p>}
-            {([["Characters", world.cast], ["Places", world.sets]] as const).map(([title, list]) => (
+            {([["Characters", "cast", world.cast], ["Places", "sets", world.sets]] as const).map(([title, kind, list]) => (
               <section key={title}>
                 <h3 className="mb-2 text-[12px] font-medium text-subtle">{title}</h3>
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -102,7 +116,14 @@ export function WorldsView({ initial, hasBlender }: { initial: SavedWorld[]; has
                             <img src={src} alt={`${words(d.name)}, from several sides`} loading="lazy" className="block w-full" />
                           </button>
                         )}
-                        <p className="mt-1.5 text-[13px] text-fg">{words(d.name)}</p>
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <p className="truncate text-[13px] text-fg">{words(d.name)}</p>
+                          {hasBlender && (
+                            <Link href={`/worlds/build?world=${world.id}&design=${kind}/${d.name}`} aria-label={`Change ${words(d.name)}`} className="shrink-0 text-[12px] text-subtle hover:text-fg hover:underline">
+                              Change
+                            </Link>
+                          )}
+                        </div>
                         {d.about && <p className="line-clamp-3 text-[12px] leading-relaxed text-subtle">{d.about}</p>}
                       </li>
                     );
@@ -114,12 +135,20 @@ export function WorldsView({ initial, hasBlender }: { initial: SavedWorld[]; has
               <p className="text-[12px] text-subtle">Also: {[...world.things, ...world.gestures].map((n) => n.replace(/[_-]/g, " ")).join(", ")}</p>
             )}
             {hasBlender && (
-              <Button asChild size="sm" variant="secondary">
-                <Link href={`/new?world=${world.id}`}>
-                  <Clapperboard />
-                  New story here
-                </Link>
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm" variant="secondary">
+                  <Link href={`/new?world=${world.id}`}>
+                    <Clapperboard />
+                    New story here
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <Link href={`/worlds/build?world=${world.id}`}>
+                    <Paintbrush />
+                    Change or add to it
+                  </Link>
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>

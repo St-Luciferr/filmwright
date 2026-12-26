@@ -851,4 +851,4 @@ export function firstUnsatisfied(
 }
 
 /** Order of a stage within the full stage list, for comparisons. */
-export const stageIndex = (stage: Stage): number => STAGES.indexOf(stage);
+export const stageIndex = (stage: Stage): number => (STAGES as readonly Stage[]).indexOf(stage);

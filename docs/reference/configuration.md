@@ -23,6 +23,8 @@ overrides for one run. Values are parsed in `packages/engine/src/config.ts`.
 |---|---|---|
 | `FILMWRIGHT_MODEL` | `claude-opus-5-6` | Model that orchestrates the run: script, storyboard, media, dispatch, fixes. |
 | `FILMWRIGHT_EFFORT` | `high` | `low` · `medium` · `high` · `xhigh` · `max`. Controls reasoning depth and spend for the orchestrator. |
+| `FILMWRIGHT_WORLD_MODEL` | `claude-opus-5-6` | Model that builds and changes story worlds from the Story worlds page ([ADR-0031](../adr/0031-worlds-without-a-video.md)). `FILMWRIGHT_MODEL` does not affect it. |
+| `FILMWRIGHT_WORLD_EFFORT` | `high` | Its reasoning effort. |
 | `FILMWRIGHT_WORKER_MODEL` | `claude-sonnet-5-6` | Model each frame worker authors with ([ADR-0016](../adr/0016-engine-defined-frame-workers.md)). A hypothesis to compare against `claude-opus-5-6` on the same briefs. |
 | `FILMWRIGHT_WORKER_EFFORT` | `medium` | Effort for one frame worker. |
 | `FILMWRIGHT_WORKER_CONCURRENCY` | `8` | How many frame workers run at once. Lower it if you hit rate limits. Passed to the SDK as `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`; spawn depth is fixed at 1. |

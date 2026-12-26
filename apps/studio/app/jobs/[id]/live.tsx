@@ -31,6 +31,7 @@ import { RunStopped } from "@/components/app/retry";
 import { Ago } from "@/components/app/ago";
 import { STAGE_LABEL, StatusBadge, activeStage, pausedFor, queuedText, scheduled, stageDetail, stageProgress } from "@/components/app/status";
 import { Badge } from "@/components/ui/badge";
+import { useSection } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/feedback";
@@ -200,9 +201,9 @@ export function JobLive({
         method: "DELETE",
         fallback: "Could not delete this run.",
       });
-      toast.push("success", "Version deleted", "The video's files were left on disk.");
+      toast.push("success", job.kind === "world" ? "Deleted" : "Version deleted", "Its files were left on disk.");
       setConfirmDelete(false);
-      router.push("/library");
+      router.push(job.kind === "world" ? "/worlds" : "/library");
       router.refresh();
     } catch (err) {
       toast.push(
@@ -214,6 +215,10 @@ export function JobLive({
     }
   }
 
+  /** It made characters and places, so nothing about a video applies. */
+  const building = job.kind === "world";
+  useSection(building ? "Story world" : null);
+  const home = building ? "/worlds" : "/library";
   const finished = job.status === "succeeded" || job.status === "imported";
   const framesDone = job.stages.some((s) => s.stage === "frames" && s.status === "done");
   // A settled run that authored a composition can be edited by hand. Re-renders
@@ -226,8 +231,8 @@ export function JobLive({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button asChild variant="ghost" size="icon" aria-label="Back to library">
-          <Link href="/library">
+        <Button asChild variant="ghost" size="icon" aria-label={building ? "Back to story worlds" : "Back to library"}>
+          <Link href={home}>
             <ArrowLeft />
           </Link>
         </Button>
@@ -257,7 +262,7 @@ export function JobLive({
               </Button>
             </MenuTrigger>
             <MenuContent>
-              {Object.entries(DOCUMENTS).map(([file, label]) => (
+              {!building && Object.entries(DOCUMENTS).map(([file, label]) => (
                 <MenuItem
                   key={file}
                   onSelect={(e) => {
@@ -268,7 +273,7 @@ export function JobLive({
                   Read the {label.toLowerCase()}
                 </MenuItem>
               ))}
-              <MenuSeparator />
+              {!building && <MenuSeparator />}
               {framesDone && (
                 <MenuItem onSelect={() => router.push(`/new?from=${job.id}&follow=1`)}>
                   <Link2 />
@@ -290,13 +295,17 @@ export function JobLive({
               {finished && job.spec.demo && (
                 <MenuItem onSelect={() => void rerecord()}>Record the demo again…</MenuItem>
               )}
-              <MenuItem onSelect={() => router.push(`/new?from=${job.id}`)}>
-                New video, same settings…
-              </MenuItem>
-              <MenuItem onSelect={() => router.push(`/kits?from=${job.id}`)}>
-                Save as a brand kit…
-              </MenuItem>
-              <MenuSeparator />
+              {!building && (
+                <>
+                  <MenuItem onSelect={() => router.push(`/new?from=${job.id}`)}>
+                    New video, same settings…
+                  </MenuItem>
+                  <MenuItem onSelect={() => router.push(`/kits?from=${job.id}`)}>
+                    Save as a brand kit…
+                  </MenuItem>
+                  <MenuSeparator />
+                </>
+              )}
               <MenuItem
                 onSelect={() => {
                   void navigator.clipboard?.writeText(job.projectDir);
@@ -315,7 +324,7 @@ export function JobLive({
                 }}
               >
                 <Trash2 />
-                {held ? "Stop it before deleting" : "Delete this version…"}
+                {held ? "Stop it before deleting" : building ? "Delete this run…" : "Delete this version…"}
               </MenuItem>
             </MenuContent>
           </Menu>
@@ -343,24 +352,23 @@ export function JobLive({
           <span className="hidden" />
         </DialogTrigger>
         <DialogContent
-          title={`Delete version ${job.version ?? 1} of ${titleOf(job)}?`}
-          description="Removes this version from the library, with its story."
+          title={building ? `Delete this run of ${titleOf(job)}?` : `Delete version ${job.version ?? 1} of ${titleOf(job)}?`}
+          description={building ? "Removes the record of how it was designed. A world that was saved stays in Story worlds." : "Removes this version from the library, with its story."}
         >
           <div className="space-y-3 p-5">
             <p className="text-[13px] leading-relaxed text-muted">
-              The video&apos;s files stay in{" "}
+              {building ? "Its" : "The video’s"} files stay in{" "}
               <code className="rounded bg-overlay px-1.5 py-0.5 font-mono text-[11px]">
                 {job.projectDir}
               </code>
-              , so other versions keep working. To remove the files as well,
-              delete the whole video from the library.
+{building ? "." : ", so other versions keep working. To remove the files as well, delete the whole video from the library."}
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
                 Cancel
               </Button>
               <Button variant="danger" loading={deleting} onClick={remove}>
-                Delete version
+                {building ? "Delete run" : "Delete version"}
               </Button>
             </div>
           </div>
@@ -407,10 +415,18 @@ export function JobLive({
           its question in the record, and rendering it would offer a form whose
           submit does nothing. */}
       {job.pending && (isLive || parked) && (
-        <Decision jobId={job.id} interaction={job.pending} parked={parked} />
+        <Decision jobId={job.id} interaction={job.pending} parked={parked} building={building} />
       )}
 
       {stopped && <RunStopped job={job} />}
+
+      {building && job.savedWorld && (
+        <div className="flex flex-wrap items-center gap-3 rounded-card border border-accent/30 bg-accent-dim/30 px-4 py-3">
+          <p className="min-w-0 flex-1 text-[13px] text-fg">{job.savedWorld.name} is saved. New stories can be set there.</p>
+          <Button asChild size="sm" variant="secondary"><Link href="/worlds">See it in Story worlds</Link></Button>
+          <Button asChild size="sm" variant="primary"><Link href={`/new?world=${job.savedWorld.id}`}>New story here</Link></Button>
+        </div>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
@@ -546,14 +562,20 @@ export function JobLive({
               <CardTitle>Details</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
-              <Spec label="Type">{WORKFLOW_INFO[job.spec.workflow]?.label ?? job.spec.workflow}</Spec>
-              <Spec label="Length">{job.spec.seconds === "auto" ? "Fits the content" : formatLength(job.spec.seconds)}</Spec>
-              <Spec label="Shape">{SHAPE_LABEL[job.spec.aspect]}</Spec>
-              <Spec label="Sound">
-                {[job.spec.narration && "Voiceover", job.spec.music && "Music", job.spec.captions && "Captions"]
-                  .filter(Boolean)
-                  .join(", ") || "None"}
-              </Spec>
+              <Spec label="Type">{building ? "Story world" : (WORKFLOW_INFO[job.spec.workflow]?.label ?? job.spec.workflow)}</Spec>
+              {building ? (
+                <Spec label="World">{job.savedWorld?.name ?? job.spec.world?.name}</Spec>
+              ) : (
+                <>
+                  <Spec label="Length">{job.spec.seconds === "auto" ? "Fits the content" : formatLength(job.spec.seconds)}</Spec>
+                  <Spec label="Shape">{SHAPE_LABEL[job.spec.aspect]}</Spec>
+                  <Spec label="Sound">
+                    {[job.spec.narration && "Voiceover", job.spec.music && "Music", job.spec.captions && "Captions"]
+                      .filter(Boolean)
+                      .join(", ") || "None"}
+                  </Spec>
+                </>
+              )}
               {job.spec.narration && job.spec.providers?.voiceId && (
                 <Spec label="Voice">{voiceLabel(job.spec.providers.voiceId)}</Spec>
               )}
@@ -575,8 +597,8 @@ export function JobLive({
               <details className="group mt-2">
                 <summary className="cursor-pointer py-1 text-[12px] text-subtle hover:text-fg">Technical details</summary>
                 <Spec label="Folder">{job.projectDir}</Spec>
-                <Spec label="Posting to">{job.spec.destination}</Spec>
-                {job.spec.providers && (
+                {!building && <Spec label="Posting to">{job.spec.destination}</Spec>}
+                {!building && job.spec.providers && (
                   <>
                     <Spec label="Voice from">{job.spec.providers.voice}</Spec>
                     <Spec label="Music from">{job.spec.providers.music}</Spec>
