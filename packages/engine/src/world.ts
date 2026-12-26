@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATA_DIR } from "./config";
+import { STUDIED, readStudied, type Studied } from "./creature";
 import { PERSON_DO, THINGS, TIMES, linear, readLook, type World } from "./episode";
 import { VILLAGE_WORLD, type Job, type StoryWorld } from "./types";
 
@@ -209,6 +210,8 @@ export type SavedWorld = StoryWorld & {
   sets: { name: string; about: string; picture: string | null }[];
   things: string[];
   gestures: string[];
+  /** 3D models of real animals its characters were measured from. */
+  studied: Studied[string];
 };
 
 function describe(id: string, name: string, dir: string, episodes: number, updatedAt: string): SavedWorld | null {
@@ -221,7 +224,8 @@ function describe(id: string, name: string, dir: string, episodes: number, updat
       about: String((world[kind][d.name] as { about?: string }).about ?? ""),
       picture: pictures.find((f) => path.parse(f).name === path.parse(d.sheet).name) ?? null,
     }));
-  return { id, name, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast"), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures) };
+  const studied = [...new Map(Object.values(readStudied(dir)).flat().map((c) => [c.url, c])).values()];
+  return { id, name, studied, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast"), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures) };
 }
 
 /** Every world a story can be set in: the person's own, newest first, then the ready-made one. */
@@ -264,7 +268,7 @@ export function placeWorld(dir: string, spec: Pick<Job["spec"], "world">): void 
   if (id === "new" || fs.existsSync(path.join(to, "world.json"))) return;
   const from = id === VILLAGE_WORLD.id ? READY_MADE : readMeta(id) ? home(id) : null;
   if (!from) throw new Error(`The story world “${spec.world!.name}” no longer exists. Start a new video and choose another.`);
-  for (const part of ["world.json", "cast", "sets", "things"]) {
+  for (const part of ["world.json", "cast", "sets", "things", STUDIED]) {
     if (fs.existsSync(path.join(from, part))) fs.cpSync(path.join(from, part), path.join(to, part), { recursive: true, filter: (f) => !f.includes("__pycache__") });
   }
   // Somebody has looked at these already, so they need not be drawn again.
@@ -364,6 +368,11 @@ export function saveWorld(dir: string, { edit = false } = {}): StoryWorld | null
   }
   if (!edit && !meta.episodes.includes(slug)) meta.episodes.push(slug);
   save(path.join(to, "world.json"), kept);
+  // Whose models its characters were measured from. A design that was not saved keeps the credit it had.
+  const credits = readStudied(from);
+  const studied = Object.fromEntries(Object.entries({ ...readStudied(to), ...Object.fromEntries(Object.entries(credits).filter(([key]) => meta.by[key] === slug)) }).filter(([key]) => meta.by[key]));
+  if (Object.keys(studied).length) save(path.join(to, STUDIED), studied);
+  else fs.rmSync(path.join(to, STUDIED), { force: true });
   save(path.join(to, "meta.json"), { ...meta, updatedAt: now });
   if (was?.id !== id) save(path.join(dir, LINK), { ...was, id });
   return { id, name: meta.name };

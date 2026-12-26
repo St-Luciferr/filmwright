@@ -43,6 +43,7 @@ old one and update the status line; do not rewrite history.
 | [0029](0029-3d-stories-from-a-shot-list.md) | 3D stories: the AI writes a shot list, the engine draws it | Accepted |
 | [0030](0030-story-worlds.md) | Story worlds: the AI designs how things look, the platform moves them | Accepted |
 | [0031](0031-worlds-without-a-video.md) | Building a story world without a video, on a model of its own | Accepted |
+| [0032](0032-measuring-real-animals.md) | Measuring 3D models of real animals, never using them | Accepted |
 
 ## Template
 

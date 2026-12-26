@@ -134,6 +134,18 @@ export function WorldsView({ initial, builds, hasBlender }: { initial: SavedWorl
             {world.things.length + world.gestures.length > 0 && (
               <p className="text-[12px] text-subtle">Also: {[...world.things, ...world.gestures].map((n) => n.replace(/[_-]/g, " ")).join(", ")}</p>
             )}
+            {world.studied.length > 0 && (
+              <p className="max-w-2xl text-[12px] leading-relaxed text-subtle">
+                Proportions studied from{" "}
+                {world.studied.map((c, i) => (
+                  <React.Fragment key={c.url}>
+                    {i > 0 && ", "}
+                    <a href={c.url} target="_blank" rel="noreferrer" className="underline hover:text-fg">{c.name}</a> by {c.author} ({c.licence})
+                  </React.Fragment>
+                ))}
+                . None of these models is in your videos.
+              </p>
+            )}
             {hasBlender && (
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm" variant="secondary">

@@ -137,6 +137,16 @@ it("changes what was asked for in a saved world, whoever made it, and leaves the
   expect(fs.readFileSync(path.join(home, "cast/pim.py"), "utf8")).toContain("hide");
 });
 
+it("keeps the credit of a model a character was measured from, until that character goes", async () => {
+  const otter = { name: "Otter", author: "Ann", licence: "CC0", url: "https://sketchfab.com/3d-models/a" };
+  const { savedWorld } = await build({ prompt: "A bay with a fox and an otter" }, (dir) => (bay(dir), put(dir, "world/studied.json", JSON.stringify({ "cast/otto": [otter], "cast/nobody": [otter] }))));
+  expect(mine()[0]!.studied).toEqual([otter]);
+  await build({ prompt: "Give Pim a deep voice", worldId: savedWorld!.id }, design((w) => void (w.cast.pim.voice = "am_adam")));
+  expect(mine()[0]!.studied).toEqual([otter]);
+  await build({ prompt: "Drop Otto", worldId: savedWorld!.id }, design((w) => void delete w.cast.otto));
+  expect(mine()[0]!.studied).toEqual([]);
+});
+
 it("does not accept a changed world with nothing changed", async () => {
   const { savedWorld } = await build({ prompt: "A bay with a fox and an otter" }, bay);
   pushed.length = 0;

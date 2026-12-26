@@ -129,6 +129,9 @@ studio moves the characters and draws the film.
   photos or sketches to go by if you have any. You see pictures of each one, ask for changes as often as you like, and it is saved when you
   approve. **Change** under a character or place, or **Change or add to it**, does the same to a world you have. Videos already
   made stay as they are. This always uses Claude Opus, whatever model your videos use.
+- **Real animals** are measured before they are designed: it finds a free 3D model of one and takes the proportions of the head and body from it.
+  The model itself is never in your world or your videos. Only models that allow commercial use are looked at, and each world lists the ones it
+  studied. If there is none, it works from photographs.
 - Characters have two legs, two arms and a face: a child, a fox, a robot. There is also a goat. Nothing flies, swims or
   walks on four legs yet; it can be part of the scenery, but not act. The script says so when a story asks for it.
 

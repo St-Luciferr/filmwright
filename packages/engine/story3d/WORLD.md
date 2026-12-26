@@ -92,22 +92,33 @@ def move(p, t, pose):
 
 A round head with ears and a nose stuck on looks like a person in a mask. What makes an animal read at once is the **shape of its head**.
 
-1. **Look at photographs before you write code**: the person's own if there are any, or a few from Wikimedia Commons, saved in `reference/`.
+1. **Measure a real one before you write code.** `story3d creature find "<animal>"` draws the 3D models that may be used, numbered
+   across and down. Choose a true-to-life whole animal, or its nearest relative; a skull only shows how long the jaw is and where the eyes sit. Never one of a
+   character from a film, a game or a team, whatever its licence says. Then:
+   - `story3d creature look <id> --for cast/<name>` draws it from the front, from its left side, from above and from three-quarters. Turn it until it
+     faces you in the first picture and points left in the second: `--turn` degrees, anticlockwise from above, and `--tilt` to lower its nose.
+   - Add `--box x0,x1,y0,y1,z0,z1` for the head alone, each from 0 to 1 of the whole: x from left to right in the front picture, y from the nose
+     back, z from the ground up. It prints how wide, high and long the head is at each step. The head's width is 1, so multiply by yours.
+   - Take the proportions from it: length to height to width, how fast the muzzle narrows, where the eyes, ears and nose sit. Stylize on purpose, in the eyes above
+     all, and know what you changed. **The model itself never goes into the world**: do not import it or copy its points.
+   - Use no other 3D models. This command only offers those whose licence allows commercial use, and writes the credit in `world/studied.json`. If nothing
+     fits, or it cannot be reached, go on with photographs.
+2. **Look at photographs too**, for fur, colour and expression: the person's own if there are any, or a few from Wikimedia Commons, saved in `reference/`.
    From the front, the side and three-quarters. Write down what you see: where the head is widest and how it narrows; how long, wide and
    blunt the muzzle is beside the head; the shape of the nose; where the ears sit; where each marking starts, bends and ends. They are only
    to look at: never copy a picture, or a character somebody else made.
-2. **Shape the head itself.** Hide the round one, `next(o for o in p.head.children if o.name.startswith("skull")).hide_render = True`, and draw your
+3. **Shape the head itself.** Hide the round one, `next(o for o in p.head.children if o.name.startswith("skull")).hide_render = True`, and draw your
    own: a `ball` of `(RX, RY, RZ)` whose `shape` gives it the right width at each height. Round the eyes, x to 0.18 and z from -0.07 to 0.10, its
    front stays at `front(x, z)`, or the eyes and lids no longer fit.
-3. **The muzzle is one `mesh`**: rings of points from inside the forehead and cheeks to the tip, each with its own height and width, so that it
+4. **The muzzle is one `mesh`**: rings of points from inside the forehead and cheeks to the tip, each with its own height and width, so that it
    grows out of the face. It ends above the mouth. The nose sits on its end, the right shape and size, with nostrils.
-4. **The mouth goes out with the jaw.** Bring the head forward below the muzzle by up to 0.06, and the mouth by the same:
+5. **The mouth goes out with the jaw.** Bring the head forward below the muzzle by up to 0.06, and the mouth by the same:
    `for o in (p.mouth, p.teeth, p.tongue, p.lip.o): o.location.y = -0.05`.
-5. **Markings are painted, not stuck on**: `o.data.color_attributes.new("coat", "FLOAT_COLOR", "POINT")`, a colour for each point from where it is, and
+6. **Markings are painted, not stuck on**: `o.data.color_attributes.new("coat", "FLOAT_COLOR", "POINT")`, a colour for each point from where it is, and
    a material that reads it with a `ShaderNodeAttribute`. Head and muzzle get the same rule, so a stripe runs on from one to the other.
    Use 150 or more `seg`, or the edges are ragged.
 
-Then put your sheet beside the photographs. The big eyes are the style; everything else should be that animal and no other.
+Then put your sheet beside the model's pictures and the photographs. Compare the side views first: that is where a wrong head shows. The big eyes are the style; everything else should be that animal and no other.
 
 ## Places: `sets`
 

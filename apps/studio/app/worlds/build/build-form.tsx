@@ -110,7 +110,7 @@ export function BuildForm({
           <Field
             label={world ? "What should change?" : "Who lives there, and what is it like?"}
             htmlFor="prompt"
-            hint="Say what somebody should notice first: kind of creature, size, clothes, colours, character. For a real animal, it studies photographs."
+            hint="Say what somebody should notice first: kind of creature, size, clothes, colours, character. For a real animal, it measures a 3D model and studies photographs."
           >
             <Textarea
               id="prompt"
