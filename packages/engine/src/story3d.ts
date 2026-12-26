@@ -458,7 +458,15 @@ function looksAt(world: World, d: Design): { size: [number, number]; across: num
   }
   const who = actor ?? people[0]!;
   if (d.kind === "things") {
-    return { size: [540, 540], across: 2, looks: [{ shot: { set: "_backdrop", seconds: 1, stage: { [who]: { at: "centre" } }, things: { it: { kind: d.name, with: who } }, camera: { frame: "medium" }, acting: world.cast[who]!.kind === "person" ? [{ who, at: 0, do: "show", hand: "right" }] : [] }, at: [0.8] }, { shot: { set: "_backdrop", seconds: 1, stage: { [who]: { at: "centre" } }, things: { it: { kind: d.name, at: [0.55, -0.3, 0.1] } }, camera: { frame: "full" } }, at: [0.5] }] };
+    // The whole person each time, and the thing alone at the height of a hand: a lantern hangs well below what holds it.
+    const shot = { set: "_backdrop", seconds: 1, camera: { frame: "full" } };
+    return {
+      size: [720, 720], across: 2,
+      looks: [
+        { shot: { ...shot, stage: { [who]: { at: "centre" } }, things: { it: { kind: d.name, with: who } }, acting: world.cast[who]!.kind === "person" ? [{ who, at: 0, do: "show", hand: "right" }] : [] }, at: [0.8] },
+        { shot: { ...shot, stage: { [who]: { at: "centre" } }, things: { it: { kind: d.name, at: [0.5, 0, 0.55] } } }, at: [0.5] },
+      ],
+    };
   }
   return { size: [540, 720], across: 3, looks: [{ shot: { set: "_backdrop", seconds: 3, stage: { [who]: { at: "centre" } }, camera: { frame: "full" }, acting: [{ who, at: 0.5, do: d.name, hold: 2 }] }, at: [0.6, 1.2, 1.7] }] };
 }
