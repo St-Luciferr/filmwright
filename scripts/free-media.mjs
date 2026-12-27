@@ -884,7 +884,7 @@ const VENVS = {
   },
   // Opt-in. Microsoft Edge's read-aloud voices: no account or key, but an
   // unofficial online endpoint that can change or be blocked without notice.
-  // Kept for what Kokoro cannot do — Nepali and Hindi, among 400+ voices — and
+  // Kept for what Kokoro cannot do — Nepali, among 300+ voices — and
   // because it reports word boundaries itself, so captions need no transcription.
   edge: {
     dir: path.join(os.homedir(), ".venvs", "edge-tts"),

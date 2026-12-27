@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/config", () => import("./helpers/tmp-config"));
 
-import { EDGE_VOICES, KOKORO_VOICES, voiceFor, voiceLanguage } from "../src/providers";
+import { EDGE_VOICES, KOKORO_VOICES, PROVIDERS, voiceAccent, voiceFor, voiceLanguage } from "../src/providers";
 import { sampleLine, voiceSample } from "../src/voices";
 
 const shipped = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../assets/voices");
@@ -34,10 +34,26 @@ describe("a voice for a language", () => {
   it("prefers one on this computer, and says when there is none", () => {
     expect(voiceFor("en")).toEqual({ voice: "kokoro", voiceId: "af_heart" });
     expect(voiceFor("ne-NP")).toEqual({ voice: "edge", voiceId: "ne-NP-HemkalaNeural" });
+    expect(voiceFor("hi")).toEqual({ voice: "kokoro", voiceId: "hf_alpha" });
     expect(voiceFor("de")).toBeNull();
   });
 
   it("knows what each voice speaks", () => {
-    expect(["bm_george", "zf_xiaobei", "hi-IN-SwaraNeural"].map(voiceLanguage)).toEqual(["en", "zh", "hi"]);
+    expect(["bm_george", "zf_xiaobei", "hm_psi", "hi-IN-SwaraNeural"].map(voiceLanguage)).toEqual(["en", "zh", "hi", "hi"]);
+  });
+});
+
+describe("the voice list", () => {
+  it("has one heading for each accent, with its voices together", () => {
+    for (const voices of [KOKORO_VOICES, EDGE_VOICES]) {
+      const headings = voices.map((v) => voiceAccent(v.id)).filter((a, i, all) => a !== all[i - 1]);
+      expect(headings).not.toContain("Other");
+      expect(new Set(headings).size).toBe(headings.length);
+    }
+  });
+
+  it("tells the agent about every on-device voice", () => {
+    const recipe = PROVIDERS.voice.find((p) => p.id === "kokoro")!.recipe;
+    for (const { id } of KOKORO_VOICES) expect(recipe).toContain(id);
   });
 });

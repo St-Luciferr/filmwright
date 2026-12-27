@@ -1,11 +1,11 @@
 "use client";
 
-import { VOICES } from "@filmwright/engine/types";
+import { VOICES, voiceAccent } from "@filmwright/engine/types";
 import * as MenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronDown, LoaderCircle, Play, Square } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
 
 /** Choose a voice by ear: every one has a sample, in its own language. */
@@ -96,33 +96,36 @@ export function VoicePicker({
           </MenuTrigger>
           <MenuContent align="start" className="max-h-80 min-w-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto">
             <MenuPrimitive.RadioGroup value={value} onValueChange={onChange}>
-              {voices.map((v) => {
-                const name = v.label.split(" — ")[0]!;
+              {voices.map((v, i) => {
+                const accent = voiceAccent(v.id);
                 return (
-                  <div key={v.id} className="flex items-center gap-1">
-                    <MenuItem
-                      aria-label={action(v.id, name)}
-                      className="size-8 shrink-0 justify-center px-0"
-                      onSelect={(e) => {
-                        // Listening is not choosing, so the list stays open.
-                        e.preventDefault();
-                        void play(v.id);
-                      }}
-                    >
-                      {icon(v.id)}
-                    </MenuItem>
-                    <MenuPrimitive.RadioItem
-                      value={v.id}
-                      className={cn(
-                        "flex min-w-0 flex-1 cursor-pointer select-none items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 " +
-                          "text-sm text-muted outline-none transition-colors data-[highlighted]:bg-raised data-[highlighted]:text-fg",
-                        v.id === value && "text-fg",
-                      )}
-                    >
-                      <span className="truncate">{v.label}</span>
-                      <MenuPrimitive.ItemIndicator><Check className="size-3.5 text-accent" /></MenuPrimitive.ItemIndicator>
-                    </MenuPrimitive.RadioItem>
-                  </div>
+                  <React.Fragment key={v.id}>
+                    {(i === 0 || voiceAccent(voices[i - 1]!.id) !== accent) && <MenuLabel>{accent}</MenuLabel>}
+                    <div className="flex items-center gap-1">
+                      <MenuItem
+                        aria-label={action(v.id, v.label.replace(" — ", ", "))}
+                        className="size-8 shrink-0 justify-center px-0"
+                        onSelect={(e) => {
+                          // Listening is not choosing, so the list stays open.
+                          e.preventDefault();
+                          void play(v.id);
+                        }}
+                      >
+                        {icon(v.id)}
+                      </MenuItem>
+                      <MenuPrimitive.RadioItem
+                        value={v.id}
+                        className={cn(
+                          "flex min-w-0 flex-1 cursor-pointer select-none items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 " +
+                            "text-sm text-muted outline-none transition-colors data-[highlighted]:bg-raised data-[highlighted]:text-fg",
+                          v.id === value && "text-fg",
+                        )}
+                      >
+                        <span className="truncate">{v.label}</span>
+                        <MenuPrimitive.ItemIndicator><Check className="size-3.5 text-accent" /></MenuPrimitive.ItemIndicator>
+                      </MenuPrimitive.RadioItem>
+                    </div>
+                  </React.Fragment>
                 );
               })}
             </MenuPrimitive.RadioGroup>
@@ -136,6 +139,11 @@ export function VoicePicker({
         )}
       </div>
       {!open && problem}
+      {provider === "edge" && (
+        <p className="mt-1.5 text-[12px] leading-relaxed text-warn">
+          Free, but unofficial: Microsoft has not clearly allowed these voices in ads or other commercial videos. For those, use a Kokoro voice.
+        </p>
+      )}
     </div>
   );
 }

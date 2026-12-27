@@ -45,7 +45,7 @@ export const PROVIDERS: Record<MediaKind, Provider[]> = {
     {
       id: "kokoro",
       label: "Kokoro (local, on-device)",
-      hint: "Kokoro-82M runs on this machine. Free, offline, 12 voices.",
+      hint: "Kokoro-82M runs on this machine. Free, offline, 36 voices, Hindi included.",
       network: false,
       recipe: `${HELPER} voice --text "<line as it should be said>" --out assets/voice/01.wav --voice <voiceId> --speed 1.0 --frame 1 --caption "<line as it should read>"
 \`--frame N\` also writes the line's caption word timings into audio_meta.json
@@ -53,15 +53,20 @@ export const PROVIDERS: Record<MediaKind, Provider[]> = {
 words yourself. Pass \`--caption\` when the spoken text is phonetic — "S-Q-L",
 "thirty-five thousand", "example dot com" — so captions read "SQL", "35,000",
 "example.com"; omit it when the two are the same.
-Voices: af_heart, af_nova, af_sky, am_adam, am_michael, bf_emma, bf_isabella,
-bm_george, ef_dora, ff_siwis, jf_alpha, zf_xiaobei. jf_alpha misreads kanji:
-give it \`--text\` in kana and the normal spelling in \`--caption\`. Use ONE voice for the whole
+Voices, by the first letter of the id — US English (a), UK English (b), Hindi (h),
+Spanish (e), French (f), Japanese (j), Mandarin (z); the second is f or m:
+af_heart, af_nova, af_sky, af_alloy, af_aoede, af_bella, af_jessica, af_kore,
+af_nicole, af_river, af_sarah, am_adam, am_michael, am_echo, am_eric, am_fenrir,
+am_liam, am_onyx, am_puck, am_santa, bf_emma, bf_isabella, bf_alice, bf_lily,
+bm_george, bm_daniel, bm_fable, bm_lewis, hf_alpha, hf_beta, hm_omega, hm_psi,
+ef_dora, ff_siwis, jf_alpha, zf_xiaobei. A Hindi voice reads Devanagari.
+jf_alpha misreads kanji: give it \`--text\` in kana and the normal spelling in \`--caption\`. Use ONE voice for the whole
 piece. First call downloads the model (slow); later calls are fast.`,
     },
     {
       id: "edge",
       label: "Edge voices (online, opt-in)",
-      hint: "Microsoft Edge read-aloud voices: no account, Nepali and Hindi included. Unofficial online endpoint — needs `npm run setup -- --with-edge` and can break without notice.",
+      hint: "Microsoft Edge read-aloud voices: no account, Nepali and Hindi included. Unofficial online endpoint, with no clear permission for commercial videos — needs `npm run setup -- --with-edge` and can break without notice.",
       network: true,
       recipe: `${HELPER} voice --provider edge --text "<line as it should be said>" --out assets/voice/01.wav --voice <voiceId> --speed 1.0 --frame 1 --caption "<line as it should read>"
 Edge reports its own word timings, and \`--frame N\` writes them into
@@ -203,15 +208,40 @@ export type MediaProviders = {
   voiceId?: string;
 };
 
+/** The on-device voices, kept together by accent: the picker heads each run of them. */
 export const KOKORO_VOICES = [
   { id: "af_heart", label: "Heart — warm US female" },
   { id: "af_nova", label: "Nova — bright US female" },
   { id: "af_sky", label: "Sky — soft US female" },
+  { id: "af_alloy", label: "Alloy — US female" },
+  { id: "af_aoede", label: "Aoede — US female" },
+  { id: "af_bella", label: "Bella — US female" },
+  { id: "af_jessica", label: "Jessica — US female" },
+  { id: "af_kore", label: "Kore — US female" },
+  { id: "af_nicole", label: "Nicole — US female" },
+  { id: "af_river", label: "River — US female" },
+  { id: "af_sarah", label: "Sarah — US female" },
   { id: "am_adam", label: "Adam — steady US male" },
   { id: "am_michael", label: "Michael — deep US male" },
+  { id: "am_echo", label: "Echo — US male" },
+  { id: "am_eric", label: "Eric — US male" },
+  { id: "am_fenrir", label: "Fenrir — US male" },
+  { id: "am_liam", label: "Liam — US male" },
+  { id: "am_onyx", label: "Onyx — US male" },
+  { id: "am_puck", label: "Puck — US male" },
+  { id: "am_santa", label: "Santa — US male" },
   { id: "bf_emma", label: "Emma — UK female" },
   { id: "bf_isabella", label: "Isabella — UK female" },
+  { id: "bf_alice", label: "Alice — UK female" },
+  { id: "bf_lily", label: "Lily — UK female" },
   { id: "bm_george", label: "George — UK male" },
+  { id: "bm_daniel", label: "Daniel — UK male" },
+  { id: "bm_fable", label: "Fable — UK male" },
+  { id: "bm_lewis", label: "Lewis — UK male" },
+  { id: "hf_alpha", label: "Alpha — Hindi female" },
+  { id: "hf_beta", label: "Beta — Hindi female" },
+  { id: "hm_omega", label: "Omega — Hindi male" },
+  { id: "hm_psi", label: "Psi — Hindi male" },
   { id: "ef_dora", label: "Dora — Spanish female" },
   { id: "ff_siwis", label: "Siwis — French female" },
   { id: "jf_alpha", label: "Alpha — Japanese female" },
@@ -248,7 +278,26 @@ export const knownVoice = (id: string): boolean =>
 export const voiceLanguage = (id: string): string =>
   /^[a-z]{2}-/.test(id)
     ? id.slice(0, 2)
-    : (({ a: "en", b: "en", e: "es", f: "fr", j: "ja", z: "zh" }) as Record<string, string>)[id[0] ?? ""] ?? "en";
+    : (({ a: "en", b: "en", e: "es", f: "fr", h: "hi", j: "ja", z: "zh" }) as Record<string, string>)[id[0] ?? ""] ?? "en";
+
+const ACCENTS: Record<string, string> = {
+  a: "US English",
+  b: "UK English",
+  e: "Spanish",
+  f: "French",
+  h: "Hindi",
+  j: "Japanese",
+  z: "Mandarin",
+  "en-US": "US English",
+  "en-GB": "UK English",
+  "en-IN": "Indian English",
+  "hi-IN": "Hindi",
+  "ne-NP": "Nepali",
+};
+
+/** The heading a voice is listed under: its language, and for English its accent. */
+export const voiceAccent = (id: string): string =>
+  ACCENTS[/^[a-z]{2}-[A-Z]{2}/.exec(id)?.[0] ?? id[0] ?? ""] ?? "Other";
 
 /** A voice that speaks a language, on this computer when there is one. Null when none does. */
 export function voiceFor(language: string): { voice: string; voiceId: string } | null {

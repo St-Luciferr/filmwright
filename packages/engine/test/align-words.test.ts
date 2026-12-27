@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — plain ESM helper with no type declarations
-import { alignWords, numberWords, spoken } from "../../../scripts/lib/align-words.mjs";
+import { alignWords, numberWords, romanized, spoken } from "../../../scripts/lib/align-words.mjs";
 
 type W = { text: string; start: number; end: number };
 const heard = (...pairs: [string, number, number][]): W[] =>
@@ -17,7 +17,26 @@ describe("spoken form", () => {
   });
 });
 
+describe("Hindi in Latin letters", () => {
+  it("is close to how the speech model writes it, and leaves other text alone", () => {
+    expect(["नमस्ते", "कहानी", "आवाज़", "मैं", "फ़िल्म"].map(romanized)).toEqual(["namaste", "kahani", "avaz", "main", "film"]);
+    // The dotted letters exist as one character too.
+    expect(romanized("आवा\u095b")).toBe("avaz");
+    expect(romanized("café")).toBe("café");
+  });
+});
+
 describe("alignWords", () => {
+  it("times a Hindi script by a transcript in Latin letters", () => {
+    // What was heard of hf_alpha's line, verbatim: seven words for eight.
+    const out = alignWords("नमस्ते, आपकी कहानी मैं इसी आवाज़ में सुनाऊँगी।", heard(
+      ["Namaste", 0, 0.64], ["Apki", 0.72, 1.12], ["kahani", 1.28, 1.68], ["me", 1.76, 2],
+      ["isi", 2.16, 2.56], ["avazme", 2.56, 3.2], ["sungi.", 3.28, 3.92],
+    ));
+    const at = (text: string) => out.find((w: W) => w.text === text)!.start;
+    expect(["आपकी", "कहानी", "मैं", "इसी", "आवाज़", "सुनाऊँगी।"].map(at)).toEqual([0.72, 1.28, 1.76, 2.16, 2.56, 3.28]);
+  });
+
   // The transcript of line 3 of the 15 Oct run, verbatim.
   const line3 = heard(
     ["On", 0, 0.16], ["Nepser,", 0.16, 0.8], ["sit", 0.8, 0.88], ["full", 1.04, 1.36],

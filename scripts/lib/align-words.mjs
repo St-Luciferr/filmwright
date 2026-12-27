@@ -35,6 +35,35 @@ export function numberWords(n) {
   return String(n);
 }
 
+const DEVANAGARI = {
+  क: "k", ख: "kh", ग: "g", घ: "gh", ङ: "n", च: "ch", छ: "chh", ज: "j", झ: "jh", ञ: "n",
+  ट: "t", ठ: "th", ड: "d", ढ: "dh", ण: "n", त: "t", थ: "th", द: "d", ध: "dh", न: "n",
+  प: "p", फ: "ph", ब: "b", भ: "bh", म: "m", य: "y", र: "r", ल: "l", व: "v",
+  श: "sh", ष: "sh", स: "s", ह: "h",
+  // With a dot below: z, f, r, rh.
+  "\u091c\u093c": "z", "\u092b\u093c": "f", "\u0921\u093c": "r", "\u0922\u093c": "rh",
+};
+const VOWELS = {
+  अ: "a", आ: "a", इ: "i", ई: "i", उ: "u", ऊ: "u", ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au", ऑ: "o",
+  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o",
+  "ं": "n", "ँ": "n", "ः": "h",
+};
+
+/**
+ * Devanagari in Latin letters, roughly as it is said, for comparison only. The
+ * speech model writes Hindi that way ("Namaste"), so the script has to be put
+ * the same way before a word of one can be found in the other.
+ */
+export const romanized = (word) =>
+  !/[\u0900-\u097f]/.test(word)
+    ? word
+    : word
+        .normalize("NFD")
+        // A consonant carries an "a" unless a vowel sign, a virama or the word's end follows.
+        .replace(/([\u0915-\u0939])(\u093c?)(?=([\u0900-\u0903\u0915-\u0939])?)/g, (_, c, dot, next) =>
+          (DEVANAGARI[c + dot] ?? DEVANAGARI[c] ?? c) + (next ? "a" : ""))
+        .replace(/[\u0900-\u094f]/g, (c) => VOWELS[c] ?? "");
+
 /** A display word reduced to how it sounds, for comparison only. */
 export function spoken(word) {
   return word
@@ -89,8 +118,8 @@ export function alignWords(displayText, heard) {
     else if (shown.length) shown[shown.length - 1] += ` ${w}`;
   }
   if (!shown.length || !heard.length) return [];
-  const a = shown.map(spoken);
-  const b = heard.map((w) => norm(w.text));
+  const a = shown.map((w) => romanized(spoken(w)));
+  const b = heard.map((w) => romanized(norm(w.text)));
   const n = a.length;
   const m = b.length;
 
