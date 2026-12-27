@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { ownAnswer, ownAnswerNote } from "./auto";
 import { config } from "./config";
 import type { RunClock } from "./clock";
 import { decidedLength, lengthQuestion } from "./length";
@@ -10,6 +11,7 @@ import { buildStoryboard, isStale, readManifest } from "./storyboard";
 import {
   appendEvent,
   clearPending,
+  getJob,
   readAnswer,
   recordAnswered,
   setPending,
@@ -51,12 +53,16 @@ async function waitForAnswer(
   }
 }
 
+/** Whether the run was switched to automatic, by the record as it is now. */
+const isAuto = async (jobId: string): Promise<boolean> => (await getJob(jobId))?.interactive === false;
+
 async function pollForAnswer(
   jobId: string,
   interaction: Interaction,
   ctx: InteractContext,
 ): Promise<InteractionAnswer> {
   const { signal } = ctx;
+  if (await isAuto(jobId)) return ownAnswer(interaction);
   await setPending(jobId, interaction);
   notify({
     title: `${ctx.name ?? "A video"} needs you`,
@@ -77,7 +83,9 @@ async function pollForAnswer(
       await clearPending(jobId);
       throw new Error("cancelled while waiting for input");
     }
-    const answer = await readAnswer(jobId, interaction.id);
+    // The switch answers what it finds open. This catches a question that was
+    // opening at that very moment.
+    const answer = (await readAnswer(jobId, interaction.id)) ?? ((await isAuto(jobId)) ? ownAnswer(interaction) : null);
     if (answer) {
       await recordAnswered(jobId, interaction, answer);
       return answer;
@@ -96,6 +104,13 @@ async function pollForAnswer(
   ctx.abort();
   throw new Parked(interaction);
 }
+
+/** Put an answer in the run's story, as the person's unless the run gave it itself. */
+const tellAnswer = (jobId: string, interaction: Interaction, answer: InteractionAnswer, message: string) =>
+  appendEvent(jobId, {
+    kind: "answer",
+    ...(answer.automatic ? { message: ownAnswerNote(interaction), data: { automatic: true } } : { message }),
+  });
 
 /** Which fixed gate a review is for. */
 export type GateStage = "script" | "world" | "storyboard" | "look" | "pre-render";
@@ -125,6 +140,8 @@ export async function runReviewGate(opts: {
   artifact?: string;
 }): Promise<ReviewOutcome> {
   const { jobId, ctx, projectDir, stage, summary, artifact } = opts;
+  // Before the pictures for it are made: nobody will look at them.
+  if (await isAuto(jobId)) return { approved: true };
   const interaction: Interaction = {
     id: randomUUID(),
     kind: "checkpoint",
@@ -177,7 +194,7 @@ export async function runReviewGate(opts: {
     });
     return { approved: false, notes: answer.notes };
   }
-  await appendEvent(jobId, { kind: "answer", message: `Approved: ${stage}` });
+  await tellAnswer(jobId, interaction, answer, `Approved: ${stage}`);
   return { approved: true, notes: answer.notes };
 }
 
@@ -217,12 +234,13 @@ export async function askLength(
   const words = answer.answers?.[0] ?? "(no answer)";
   const seconds = decidedLength(interaction, answer);
   if (seconds !== null) ctx.onLength?.(seconds);
-  await appendEvent(jobId, {
-    kind: "answer",
-    message:
-      `Length: ${words}` +
+  await tellAnswer(
+    jobId,
+    interaction,
+    answer,
+    `Length: ${words}` +
       (seconds === null ? "" : ` — the target is now ${seconds === "auto" ? "open" : `${seconds}s`}`),
-  });
+  );
   return { seconds, words };
 }
 
@@ -292,10 +310,14 @@ export function studioTools(
       const lines = (answer.answers ?? []).map(
         (a, i) => `${args.questions[i]?.header ?? `Q${i + 1}`}: ${a}`,
       );
-      await appendEvent(jobId, {
-        kind: "answer",
-        message: lines.join(" · ") || "(no answer)",
-      });
+      await tellAnswer(jobId, interaction, answer, lines.join(" · ") || "(no answer)");
+      if (answer.automatic) {
+        return textResult(
+          "The person has left and this run is automatic now, so nobody will answer. " +
+            "Decide this yourself, by what serves the brief best, and say what you chose. " +
+            "Do not ask anything else.",
+        );
+      }
       return textResult(
         `The person answered:\n${lines.join("\n")}\n\nProceed on that basis.`,
       );

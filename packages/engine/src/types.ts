@@ -327,6 +327,8 @@ export type InteractionAnswer = {
   /** kind === "checkpoint" */
   decision?: "approve" | "revise";
   notes?: string;
+  /** The run gave it itself, because it was switched to automatic. */
+  automatic?: true;
 };
 
 /**
@@ -501,6 +503,17 @@ export type Job = {
   /** Title, caption and hashtags for posting it. */
   postCopy?: PostCopy;
 };
+
+/**
+ * Whether a run that stops to ask can be told to carry on by itself.
+ *
+ * Not one that designs a story world: approving the pictures is what saves it,
+ * over the saved one when it changes a world.
+ */
+export const canGoAuto = (job: Job): boolean =>
+  Boolean(job.interactive ?? job.spec.interactive) &&
+  ["queued", "running", "awaiting-input"].includes(job.status) &&
+  (job.kind ?? "authoring") === "authoring";
 
 /** A form of a finished video for some other place (`export.ts`). */
 export type Export = { label: string; about: string; ext: "mp4" | "gif" | "mp3"; size?: [number, number]; not?: Aspect };

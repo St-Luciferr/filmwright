@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { DeleteRefused, MAX_TITLE, UNCHANGED, deleteJob, getJob, renameProject, updateJob } from "@filmwright/engine";
+import { AutoRefused, DeleteRefused, MAX_TITLE, UNCHANGED, deleteJob, getJob, renameProject, switchToAuto, updateJob } from "@filmwright/engine";
 import { BodyTooLarge, readJson } from "@/lib/body";
 
 export const runtime = "nodejs";
@@ -15,16 +15,27 @@ export async function GET(
   return NextResponse.json(job);
 }
 
-/** Rename the video, in all its versions (`title`), or start a scheduled one now (`startAfter: null`). */
+/**
+ * Rename the video, in all its versions (`title`), start a scheduled one now
+ * (`startAfter: null`), or stop a run from asking (`interactive: false`).
+ */
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const job = await getJob((await params).id);
   if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  let body: { title?: unknown; startAfter?: unknown };
+  let body: { title?: unknown; startAfter?: unknown; interactive?: unknown };
   try {
-    body = (await readJson(request)) as { title?: unknown; startAfter?: unknown };
+    body = (await readJson(request)) as typeof body;
   } catch (err) {
     const status = err instanceof BodyTooLarge ? 413 : 400;
     return NextResponse.json({ error: err instanceof Error ? err.message : "Bad request." }, { status });
+  }
+  if (body?.interactive === false) {
+    try {
+      return NextResponse.json(await switchToAuto(job.id));
+    } catch (err) {
+      if (!(err instanceof AutoRefused)) throw err;
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
   }
   if (body?.startAfter === null) {
     // A scheduled video goes back to the ordinary queue.

@@ -85,6 +85,20 @@ describe("detectStages", () => {
     expect(s.media.detail).toBe("voice · music");
   });
 
+  it("keeps a stage open while the engine is on it, whatever is on disk", () => {
+    const dir = project();
+    for (const f of ["hyperframes.json", "BRIEF.md", "SCRIPT.md", "assets/voice/01.wav", "assets/bgm/track.wav"]) touch(dir, f);
+    touch(dir, "STORYBOARD.md", "## Frame 01 — hero\n");
+    const at = (now?: Stage) =>
+      detectStages(dir, { checkRan: false, now }).find((s) => s.status === "active")?.stage;
+    expect(at("media")).toBe("media");
+    expect(at("frames")).toBe("frames");
+    touch(dir, "compositions/frames/f01.html");
+    expect(at("frames")).toBe("frames");
+    expect(at("check")).toBe("check");
+    expect(at()).toBe("check");
+  });
+
   it("takes check from the observed flag, not the filesystem", () => {
     const dir = project();
     expect(byStage(dir, false).check.status).not.toBe("done");

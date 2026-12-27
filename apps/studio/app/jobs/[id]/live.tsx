@@ -3,6 +3,7 @@
 import {
   SHAPE_LABEL,
   WORKFLOW_INFO,
+  canGoAuto,
   formatLength,
   titleOf,
   voiceLabel,
@@ -14,6 +15,7 @@ import {
   Check,
   Circle,
   Download,
+  FastForward,
   Link2,
   Loader2,
   Languages,
@@ -50,6 +52,7 @@ import { duration, jobDuration, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Activity } from "./activity";
 import { Captions } from "./captions";
+import { AutoSwitch } from "./auto-switch";
 import { Decision } from "./decision";
 import { HandEdit } from "./hand-edit";
 import { Publish } from "./publish";
@@ -93,6 +96,7 @@ export function JobLive({
   const [translating, setTranslating] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
   const isLive = LIVE.has(job.status);
   const parked = job.status === "awaiting-input";
   const stopped = job.status === "failed" || job.status === "cancelled";
@@ -241,6 +245,12 @@ export function JobLive({
         {(job.version ?? 1) > 1 && <Badge>version {job.version}</Badge>}
 
         <div className="ml-auto flex items-center gap-2">
+          {canGoAuto(job) && (
+            <Button variant="secondary" size="sm" onClick={() => setAutoOpen(true)}>
+              <FastForward />
+              Switch to automatic
+            </Button>
+          )}
           {held && (
             <Button variant="danger" size="sm" loading={cancelling} onClick={cancel}>
               {!cancelling && <Square />}
@@ -330,6 +340,8 @@ export function JobLive({
           </Menu>
         </div>
       </div>
+
+      <AutoSwitch job={job} open={autoOpen} onOpenChange={setAutoOpen} onJob={setJob} />
 
       <CornerLogo job={job} open={logoOpen} onOpenChange={setLogoOpen} />
 

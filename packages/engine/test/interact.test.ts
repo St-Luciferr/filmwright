@@ -8,6 +8,7 @@ const events: string[] = [];
 vi.mock("../src/store", () => ({
   appendEvent: async (_id: string, e: { message: string }) => void events.push(e.message),
   clearPending: async () => {},
+  getJob: async () => null,
   readAnswer: (...a: unknown[]) => answer(...a),
   recordAnswered: async () => {},
   setPending: async () => {},

@@ -32,6 +32,7 @@ export {
 export { buildBrief } from "./prompt";
 export { durationTolerance } from "./length";
 export { createStageDriver } from "./pipeline";
+export { AutoRefused, switchToAuto } from "./auto";
 export {
   CaptionError,
   readCaptions,

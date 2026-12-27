@@ -97,6 +97,11 @@ Remove an upload, or forget a linked video without touching the file. `422` if a
 ### `PATCH /api/jobs/{id}`
 `{ "title": "…" }`, up to 80 characters, renames the video in all its versions. → `Job`.
 
+`{ "interactive": false }` switches a run that stops to ask to automatic. Whatever is in
+`job.pending` is settled without the person (a review is approved, a question goes back to the
+agent, a length keeps to the brief), and a parked run is queued again. → `Job`. `409` when the run
+has ended, is automatic already, or designs a story world. It cannot be switched back.
+
 ### `POST /api/jobs/{id}/cancel`
 `queued` and `awaiting-input` → retired immediately, since neither is held by a
 live session. `running` → writes the cancel marker the worker polls. Anything

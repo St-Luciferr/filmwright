@@ -85,7 +85,9 @@ export function storyOf(job: Job, events: JobEvent[]): StoryItem[] {
     } else if (e.kind === "error") out.push({ kind: "note", at: e.at, text: e.message, bad: true });
     else if (e.kind === "steer") out.push({ kind: "you", at: e.at, text: e.message });
     else if (e.kind === "answer") {
-      out.push({ kind: "you", at: e.at, text: answer(e.message) });
+      // An automatic run answers itself; that is not something you said.
+      if ((e.data as { automatic?: boolean } | undefined)?.automatic) out.push({ kind: "note", at: e.at, text: e.message });
+      else out.push({ kind: "you", at: e.at, text: answer(e.message) });
       // Time spent deciding is not time the step took.
       since = at;
     } else if (e.kind === "ask") {

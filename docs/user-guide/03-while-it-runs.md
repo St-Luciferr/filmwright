@@ -13,7 +13,8 @@ of that length usually take. **Progress** on the right lists the steps:
 Each one is marked done only when its artifact actually exists on disk — the
 script file is written, four of seven frame compositions exist, the render is
 there. It is a description of the project directory, not a claim by the agent,
-so it cannot get ahead of the real work.
+so it cannot get ahead of the real work. The voice, music and pictures, and the scenes, also
+stay open until the run has moved on from them, because a first pick may still be replaced.
 
 You can close the page. The video keeps going while filmwright runs on your computer.
 
@@ -85,6 +86,20 @@ When a run stops for you, you get a desktop notification, the browser tab says
 
 **If the length does not fit**, the run tries once to fix it and then asks whether to
 keep the cut or trim it. Whatever you choose becomes the brief.
+
+## Leaving it to finish by itself
+
+If you started with **Check with me along the way** and have to go, press **Switch to
+automatic** at the top of the page. The run stops asking and makes the final video by itself:
+
+- What is waiting for your review at that moment is approved as it is, and an open question
+  goes back to the agent to decide.
+- If the length does not fit, it keeps to the length you asked for.
+- A run that had already parked goes back in the queue and continues.
+
+You can still send it notes, and ask for changes when it is done. A run cannot be switched
+back, and one that designs a story world always waits for you, because your approval is what
+saves it. Keep your computer and filmwright running.
 
 ## Sending a note
 

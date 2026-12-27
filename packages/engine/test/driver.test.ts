@@ -473,6 +473,33 @@ describe("the look check", () => {
     expect(gate).toHaveBeenCalledOnce();
   });
 
+  it("keeps the frames, and asks nothing more, once the run is switched to automatic", async () => {
+    const { dir, ids } = started(0);
+    const run = asked();
+    const { driver, sent } = harness(dir, true, undefined, run);
+    await driver.begin();
+    build(dir, ids.slice(0, 2));
+    run.interactive = false;
+    await driver.onTurnEnd({ ok: true, text: "Two." });
+    expect(sent.at(-1)).toContain("the remaining 4");
+    build(dir, ids);
+    await driver.onTurnEnd({ ok: true, text: "All." });
+    expect(driver.done).toBe(true);
+    expect(gate).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a look check the run had not come to when it was switched", async () => {
+    const { dir } = started(0);
+    fs.rmSync(path.join(dir, "assets/bgm"), { recursive: true });
+    const run = asked();
+    const { driver, sent } = harness(dir, true, undefined, run);
+    await driver.begin();
+    write(dir, "assets/bgm/track.wav", "a");
+    run.interactive = false;
+    await driver.onTurnEnd({ ok: true, text: "Music." });
+    expect(sent.at(-1)).toContain("all 6 of them");
+  });
+
   it("asks again when the run stopped without an answer", async () => {
     const { dir } = started(2);
     await harness(dir, true, undefined, asked()).driver.begin();

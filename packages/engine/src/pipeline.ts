@@ -222,8 +222,12 @@ function writePronunciations(projectDir: string, kit: KitSnapshot | undefined): 
 }
 
 /** Mirror filesystem-derived stage progress onto the job record. `checkRan` is the approval, for a world. */
-async function syncStages(job: Job, projectDir: string, checkRan: boolean) {
-  const stages = isWorldBuild(job) ? worldStages(checkRan ? "done" : "active") : detectStages(projectDir, { checkRan });
+async function syncStages(job: Job, projectDir: string, checkRan: boolean, now?: Stage) {
+  const stages = isWorldBuild(job) ? worldStages(checkRan ? "done" : "active") : detectStages(projectDir, {
+    checkRan,
+    // A revision starts from scenes that are finished, and changes a few.
+    now: job.appliedNotes?.length ? undefined : now,
+  });
   const changed =
     JSON.stringify(stages) !== JSON.stringify(job.stages);
   job.stages = stages;
@@ -538,9 +542,9 @@ export function createStageDriver(opts: {
   /** The stages to walk. Defaults to the full workflow plan for the job. */
   plan?: StageContract[];
 }) {
-  const {
-    job, projectDir, input, interactive, ctx, signal, log, onStage, onStageDone,
-  } = opts;
+  const { job, projectDir, input, ctx, signal, log, onStage, onStageDone } = opts;
+  /** Asked each time: the person may switch the run to automatic part-way. */
+  const interactive = () => opts.interactive && job.interactive !== false;
   const plan = opts.plan ?? planFor(job);
   const attempts = new Map<Stage, number>();
   let index = 0;
@@ -592,7 +596,7 @@ export function createStageDriver(opts: {
   const correct = async (contract: StageContract, problem: string): Promise<boolean> => {
     const n = (attempts.get(contract.stage) ?? 0) + 1;
     attempts.set(contract.stage, n);
-    const gap = interactive && n > 1 ? lengthProblem(contract.stage, job, projectDir) : null;
+    const gap = interactive() && n > 1 ? lengthProblem(contract.stage, job, projectDir) : null;
     if (gap && gap.problem === problem && !lengthSettled) {
       log(`Stage "${contract.stage}" not satisfied — ${problem} Asking which length you want.`);
       const { seconds, words } = await askLength(job.id, ctx, gap);
@@ -625,7 +629,11 @@ export function createStageDriver(opts: {
     summary: string,
   ): Promise<boolean> => {
     const stage = contract.look ? "look" : contract.world ? "world" : GATE_FOR[contract.stage];
-    if (!stage || !interactive || (contract.world && !isWorldBuild(job) && !hasNewDesigns(projectDir))) return true;
+    if (!stage || !interactive() || (contract.world && !isWorldBuild(job) && !hasNewDesigns(projectDir))) {
+      // Switched to automatic while these were built: keep them as they are.
+      if (contract.look) approveLook(projectDir);
+      return true;
+    }
     let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir);
     // The person signing off the render sees what the engine noticed but did
     // not fail on: off-palette colours, long holds after the narration ends.
@@ -810,7 +818,7 @@ export function createStageDriver(opts: {
       // `npm run check` is only cleared by running it.
       if (!(await advanceEngineStages())) return;
 
-      if (plan[index]?.look && lookSettled(projectDir, plannedFrames(projectDir))) index++;
+      if (plan[index]?.look && (!interactive() || lookSettled(projectDir, plannedFrames(projectDir)))) index++;
       const next = plan[index];
       if (!next) {
         finished = true;
@@ -1027,7 +1035,11 @@ export async function runJob(job: Job): Promise<void> {
         void appendEvent(job.id, { kind: "log", message: "Cancellation requested" });
         abort.abort();
       }
-      void syncStages(job, projectDir, checkRan);
+      void syncStages(job, projectDir, checkRan, activeStage);
+      // The person may have left and switched it to automatic.
+      void getJob(job.id).then((now) => {
+        if (now?.interactive === false) job.interactive = false;
+      });
     }, config.pollMs);
 
     const interactive = job.interactive ?? job.spec.interactive ?? false;
@@ -1295,7 +1307,7 @@ export async function runJob(job: Job): Promise<void> {
       // rendering anyway — the whole point of the pre-render gate is that
       // nothing reaches an mp4 without sign-off. A revision's plan and an
       // unattended job have no gate to skip, so both may still be salvaged.
-      if (interactive && !revising && !driver.done) {
+      if (interactive && job.interactive !== false && !revising && !driver.done) {
         failureKind ??= "agent";
         throw new Error(
           "The session ended before the workflow reached the render gate. " +
@@ -1358,7 +1370,7 @@ export async function runJob(job: Job): Promise<void> {
       activeStage = err.stage;
     }
     if (err instanceof Parked) {
-      await syncStages(job, projectDir, checkRan);
+      await syncStages(job, projectDir, checkRan, activeStage);
       await updateJob(job.id, (j) => {
         j.status = "awaiting-input";
         j.pending = err.interaction;

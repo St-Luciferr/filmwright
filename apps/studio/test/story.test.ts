@@ -42,6 +42,12 @@ describe("storyOf", () => {
   });
 });
 
+it("does not put an automatic run's own answers in your mouth", () => {
+  expect(storyOf(job(), [ev("answer", "Carried on without your review.", { automatic: true })])).toMatchObject([
+    { kind: "note", text: "Carried on without your review." },
+  ]);
+});
+
 it("knows machine output from a sentence", () => {
   for (const line of ["  AGENTS.md", "@hf-progress {}", "◆  Rendering x", "> npx check", "Check: 0 error(s)", "\x1b[?25l│", "Lint", "Render capture: 0% (1/450)", "Downloading opencv.js (10.4 MB, once)…"]) {
     expect(soundsLikeAgent(line), line).toBe(false);

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readTimeline, isFrame } from "./timeline";
-import { STAGES, type StageState } from "./types";
+import { STAGES, type Stage, type StageState } from "./types";
 
 const exists = (p: string) => fs.existsSync(p);
 
@@ -83,10 +83,15 @@ export function findRender(projectDir: string): string | null {
  *
  * `checkRan` is the one signal with no durable artifact, so the caller tracks
  * it from observed tool calls.
+ *
+ * `now` is the stage the engine is on. Files say when `media` and `frames` have
+ * begun, not when they are finished: a first music pick may be replaced, and
+ * scenes are put together after the last one is written. So neither is done
+ * while the engine is still on it.
  */
 export function detectStages(
   projectDir: string,
-  opts: { checkRan: boolean },
+  opts: { checkRan: boolean; now?: Stage },
 ): StageState[] {
   const framesDir = path.join(projectDir, "compositions", "frames");
   // A 3D story's files are all written while its shots are still being directed
@@ -129,6 +134,8 @@ export function detectStages(
       detail: rendered ? path.basename(rendered) : undefined,
     },
   };
+
+  if (opts.now === "media" || opts.now === "frames") done[opts.now].done = false;
 
   // The first not-done stage is the active one; everything after it is pending.
   const firstPending = STAGES.findIndex((s) => !done[s].done);
