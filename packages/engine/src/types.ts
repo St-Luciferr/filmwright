@@ -121,6 +121,10 @@ export type VideoSpec = {
   clips?: AttachedClip[];
   /** Where a 3D story takes place, and with whom (`world.ts`). Absent, or "new", for one the AI designs. */
   world?: StoryWorld;
+  /** A saved character who appears in the video as cut-out pictures, with what they could show when it was requested. */
+  character?: CharacterRef & { about: string; list: Expression[] };
+  /** Of a story world being built: characters and their expressions, and no places. */
+  characterOnly?: boolean;
   /** The brand kit as it stood when the video was requested (`kits.ts`). */
   kit?: KitSnapshot;
   /** The logo shown in the bottom right corner throughout (`logo.ts`). */
@@ -152,13 +156,21 @@ export type Demo = {
 export const CLIP_EXTS = [".mp4", ".mov", ".m4v", ".webm", ".mkv"] as const;
 export const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp", ".svg"] as const;
 export const AUDIO_EXTS = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"] as const;
-export type AttachmentKind = "video" | "image" | "audio";
+/** A script, a plan or a shot list (`documents.ts`). */
+export const DOC_EXTS = [".txt", ".md", ".markdown", ".fountain", ".docx", ".pdf"] as const;
+export type AttachmentKind = "video" | "image" | "audio" | "document";
+
+/** The longest a typed prompt can be. Anything longer belongs in an attached file. */
+export const MAX_PROMPT = 40_000;
+
+/** Seconds a voice needs for this many words. */
+export const readAloud = (words: number): number => Math.round((words / 150) * 60);
 
 /** What an attached file is, by its name, or null when it cannot be used. */
 export function attachmentKind(name: string): AttachmentKind | null {
   const ext = (name.match(/\.[^./\\]+$/)?.[0] ?? "").toLowerCase();
   const has = (list: readonly string[]) => list.includes(ext);
-  return has(CLIP_EXTS) ? "video" : has(IMAGE_EXTS) ? "image" : has(AUDIO_EXTS) ? "audio" : null;
+  return has(CLIP_EXTS) ? "video" : has(IMAGE_EXTS) ? "image" : has(AUDIO_EXTS) ? "audio" : has(DOC_EXTS) ? "document" : null;
 }
 
 export const MAX_CLIPS = 20;
@@ -166,23 +178,25 @@ export const MAX_CLIP_BYTES = 2_000_000_000;
 /** One piece of an upload. Under the 10 MB at which the studio's request guard cuts a body off. */
 export const UPLOAD_CHUNK = 8 * 1024 * 1024;
 
-/** A video, picture or sound the person attached to the prompt (`uploads.ts`). */
+/** A video, picture, sound or script the person attached to the prompt (`uploads.ts`). */
 export type AttachedClip = {
   id: string;
   /** Absent on a video. */
-  kind?: "image" | "audio";
+  kind?: Exclude<AttachmentKind, "video">;
   /** What the file was called. */
   name: string;
-  /** Where the run reads it, absolute: our copy, or the person's own file when `linked`. */
+  /** Where the run reads it, absolute: our copy (the text alone, of a document), or the person's own file when `linked`. */
   path: string;
   /** Used where it is, not copied. */
   linked?: boolean;
-  /** 0 for a picture. */
+  /** 0 for a picture and a document. */
   seconds: number;
   /** 0 for a sound, and for a drawing without a size of its own. */
   width: number;
   height: number;
   audio: boolean;
+  /** How many words a document has. */
+  words?: number;
   /** What is in it, or how to use it, in the person's words. */
   note?: string;
 };
@@ -192,6 +206,11 @@ export const PICK_SAMPLE = 64 * 1024;
 
 /** What a browser tells about a chosen or dropped file. `sample` is SHA-256 of both ends. */
 export type PickedFile = { name: string; size: number; modified: number; sample: string };
+
+/** One picture in a character's expression pack (`expressions.ts`). */
+export type Expression = { name: string; about: string };
+/** A character of a saved world. */
+export type CharacterRef = { worldId: string; name: string };
 
 /** A 3D story's characters and places, kept from one episode to the next. */
 export type StoryWorld = { id: string; name: string };
@@ -351,8 +370,8 @@ export const STAGES = [
   "check",
   "render",
 ] as const;
-/** `world` is the one stage of a job that only makes a story world (`worldbuild.ts`). No video has it. */
-export type Stage = (typeof STAGES)[number] | "world";
+/** `world` and `expressions` are the stages of a job that makes a story world or a character (`worldbuild.ts`). No video has them. */
+export type Stage = (typeof STAGES)[number] | "world" | "expressions";
 
 export type StageState = {
   stage: Stage;
@@ -467,6 +486,8 @@ export type Job = {
    * makes or changes a story world, and no video.
    */
   kind?: "authoring" | "render" | "world";
+  /** Only draw the expressions of a saved character: a `world` job with no AI in it. */
+  pack?: CharacterRef;
   /** The story world a `world` job saved. */
   savedWorld?: StoryWorld;
   /** Why a `render` job was queued, for the log and the version list. */

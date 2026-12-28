@@ -71,5 +71,6 @@ export {
 export { roughFile } from "./story3d";
 export { demoTakes, signedInHosts } from "./demo";
 export { deleteWorld, getWorld, listWorlds, renameWorld, worldOfProject, worldPicture, type SavedWorld } from "./world";
-export { createWorldBuild } from "./worldbuild";
+export { createExpressions, createWorldBuild } from "./worldbuild";
+export { packPicture, packZip, savedPack, type SavedPack } from "./expressions";
 export { blenderInstalled } from "./blender";

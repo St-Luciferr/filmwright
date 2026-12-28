@@ -25,8 +25,9 @@ import { describeFailure } from "./failure";
 import { placeLogo, renderVideo } from "./logo";
 import { renderStamp, runCommand } from "./render";
 import { blenderInstalled } from "./blender";
-import { saveWorld } from "./world";
-import { buildWorldPrompt, isWorldBuild, lastWorldAnswer, scaffoldWorld, worldPlan, worldStages } from "./worldbuild";
+import { WORLD_DIR, getWorld, saveWorld } from "./world";
+import { placeCharacter } from "./expressions";
+import { buildWorldPrompt, drawLooks, drawPacks, isWorldBuild, lastWorldAnswer, peopleOf, scaffoldWorld, worldPlan, worldStages } from "./worldbuild";
 import { NO_BLENDER, finishEstimate, hasNewDesigns, isStory, placeStory } from "./story3d";
 import {
   describeExisting,
@@ -222,8 +223,8 @@ function writePronunciations(projectDir: string, kit: KitSnapshot | undefined): 
 }
 
 /** Mirror filesystem-derived stage progress onto the job record. `checkRan` is the approval, for a world. */
-async function syncStages(job: Job, projectDir: string, checkRan: boolean, now?: Stage) {
-  const stages = isWorldBuild(job) ? worldStages(checkRan ? "done" : "active") : detectStages(projectDir, {
+async function syncStages(job: Job, projectDir: string, checkRan: boolean, now: Stage = "world") {
+  const stages = isWorldBuild(job) ? worldStages(job, checkRan ? "done" : now) : detectStages(projectDir, {
     checkRan,
     // A revision starts from scenes that are finished, and changes a few.
     now: job.appliedNotes?.length ? undefined : now,
@@ -457,6 +458,44 @@ async function runRenderJob(job: Job): Promise<void> {
   }
 }
 
+/** Draw the expressions of a saved character. No session, and no money. */
+async function runPackJob(job: Job): Promise<void> {
+  const abort = new AbortController();
+  const projectDir = path.resolve(ROOT, job.projectDir);
+  let cancelled = false;
+  const poller = setInterval(() => {
+    if (!isCancelRequested(job.id) || cancelled) return;
+    cancelled = true;
+    abort.abort();
+  }, config.pollMs);
+  try {
+    await clearCancel(job.id);
+    await syncStages(job, projectDir, false, "expressions");
+    await fsp.mkdir(path.join(projectDir, ".story3d"), { recursive: true });
+    const { worldId, name } = job.pack!;
+    const world = getWorld(worldId);
+    if (!world) throw new Error("That story world no longer exists.");
+    await drawPacks(projectDir, worldId, [name], abort.signal, (message) => void appendEvent(job.id, { kind: "note", message }));
+    if (cancelled || isCancelRequested(job.id)) throw new Cancelled();
+    await syncStages(job, projectDir, true);
+    await updateJob(job.id, (j) => {
+      j.status = "succeeded";
+      j.finishedAt = new Date().toISOString();
+      j.savedWorld = world;
+      j.error = undefined;
+      j.failure = undefined;
+    });
+    // Only the plan of the drawing was in it. Anything else that is there stays.
+    await fsp.rm(path.join(projectDir, ".story3d"), { recursive: true, force: true });
+    await fsp.rmdir(projectDir).catch(() => {});
+  } catch (err) {
+    await recordStop(job, err, { projectDir, cancelled, failureKind: "render", stage: "expressions" });
+  } finally {
+    clearInterval(poller);
+    await clearCancel(job.id);
+  }
+}
+
 /**
  * How many times one stage may fail its validator before the run gives up.
  *
@@ -470,7 +509,7 @@ const MAX_STAGE_ATTEMPTS = 4;
  * every gate the engine opens without an agent turn behind it, such as the
  * pre-render gate on a resumed run that had nothing left to author.
  */
-function describeForGate(stage: Stage, projectDir: string): string {
+function describeForGate(stage: Stage, projectDir: string, characterOnly = false): string {
   if (stage === "render") {
     const runtime = timelineSeconds(projectDir);
     const frames = readTimeline(projectDir).filter(isFrame).length;
@@ -479,6 +518,8 @@ function describeForGate(stage: Stage, projectDir: string): string {
       : `Ready to render: ${frames} frames, ${runtime.toFixed(1)}s. ` +
         "The stills below are the timeline as it stands — approve to render it.";
   }
+  if (stage === "expressions") return "Here are the expressions. They are drawn at full size and saved when you approve.";
+  if (stage === "world" && characterOnly) return "Here is the look. When you approve it, the expressions are made.";
   if (stage === "world") return "Here are the characters and places. They are saved when you approve.";
   return `Review ${stage} before continuing.`;
 }
@@ -505,6 +546,7 @@ const GATE_FOR: Partial<Record<Stage, GateStage>> = {
   script: "script",
   storyboard: "storyboard",
   render: "pre-render",
+  expressions: "expressions",
 };
 
 /** The artifact a gate shows the person. */
@@ -634,7 +676,7 @@ export function createStageDriver(opts: {
       if (contract.look) approveLook(projectDir);
       return true;
     }
-    let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir);
+    let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir, job.spec.characterOnly);
     // The person signing off the render sees what the engine noticed but did
     // not fail on: off-palette colours, long holds after the narration ends.
     if (contract.stage === "render") {
@@ -691,7 +733,8 @@ export function createStageDriver(opts: {
       (contract.look
         ? "Write what applies to every frame into `frame.md`, creating it if there is none, so the rest are built to it. " +
           "Then change only these frames, through fresh workers; a character changes in `assets/rig/cast.js`, if there is one, and its sheet. "
-        : contract.world ? "Change the designs in `world/`, draw them again and look at the pictures. " : "") +
+        : contract.world ? "Change the designs in `world/`, draw them again and look at the pictures. "
+        : contract.stage === "expressions" ? "Change them in `world/`, draw them all again and look at the pictures. " : "") +
       "Apply them and reply when done. Do not move on to any later stage.";
 
   /**
@@ -764,9 +807,9 @@ export function createStageDriver(opts: {
           }
         }
         // Drawn, but only the person can say it is done.
-        if (contract.world && isWorldBuild(job)) {
+        if (isWorldBuild(job)) {
           onStage(contract.stage);
-          const said = lastWorldAnswer(job);
+          const said = lastWorldAnswer(job, contract.stage);
           if (said?.decision === "revise") send(`${changesAsked(contract, said.notes)} If they are made already, only check them.`);
           if (said?.decision === "revise" || (said?.decision !== "approve" && !(await gate(contract, "")))) {
             started = true;
@@ -833,6 +876,7 @@ export async function runJob(job: Job): Promise<void> {
   // A render-only job shares the queue, the events and the cancel marker, but
   // none of the authoring machinery below it.
   if (job.kind === "render") return runRenderJob(job);
+  if (job.pack) return runPackJob(job);
   /** It ends with a saved world, not a video. */
   const building = isWorldBuild(job);
 
@@ -1018,6 +1062,7 @@ export async function runJob(job: Job): Promise<void> {
     writePronunciations(projectDir, job.spec.kit);
     placeLogo(projectDir, job.spec.kit?.logo);
     placeCharacterKit(projectDir, job.spec);
+    placeCharacter(projectDir, job.spec);
     placeStory(projectDir, job.spec);
     writeDemoPolicy(projectDir, job.spec);
     await closeEditorForRun(projectDir, log);
@@ -1025,7 +1070,7 @@ export async function runJob(job: Job): Promise<void> {
     // for its gates to report again.
     if (job.appliedNotes?.length) markEditsReported(projectDir);
     renderAtStart = renderStamp(findRender(projectDir));
-    await syncStages(job, projectDir, checkRan);
+    await syncStages(job, projectDir, checkRan, activeStage as Stage | undefined);
 
     // Poll the project directory for progress and honour cancellation. The
     // agent's own narration is logged separately; this is the source of truth.
@@ -1080,7 +1125,7 @@ export async function runJob(job: Job): Promise<void> {
     const revising = Boolean(job.appliedNotes?.length);
     const driver = createStageDriver({
       job,
-      plan: building ? worldPlan() : revising ? revisionPlan(job) : undefined,
+      plan: building ? worldPlan(job) : revising ? revisionPlan(job) : undefined,
       projectDir,
       input,
       interactive,
@@ -1091,7 +1136,7 @@ export async function runJob(job: Job): Promise<void> {
         activeStage = stage;
       },
       onStageDone: (stage) => {
-        if (stage === "check" || stage === "world") checkRan = true;
+        if (stage === "check") checkRan = true;
         if (stage === "script" && !job.title) {
           const title = readTitle(projectDir, job.slug);
           if (title) {
@@ -1276,14 +1321,27 @@ export async function runJob(job: Job): Promise<void> {
         failureKind ??= "agent";
         throw new Error(session.error ?? "The session ended before the designs were approved.");
       }
+      if (job.spec.characterOnly) {
+        // The machine is working, not an agent that may be stuck.
+        clock?.pause();
+        await drawLooks(projectDir, abort.signal);
+        if (cancelled || isCancelRequested(job.id)) throw new Cancelled();
+      }
       const saved = saveWorld(projectDir, { edit: true });
       if (!saved) throw new Error("The designs could not be saved: `world/` has a problem.");
+      await updateJob(job.id, (j) => {
+        j.savedWorld = saved;
+        if (job.spec.world?.id !== saved.id) j.title = saved.name;
+      });
+      if (job.spec.characterOnly) {
+        await drawPacks(projectDir, saved.id, peopleOf(path.join(projectDir, WORLD_DIR)), abort.signal, note);
+        if (cancelled || isCancelRequested(job.id)) throw new Cancelled();
+      }
+      checkRan = true;
       await syncStages(job, projectDir, true);
       await updateJob(job.id, (j) => {
         j.status = "succeeded";
         j.finishedAt = new Date().toISOString();
-        j.savedWorld = saved;
-        if (job.spec.world?.id !== saved.id) j.title = saved.name;
         j.error = undefined;
         j.failure = undefined;
       });

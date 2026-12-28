@@ -14,7 +14,7 @@ import {
   parseSpec,
 } from "../src/create";
 import { getJob, saveJob, updateJob } from "../src/store";
-import type { Job, VideoSpec } from "../src/types";
+import { MAX_PROMPT, type Job, type VideoSpec } from "../src/types";
 
 afterAll(() => fs.rmSync(ROOT, { recursive: true, force: true }));
 
@@ -43,8 +43,8 @@ describe("parseSpec", () => {
   });
 
   it("caps the prompt length", () => {
-    expect(() => parseSpec({ prompt: "x".repeat(8001) })).toThrow(/too long/);
-    expect(parseSpec({ prompt: "x".repeat(8000) }).prompt).toHaveLength(8000);
+    expect(() => parseSpec({ prompt: "x".repeat(MAX_PROMPT + 1) })).toThrow(/too long/);
+    expect(parseSpec({ prompt: "x".repeat(MAX_PROMPT) }).prompt).toHaveLength(MAX_PROMPT);
   });
 
   it("rejects unknown workflows and aspects", () => {

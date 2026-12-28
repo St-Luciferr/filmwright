@@ -20,12 +20,14 @@ const DONE: Partial<Record<Stage, string>> = {
   check: "Quality check passed",
   render: "Video rendered",
   world: "Characters and places approved",
+  expressions: "Expressions drawn",
 };
 
 const REVIEW: Record<string, string> = {
   script: "the script",
   storyboard: "the storyboard",
   world: "the characters and places",
+  expressions: "the expressions",
   look: "the look",
   "pre-render": "the scenes, before the final video",
 };

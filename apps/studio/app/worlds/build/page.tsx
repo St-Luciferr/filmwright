@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const metadata: Metadata = { title: "Build a world" };
 
-/** `?world=<id>` changes that world, and `&design=cast/<name>` starts from one of its characters or places. */
-export default async function BuildPage({ searchParams }: { searchParams: Promise<{ world?: string; design?: string }> }) {
+/** `?world=<id>` changes that world, and `&design=cast/<name>` starts from one of its characters or places. `?make=character` is only a character, with expressions. */
+export default async function BuildPage({ searchParams }: { searchParams: Promise<{ world?: string; design?: string; make?: string }> }) {
   const query = await searchParams;
   const worlds = listWorlds();
   const world = worlds.find((w) => w.id === query.world);
@@ -15,7 +15,8 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   const design = (kind === "cast" ? world?.cast : kind === "sets" ? world?.sets : undefined)?.find((d) => d.name === name);
   return (
     <BuildForm
-      key={`${query.world}:${query.design}`}
+      key={`${query.world}:${query.design}:${query.make}`}
+      character={query.make === "character"}
       worlds={worlds}
       initialWorld={world?.id ?? "new"}
       design={design ? { name: design.name, picture: design.picture } : null}

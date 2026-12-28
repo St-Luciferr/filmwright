@@ -397,7 +397,7 @@ export function storyProblem(dir: string, spec: Spec): string | null {
 const stillFile = (c: Compiled) => at(DIR, "stills", `${c.id}-${c.print}.png`);
 
 /** Run Blender on one shot. Resolves to the seconds each drawing took. */
-async function blender(dir: string, c: Compiled, out: string, args: string[], onFrame: (done: number, of: number) => void, signal: AbortSignal, onMeasured?: (m: Measured) => void): Promise<number[]> {
+async function blender(dir: string, c: Compiled, out: string, args: string[], onFrame: (done: number, of: number) => void, signal: AbortSignal, onMeasured?: (m: Measured) => void, onLine?: (line: string) => void): Promise<number[]> {
   const bin = blenderPath();
   if (!bin) throw new Error(NO_BLENDER);
   const plan = at(dir, DIR, `${c.id}.json`);
@@ -409,6 +409,7 @@ async function blender(dir: string, c: Compiled, out: string, args: string[], on
     ["-b", "--factory-startup", "--python-exit-code", "3", "--python", at(KIT, "shoot.py"), "--", path.resolve(plan), path.resolve(out), ...args],
     dir,
     (l) => {
+      onLine?.(l);
       const m = /^FRAME (\d+)\/(\d+) ([\d.]+)/.exec(l);
       if (l.startsWith("MEASURED ")) return void onMeasured?.(JSON.parse(l.slice(9)) as Measured);
       if (!m) return void (tail = [...tail, l].slice(-40));
@@ -420,6 +421,18 @@ async function blender(dir: string, c: Compiled, out: string, args: string[], on
   if (signal.aborted) throw new Error("stopped");
   if (code !== 0) throw new Error(`Blender could not draw ${c.id}: ${tail.filter((l) => /Error|line \d+/.test(l)).slice(-4).join(" ") || tail.slice(-3).join(" ") || `it stopped with code ${code}`}`);
   return took;
+}
+
+/** Moments of a shot with nothing behind them. Returns how far down the picture the waist is, from 0 to 1. */
+export async function drawCutouts(
+  dir: string, c: Compiled, out: string, frames: number[], how: { scale: number; samples: number },
+  { signal, onPicture = () => {} }: { signal: AbortSignal; onPicture?: (done: number, of: number) => void },
+): Promise<number> {
+  let waist = 0;
+  await blender(dir, c, out, ["--only", frames.join(","), "--scale", String(how.scale), "--samples", String(how.samples)], onPicture, signal, undefined, (l) => {
+    if (l.startsWith("WAIST ")) waist = Math.max(waist, Number(l.slice(6)));
+  });
+  return waist;
 }
 
 /** What `measure.py` finds in a place. */
@@ -514,10 +527,10 @@ export async function drawDesign(dir: string, world: World, d: Design, signal: A
 }
 
 /** Why the world is not ready to tell a story in, or null. */
-export function worldProblem(dir: string): string | null {
+export function worldProblem(dir: string, kinds?: Design["kind"][]): string | null {
   const { world, problems } = readWorld(at(dir, WORLD_DIR));
   if (!world) return problems.length > 1 ? `The world has these problems:\n\n${problems.map((p) => `- ${p}`).join("\n")}` : problems[0]!;
-  const unseen = designs(world).filter((d) => ownDesigns(dir, world).some((o) => o.key === d.key) && !fs.existsSync(at(dir, d.sheet)));
+  const unseen = designs(world).filter((d) => !kinds || kinds.includes(d.kind)).filter((d) => ownDesigns(dir, world).some((o) => o.key === d.key) && !fs.existsSync(at(dir, d.sheet)));
   return unseen.length ? `Nobody has looked at ${unseen.map((d) => d.key).join(", ")} as it is now, or it has a problem to fix. Run \`${TOOL} world\`, look at each picture, and fix what is wrong.` : null;
 }
 

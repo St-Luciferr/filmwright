@@ -303,7 +303,7 @@ ${durationTolerance(job.spec.seconds).toFixed(1)}s of that)`
           : " There is no narration, so write the on-screen beats rather than spoken lines."
       }
 
-Open the file with \`# \` and the video's title: two to eight words a viewer
+${job.spec.clips?.some((c) => c.kind === "document") ? "The person attached a script or a plan: read all of it first, and work from it as BRIEF.md says.\n\n" : ""}Open the file with \`# \` and the video's title: two to eight words a viewer
 would recognise it by, not the project's name or its format.
 
 Do not write the storyboard, author frames, or generate any media yet. When the
@@ -540,7 +540,7 @@ export const STORY_WORKFLOW: StageContract[] = [
     ...WORKFLOW.find((c) => c.stage === "script")!,
     instruct: ({ job }) => {
       const { seconds } = job.spec;
-      return `Read \`${STORY_GUIDE}\` in full first: it says who and what can be on screen, and what they can do. ${worldLine(job)} Then write \`SCRIPT.md\`, and only that.
+      return `Read \`${STORY_GUIDE}\` in full first: it says who and what can be on screen, and what they can do. ${worldLine(job)} Then write \`SCRIPT.md\`, and only that.${job.spec.clips?.some((c) => c.kind === "document") ? " The person attached a script or a plan: read all of it first, and tell that story, as BRIEF.md says." : ""}
 
 Open with \`# \` and the title: two to eight words a viewer would recognise. Then the cast, one line
 each: who they are, what they want, how they look and sound. Then the story, shot by shot: the place,
@@ -655,7 +655,7 @@ ${job.spec.seconds === "auto" ? "" : `The shots must add up to ${job.spec.second
 /** Where the story is set, for whoever writes its script. */
 const worldLine = (job: Job): string =>
   job.spec.world && job.spec.world.id !== "new"
-    ? `It is set in the world **${job.spec.world.name}**: read \`world/world.json\` for its people and places. Use them, and add someone or somewhere only if the story needs it.`
+    ? `It is set in the world **${job.spec.world.name}**: read \`world/world.json\` for its people and places. Use them, and add someone or somewhere only if the story needs it. A place marked \`plain\` there is a stand-in, not a place: design a real one.`
     : "Its characters and places are yours to invent: you design them next, in 3D. ";
 
 const voicesToChoose = (job: Job): string =>

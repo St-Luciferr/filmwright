@@ -15,6 +15,7 @@ import {
   saveJob,
 } from "./store";
 import type { Job } from "./types";
+import { worldStages } from "./worldbuild";
 
 /**
  * The two ways to run a failed job again.
@@ -227,7 +228,7 @@ async function queueRetry(parent: Job, mode: RetryMode, changes: unknown): Promi
     projectDir: resume
       ? parent.projectDir
       : path.relative(ROOT, path.join(PROJECTS_DIR, slug)),
-    stages: parent.kind === "world" ? [{ stage: "world", status: "pending" }] : emptyStages(),
+    stages: parent.kind === "world" ? worldStages(parent) : emptyStages(),
     interactive:
       spec.interactive !== parent.spec.interactive
         ? spec.interactive
@@ -238,6 +239,7 @@ async function queueRetry(parent: Job, mode: RetryMode, changes: unknown): Promi
     // Continue button on a failed re-render into a full authoring session, on a
     // project the person only wanted rendered.
     kind: parent.kind,
+    pack: parent.pack,
     renderReason: parent.kind === "render" ? parent.renderReason : undefined,
     // A continued run keeps the version it was trying to produce; a fresh one
     // builds a new directory, where it is the first version of that project.

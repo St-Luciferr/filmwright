@@ -5,6 +5,7 @@ import {
   DEFAULT_PROVIDERS,
   VOICES,
   DEMO_SIZES,
+  MAX_PROMPT,
   MEDIA_KINDS,
   SHAPE_LABEL,
   titleOf,
@@ -17,6 +18,7 @@ import {
   WORKFLOW_GROUPS,
   WORKFLOW_INFO,
   formatLength,
+  readAloud,
   type Kit,
   type MediaKind,
   type VideoSpec,
@@ -48,10 +50,10 @@ import { IDEAS, blank } from "@/lib/ideas";
 import { LANGUAGES } from "@/lib/languages";
 import { startChoices, whenText } from "@/lib/when";
 import { estimate, type Sample } from "@/lib/estimate";
-import { duration, money } from "@/lib/format";
+import { duration, money, words } from "@/lib/format";
 import { LogoImage } from "@/components/app/logo-picker";
 import { VoicePicker } from "@/components/app/voice-picker";
-import { ClipsField, useClips } from "./clips-field";
+import { ClipsField, ScriptButton, promptFromFile, useClips } from "./clips-field";
 
 const MEDIA_LABELS: Record<MediaKind, string> = {
   voice: "Voiceover",
@@ -118,6 +120,7 @@ function Choice({ value, options, onChange }: { value: string; options: Record<s
 
 /** `Select` cannot hold an empty value. */
 const NO_KIT = "none";
+const NOBODY = "none";
 
 export function NewVideoForm({
   maxBudgetUsd,
@@ -131,6 +134,9 @@ export function NewVideoForm({
   attachByPath,
   worlds,
   initialWorld,
+  characters,
+  initialCharacter,
+  withCharacter,
   story: opensStory,
   hasBlender,
   signedIn,
@@ -151,6 +157,12 @@ export function NewVideoForm({
   /** Where a 3D story can be set. */
   worlds: { id: string; name: string; about: string; ready: boolean }[];
   initialWorld: string;
+  /** Characters whose expressions are drawn, for any other type. */
+  characters: { worldId: string; name: string; world: string; count: number }[];
+  /** "world/name", or empty. */
+  initialCharacter: string;
+  /** Opened to use that character, so not from what was typed last time. */
+  withCharacter: boolean;
   /** Opened from a story world, so it starts as a 3D story. */
   story: boolean;
   hasBlender: boolean;
@@ -184,6 +196,7 @@ export function NewVideoForm({
   const [workflow, setWorkflow] = React.useState<Workflow>(opensStory && hasBlender ? "story-3d" : (start?.workflow ?? "product-launch-video"));
   const [worldId, setWorldId] = React.useState(initialWorld);
   const world = worlds.find((w) => w.id === worldId);
+  const [characterId, setCharacterId] = React.useState(initialCharacter || NOBODY);
   const [aspect, setAspect] = React.useState<string>(start?.aspect ?? "9:16");
   const [seconds, setSeconds] = React.useState<VideoSpec["seconds"]>(start?.seconds ?? 25);
   const [destination, setDestination] = React.useState(start?.destination ?? "tiktok");
@@ -209,7 +222,7 @@ export function NewVideoForm({
 
   // What was typed last time, unless this form was opened to start from something.
   const [restored, setRestored] = React.useState(false);
-  const plain = !start && !follows && !opensStory;
+  const plain = !start && !follows && !opensStory && !withCharacter;
   const loaded = React.useRef(false);
   React.useEffect(() => {
     const draft = plain ? readDraft() : null;
@@ -246,8 +259,12 @@ export function NewVideoForm({
   const clips = useClips(attachByPath);
   const videos = clips.items.filter((i) => i.kind === "video").length;
   const kind = WORKFLOW_INFO[workflow];
+  const hasScript = clips.items.some((i) => i.kind === "document");
+  const scriptSeconds = readAloud(clips.items.reduce((n, i) => n + (i.clip?.words ?? 0), 0));
   /** Drawn from a shot list, so the ways of showing a product do not apply. */
   const story = workflow === "story-3d";
+  /** Both kinds of story draw a cast of their own. */
+  const character = story || workflow === "character-story" ? undefined : characters.find((c) => `${c.worldId}/${c.name}` === characterId);
   /** Set when choosing a type turned the voiceover off, so leaving it can turn it back on. */
   const mutedByType = React.useRef(false);
 
@@ -310,10 +327,15 @@ export function NewVideoForm({
   const unfilled = blank(prompt);
   const limitBad = maxUsd.trim() !== "" && !(Number(maxUsd) >= 1 && Number(maxUsd) <= maxBudgetUsd);
   const cap = maxUsd.trim() && !limitBad ? Number(maxUsd) : maxBudgetUsd;
+  const tooLong = prompt.trim().length > MAX_PROMPT;
+  /** An attached script can say it all. */
+  const described = prompt.trim().length >= 15 || (hasScript && !prompt.trim());
   /** Why the button is off, in the order someone would fix things. */
   const missing =
-    prompt.trim().length < 15
-      ? "Describe your video to start."
+    !described
+      ? "Describe your video, or add a script, to start."
+      : tooLong
+        ? "Shorten the description, or attach it as a file."
       : unfilled
         ? `Fill in ${unfilled} in your description.`
         : urlInvalid
@@ -327,7 +349,7 @@ export function NewVideoForm({
                 : startAfter === "" || (startAfter && Date.parse(startAfter) < Date.now())
                   ? "Choose a time that is still to come."
                   : null;
-  const canSubmit = !missing && !limitBad && prompt.trim().length >= 15 && !urlInvalid && demoReady && clips.ready && !busy;
+  const canSubmit = !missing && !limitBad && !urlInvalid && demoReady && clips.ready && !busy;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -337,7 +359,7 @@ export function NewVideoForm({
       const data = await postJson<{ id: string; slug: string }>(
         "/api/jobs",
         {
-          prompt,
+          prompt: prompt.trim() ? prompt : promptFromFile(clips.items, "make this video from the attached file."),
           workflow,
           aspect,
           seconds,
@@ -358,6 +380,7 @@ export function NewVideoForm({
           kitId: kitId === NO_KIT ? undefined : kitId,
           watermark: Boolean(kit?.logo) && watermark,
           worldId: story ? worldId : undefined,
+          character: character && { worldId: character.worldId, name: character.name },
           followsId: previous?.id,
           translate: Boolean(previous && translate) || undefined,
           startAfter,
@@ -440,9 +463,15 @@ export function NewVideoForm({
 
           <Field
             label="What should it be?"
-            required
+            required={!hasScript}
             htmlFor="prompt"
-            error={promptTooShort ? "Give it a little more to work with — at least 15 characters." : null}
+            error={
+              promptTooShort
+                ? "Give it a little more to work with — at least 15 characters."
+                : tooLong
+                  ? `That is ${prompt.trim().length.toLocaleString("en")} characters, and this box takes ${MAX_PROMPT.toLocaleString("en")}. Add it as a file instead.`
+                  : null
+            }
             hint={
               restored ? (
                 <>
@@ -468,10 +497,11 @@ export function NewVideoForm({
               ref={promptRef}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              invalid={promptTooShort}
+              invalid={promptTooShort || tooLong}
               rows={5}
               placeholder="A 30s promo for a meal-planning app. One idea: dinner is decided before you get home. Start on the 6pm fridge stare, end on a calm kitchen. Warm, quick, a little funny. It must make sense with the sound off."
             />
+            <ScriptButton clips={clips} />
           </Field>
 
           {(!prompt.trim() || unfilled) && (
@@ -617,6 +647,23 @@ export function NewVideoForm({
             </Field>
           )}
 
+          {!story && workflow !== "character-story" && characters.length > 0 && (
+            <Field
+              label="Character"
+              hint={character ? `Appears through the video, with whichever of ${character.count} expressions fits each moment.` : "One of your own can present it, with an expression for each moment."}
+            >
+              <Select value={character ? characterId : NOBODY} onValueChange={setCharacterId}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NOBODY}>None</SelectItem>
+                  {characters.map((c) => (
+                    <SelectItem key={`${c.worldId}/${c.name}`} value={`${c.worldId}/${c.name}`}>{words(c.name)}, from {c.world}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
           <fieldset hidden={story} className="space-y-4 border-y border-line py-4">
             <legend className="sr-only">Show the product</legend>
             <div aria-hidden>
@@ -710,6 +757,13 @@ export function NewVideoForm({
                       onClick={() => setSeconds(stated)}
                     >
                       Use {stated}s
+                    </button>
+                  </span>
+                ) : seconds !== "auto" && scriptSeconds > seconds * 1.3 ? (
+                  <span className="text-warn">
+                    Your file takes {duration(scriptSeconds * 1000)} if read aloud, so it would be cut down.{" "}
+                    <button type="button" className="underline underline-offset-2 hover:text-fg" onClick={() => setSeconds("auto")}>
+                      Use Auto
                     </button>
                   </span>
                 ) : undefined
@@ -936,6 +990,7 @@ export function NewVideoForm({
           <CardContent className="space-y-3 pt-0 text-[13px]">
             <SummaryRow label="Type">{kind.label}</SummaryRow>
             {story && <SummaryRow label="World">{world?.name ?? "A new one"}</SummaryRow>}
+            {character && <SummaryRow label="Character">{words(character.name)}</SummaryRow>}
             <SummaryRow label="Shape">{SHAPE_LABEL[aspect as keyof typeof ASPECTS]}</SummaryRow>
             <SummaryRow label="Length">{seconds === "auto" ? "Fits the content" : formatLength(seconds)}</SummaryRow>
             {story && (

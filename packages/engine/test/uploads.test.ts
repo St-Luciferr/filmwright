@@ -30,7 +30,7 @@ const none = async () => null;
 
 describe("starting an upload", () => {
   it("takes only what it can use, and never lets a name choose the path", async () => {
-    await expect(beginUpload({ name: "notes.pdf", size: 5 })).rejects.toThrow(/not a video/);
+    await expect(beginUpload({ name: "notes.zip", size: 5 })).rejects.toThrow(/not a video/);
     await expect(beginUpload({ name: "a.mp4", size: 0 })).rejects.toThrow(/empty/);
     await expect(beginUpload({ name: "a.mp4", size: 3e9 })).rejects.toThrow(/Give its location in the prompt/);
     const { id } = await beginUpload({ name: "../../x`\n<b>.mp4", size: 9 });

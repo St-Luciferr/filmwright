@@ -3,6 +3,7 @@
  *
  *   tsx scripts/story3d.ts world                check the characters and places, and draw the ones that changed
  *   tsx scripts/story3d.ts world cast/pim       only that one
+ *   tsx scripts/story3d.ts expressions engineer               every expression of a character, small; name some to see only those, large
  *   tsx scripts/story3d.ts creature find "otter"                      3D models of a real animal that may be used
  *   tsx scripts/story3d.ts creature look <id> --for cast/pim [--turn 90] [--tilt 10] [--box 0,1,0,0.3,0.5,1]
  *   tsx scripts/story3d.ts check
@@ -11,10 +12,13 @@
  *
  * Runs from the project folder.
  */
+import fs from "node:fs";
 import path from "node:path";
 import { findCreatures, studyCreature } from "../packages/engine/src/creature";
 import { drawDesign, drawStill, readStory, stills, storySpec, writeStory } from "../packages/engine/src/story3d";
-import { WORLD_DIR, designs, readWorld } from "../packages/engine/src/world";
+import { WORLD_DIR, designs, isPlain, readWorld } from "../packages/engine/src/world";
+import { drawPack, packPrint, readPack } from "../packages/engine/src/expressions";
+import { draftPack } from "../packages/engine/src/worldbuild";
 
 const [command, ...rest] = process.argv.slice(2);
 const dir = process.cwd();
@@ -51,10 +55,32 @@ if (command === "creature") {
   for (const s of measures.height) console.log(`  ${s.height.toFixed(2)} up: ${s.width} wide, from ${s.front} to ${s.back} back`);
   process.exit(0);
 }
+if (command === "expressions") {
+  const { world, problems } = readWorld(path.join(dir, WORLD_DIR));
+  if (!world) die(`The world has ${problems.length} problem(s):\n${problems.map((p) => `- ${p}`).join("\n")}`);
+  const [who = "", ...only] = rest;
+  if (!world!.cast[who]) die(`usage: story3d expressions <${Object.keys(world!.cast).join("|")}> [names]`);
+  const all = draftPack(dir, who);
+  const out = only.length ? path.join(dir, ".story3d", "expressions-some", who) : all;
+  const signal = new AbortController().signal;
+  const pack = readPack(out);
+  // Drawn already, as they are now.
+  const got = !only.length && pack?.print === packPrint(world!, who) ? { list: pack.list, problems: [] } : await drawPack(dir, world!, who, out, "draft", { signal, ...(only.length ? { only } : {}) }).catch((err: Error) => die(err.message));
+  const across = Math.min(7, got.list.length);
+  console.log(`${path.relative(dir, path.join(out, "sheet.png"))}, ${across} to a row:`);
+  for (let i = 0; i < got.list.length; i += across) console.log(`  ${got.list.slice(i, i + across).map((e) => e.name).join(" | ")}`);
+  if (only.length) console.log(`Each on its own: ${path.relative(dir, out)}/waist and /full.`);
+  if (got.problems.length) {
+    // Not accepted until they are fixed.
+    if (!only.length) fs.rmSync(path.join(out, "pack.json"), { force: true });
+    die(`${got.problems.length} problem(s) to fix:\n${got.problems.map((p) => `- ${p}`).join("\n")}`);
+  }
+  process.exit(0);
+}
 if (command === "world") {
   const { world, problems } = readWorld(path.join(dir, WORLD_DIR));
   if (!world) die(`The world has ${problems.length} problem(s):\n${problems.map((p) => `- ${p}`).join("\n")}`);
-  const every = designs(world!);
+  const every = designs(world!).filter((d) => !isPlain(world!, d));
   const want = rest[0] ? every.filter((d) => d.key === rest[0]) : every;
   if (!want.length) die(`There is no "${rest[0]}". There are ${every.map((d) => d.key).join(", ")}.`);
   let bad = 0;
@@ -86,4 +112,4 @@ if (command === "check") {
   if (command === "still" && !want.length) die(`There is no shot "${rest[0]}". They are ${list.map((c) => c.id).join(", ")}.`);
   for (const c of want) console.log(`${c.id}: ${await drawStill(dir, c, at, new AbortController().signal)}`);
   if (command === "stills") console.log(`${list.length} shots, all with a current picture:\n${stills(dir, story!).join("\n")}`);
-} else die("usage: story3d <world [cast/name]|creature|check|stills|still <shot> [--at seconds]>");
+} else die("usage: story3d <world [cast/name]|expressions <name>|creature|check|stills|still <shot> [--at seconds]>");

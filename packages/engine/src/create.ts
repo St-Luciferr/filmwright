@@ -16,6 +16,7 @@ import {
   DEMO_SIZES,
   type Demo,
   ASPECTS,
+  MAX_PROMPT,
   MEDIA_KINDS,
   PROVIDERS,
   WORKFLOWS,
@@ -73,7 +74,9 @@ export function parseSpec(body: unknown): VideoSpec {
 
   const prompt = asString(b.prompt);
   if (!prompt) throw new SpecError("A prompt is required.");
-  if (prompt.length > 8000) throw new SpecError("Prompt is too long (max 8000 characters).");
+  if (prompt.length > MAX_PROMPT) {
+    throw new SpecError(`Prompt is too long (max ${MAX_PROMPT} characters). Attach it as a file instead.`);
+  }
 
   const workflow = (asString(b.workflow) ?? "product-launch-video") as Workflow;
   if (!WORKFLOWS.includes(workflow)) {

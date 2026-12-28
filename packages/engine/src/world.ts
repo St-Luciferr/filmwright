@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATA_DIR } from "./config";
 import { STUDIED, readStudied, type Studied } from "./creature";
-import { PERSON_DO, THINGS, TIMES, linear, readLook, type World } from "./episode";
+import { MOODS, PERSON_DO, THINGS, TIMES, linear, readLook, type World } from "./episode";
 import { VILLAGE_WORLD, type Job, type StoryWorld } from "./types";
 
 /**
@@ -141,6 +141,7 @@ export function readWorld(dir: string): { world: World | null; problems: string[
       const reach = Math.hypot(x - 0.135, y, z - 0.3);
       if (reach > 0.362) say(`gesture "${n}": the hand is ${reach.toFixed(2)} from the shoulder at [0.135, 0, 0.3]. An arm is 0.36 long.`);
     }
+    if (g.mood !== undefined && !Object.hasOwn(MOODS, g.mood)) say(`gesture "${n}": \`mood\` is "${g.mood}". The moods are ${Object.keys(MOODS).join(", ")}.`);
     if (g.beat && (!numbers(g.beat.by, 3) || !(g.beat.every >= 0.2))) say(`gesture "${n}": \`beat\` is { "by": [x, y, z], "every": seconds }, at least 0.2 s.`);
   }
   return problems.length ? { world: null, problems } : { world, problems };
@@ -185,6 +186,12 @@ export function designs(world: World): Design[] {
 const home = (id: string) => path.join(LIBRARY, id);
 const readMeta = (id: string): Meta | null => (ID.test(id) ? json<Meta>(path.join(home(id), "meta.json")) : null);
 
+/** Where what is made from a world is kept. Nothing is ever written beside the ready-made one's code. */
+export const extrasOf = (id: string): string | null => (id === VILLAGE_WORLD.id || readMeta(id) ? home(id) : null);
+
+/** The folder of a saved or ready-made world, or null. */
+export const libraryOf = (id: string): string | null => (id === VILLAGE_WORLD.id ? READY_MADE : readMeta(id) ? home(id) : null);
+
 /** The saved world a project belongs to, if its designs were saved. */
 export function worldOfProject(slug: string): StoryWorld | null {
   const meta = all().find((m) => m.episodes.includes(slug));
@@ -206,7 +213,8 @@ export type SavedWorld = StoryWorld & {
   ready: boolean;
   episodes: number;
   updatedAt: string;
-  cast: { name: string; about: string; picture: string | null }[];
+  /** `person`: on two legs, so they can have expressions. */
+  cast: { name: string; about: string; picture: string | null; person: boolean }[];
   sets: { name: string; about: string; picture: string | null }[];
   things: string[];
   gestures: string[];
@@ -219,13 +227,13 @@ function describe(id: string, name: string, dir: string, episodes: number, updat
   if (!world) return null;
   const pictures = fs.existsSync(path.join(dir, "pictures")) ? fs.readdirSync(path.join(dir, "pictures")) : [];
   const shown = (kind: Kind) =>
-    designs(world).filter((d) => d.kind === kind).map((d) => ({
+    designs(world).filter((d) => d.kind === kind && !isPlain(world, d)).map((d) => ({
       name: d.name,
       about: String((world[kind][d.name] as { about?: string }).about ?? ""),
       picture: pictures.find((f) => path.parse(f).name === path.parse(d.sheet).name) ?? null,
     }));
   const studied = [...new Map(Object.values(readStudied(dir)).flat().map((c) => [c.url, c])).values()];
-  return { id, name, studied, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast"), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures) };
+  return { id, name, studied, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast").map((c) => ({ ...c, person: world.cast[c.name]!.kind === "person" })), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures) };
 }
 
 /** Every world a story can be set in: the person's own, newest first, then the ready-made one. */
@@ -260,6 +268,27 @@ export function deleteWorld(id: string): boolean {
 }
 
 // ── a project's copy ────────────────────────────────────────────────────────
+
+/** Where a character stands until somebody designs a place: a world needs one, and this one is not theirs to look at. */
+export const isPlain = (world: World, d: Design): boolean => d.kind === "sets" && world.sets[d.name]?.plain === true;
+
+/** Start a world that only needs its characters. */
+export function placeStudio(dir: string): void {
+  const to = path.join(dir, WORLD_DIR);
+  if (fs.existsSync(path.join(to, "world.json"))) return;
+  const code = fs.readFileSync(path.join(KIT, "studio.py"), "utf8");
+  const studio = {
+    about: "A plain studio.", plain: true, light: "soft" as const, back: -9,
+    marks: { "off-left": [-4.6, 0], left: [-1.6, 0], centre: [0, 0], right: [1.6, 0], "off-right": [4.6, 0] } as Record<string, [number, number]>,
+    places: { up: [0, 0, 2.4] } as Record<string, [number, number, number]>, bounds: [-5, -1, 5, 1] as [number, number, number, number],
+  };
+  fs.mkdirSync(path.join(to, "sets"), { recursive: true });
+  fs.writeFileSync(path.join(to, "sets", "studio.py"), code);
+  const world = { name: "", about: "", cast: {}, sets: { studio }, things: {}, gestures: {} };
+  save(path.join(to, "world.json"), world);
+  const given = designs({ ...world, code: { "sets/studio": { file: "", mark: mark(code) } } } as World).map((d) => `${d.key} ${d.print}`);
+  save(path.join(dir, LINK), { id: "new", given } satisfies Link);
+}
 
 /** Copy the chosen world into a project. A new story starts with none: the AI designs it. */
 export function placeWorld(dir: string, spec: Pick<Job["spec"], "world">): void {

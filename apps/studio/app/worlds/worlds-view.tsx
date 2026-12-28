@@ -1,8 +1,8 @@
 "use client";
 
-import type { SavedWorld } from "@filmwright/engine";
+import type { SavedPack, SavedWorld } from "@filmwright/engine";
 import type { Job } from "@filmwright/engine/types";
-import { Clapperboard, Paintbrush, Pencil, Plus, Trash2 } from "lucide-react";
+import { Clapperboard, Paintbrush, Pencil, Plus, Smile, Trash2 } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { JobRow } from "@/components/app/job-row";
@@ -13,9 +13,10 @@ import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { words } from "@/lib/format";
+import { Expressions } from "./expressions";
 
 /** The characters and places of 3D stories, kept from one episode to the next. */
-export function WorldsView({ initial, builds, hasBlender }: { initial: SavedWorld[]; builds: Job[]; hasBlender: boolean }) {
+export function WorldsView({ initial, packs, builds, hasBlender }: { initial: SavedWorld[]; /** By world and character. */ packs: Record<string, SavedPack | null>; builds: Job[]; hasBlender: boolean }) {
   const toast = useToast();
   const [worlds, setWorlds] = React.useState(initial);
   const [removing, setRemoving] = React.useState<SavedWorld | null>(null);
@@ -49,18 +50,23 @@ export function WorldsView({ initial, builds, hasBlender }: { initial: SavedWorl
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-[13px] leading-relaxed text-muted">
           The characters and places of your 3D stories. Build them here by themselves, or let a new story make its own:
-          those are saved once you approve its shots, so the next episode has the same ones.
+          those are saved once you approve its shots, so the next episode has the same ones. A character’s expressions can be used in every type of video.
         </p>
         {hasBlender && (
-          <Button asChild variant="primary" size="sm">
-            <Link href="/worlds/build"><Plus />Build a world</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/worlds/build?make=character"><Smile />Make a character</Link>
+            </Button>
+            <Button asChild variant="primary" size="sm">
+              <Link href="/worlds/build"><Plus />Build a world</Link>
+            </Button>
+          </div>
         )}
       </div>
 
       {builds.length > 0 && (
         <Card>
-          <CardHeader><CardTitle>Being designed</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Being made</CardTitle></CardHeader>
           <CardContent className="pt-0">
             <div className="-mx-1.5">{builds.map((job) => <JobRow key={job.id} job={job} />)}</div>
           </CardContent>
@@ -97,7 +103,7 @@ export function WorldsView({ initial, builds, hasBlender }: { initial: SavedWorl
           </CardHeader>
           <CardContent className="space-y-4 pt-0">
             {world.about && <p className="max-w-2xl text-[13px] leading-relaxed text-muted">{world.about}</p>}
-            {([["Characters", "cast", world.cast], ["Places", "sets", world.sets]] as const).map(([title, kind, list]) => (
+            {([["Characters", "cast", world.cast], ["Places", "sets", world.sets]] as const).filter(([, , list]) => list.length > 0).map(([title, kind, list]) => (
               <section key={title}>
                 <h3 className="mb-2 text-[12px] font-medium text-subtle">{title}</h3>
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -124,6 +130,17 @@ export function WorldsView({ initial, builds, hasBlender }: { initial: SavedWorl
                             </Link>
                           )}
                         </div>
+                        {"person" in d && d.person && (
+                          <div className="mt-1.5 mb-1">
+                            <Expressions
+                              worldId={world.id}
+                              name={d.name}
+                              pack={packs[`${world.id}/${d.name}`] ?? null}
+                              making={builds.find((j) => ["queued", "running"].includes(j.status) && j.pack?.worldId === world.id && j.pack.name === d.name)?.id ?? null}
+                              hasBlender={hasBlender}
+                            />
+                          </div>
+                        )}
                         {d.about && <p className="line-clamp-3 text-[12px] leading-relaxed text-subtle">{d.about}</p>}
                       </li>
                     );

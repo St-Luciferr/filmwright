@@ -33,6 +33,7 @@ Create and queue a job.
 Only `prompt` is required. → `201` with the `Job`, or `400 { error }`.
 
 `worldId` sets a 3D story in a saved [story world](#story-worlds), in `village`, or in a `new` one (the default).
+`character: { "worldId", "name" }` puts a saved character with drawn expressions in any other type of video; the two kinds of story ignore it. `400` if it has none.
 `kitId` attaches a [brand kit](#brand-kits) and `followsId` names an earlier job this
 one continues. Both are ids the server looks up; `400` if either no longer exists.
 
@@ -47,10 +48,10 @@ one continues. Both are ids the server looks up; `400` if either no longer exist
 
 `translate: true` with `followsId` makes that same video in `language`.
 
-`clips: [{ id, note? }]` attaches videos, pictures and sounds, by the ids `POST /api/uploads` or
+`clips: [{ id, note? }]` attaches videos, pictures, sounds and scripts, by the ids `POST /api/uploads` or
 `POST /api/uploads/link` gave. `400` if a linked file has moved.
 
-Validation (`parseSpec`): prompt non-empty and ≤ 8000 chars; `workflow` in
+Validation (`parseSpec`): prompt non-empty and ≤ 40,000 chars (`MAX_PROMPT`); `workflow` in
 `WORKFLOWS`; `aspect` in `ASPECTS`; `seconds` between 5 and `FILMWRIGHT_MAX_SECONDS` (180), or `"auto"`; `sourceUrl`
 `http(s)` if present.
 
@@ -75,7 +76,8 @@ Make, then download, another form of the video: `vertical`, `portrait`, `square`
 
 ### `POST /api/uploads`
 Start attaching a file: `{ "name": "clip.mp4", "size": 48211034 }` → `201 { id }`. Up to
-2 GB; `.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`, or a picture or sound (`IMAGE_EXTS`, `AUDIO_EXTS`).
+2 GB; `.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`, or a picture, sound or script (`IMAGE_EXTS`, `AUDIO_EXTS`, `DOC_EXTS`).
+A script can be 20 MB and 200,000 characters of text. The run reads a plain-text copy of it, and its `clip` has `words`.
 
 ### `POST /api/uploads/link`
 Use a video where it is, without copying: `{ name, size, modified, sample }`, as the browser
@@ -405,9 +407,11 @@ Videos already made with it keep their copy.
 
 ### `POST /api/worlds`
 
-Design a world without a video, or change one: `{ "prompt": "…", "worldId"?, "clips"?: [{ id, note? }], "maxUsd"? }`. Without
-`worldId` it is a new one. `clips` may only be pictures. → `201` with a `Job` whose `kind` is `world`. It asks for approval like any
+Design a world without a video, or change one: `{ "prompt": "…", "worldId"?, "characterOnly"?, "clips"?: [{ id, note? }], "maxUsd"? }`. Without
+`worldId` it is a new one. `clips` may be pictures and scripts. → `201` with a `Job` whose `kind` is `world`. It asks for approval like any
 other, and then has `savedWorld`. `400` if that world no longer exists, or is being changed already.
+
+With `characterOnly: true` it makes a new character and their expressions, and no places. It asks twice: for the look, then for the expressions.
 
 ### `PATCH /api/worlds/{id}` · `DELETE /api/worlds/{id}`
 
@@ -416,6 +420,15 @@ Rename a story world with `{ "name": "…" }`, or delete it. Videos set in it ke
 ### `GET /api/worlds/{id}/image?file=…`
 
 The picture of one character or place, by the file name the Story worlds page lists.
+
+### `POST /api/worlds/{id}/expressions/{name}`
+
+Draw a saved character as cut-out pictures ([ADR-0033](../adr/0033-expression-packs.md)). Uses no AI. → `201` with a `Job`, or `400` if the
+character does not exist, has four legs, or its world is being changed.
+
+### `GET /api/worlds/{id}/expressions/{name}`
+
+All of them as a zip. With `?picture=happy&size=waist` (or `size=full`), one PNG. `404` when there is none.
 
 ## Publishing
 

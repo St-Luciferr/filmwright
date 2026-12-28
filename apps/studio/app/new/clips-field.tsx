@@ -3,16 +3,19 @@
 import {
   AUDIO_EXTS,
   CLIP_EXTS,
+  DOC_EXTS,
   IMAGE_EXTS,
   MAX_CLIPS,
   attachmentKind,
+  readAloud,
   type AttachedClip,
   type AttachmentKind,
 } from "@filmwright/engine/types";
-import { Film, Image as ImageIcon, Music, RotateCw, Upload, X } from "lucide-react";
+import { FileText, Film, Image as ImageIcon, Music, RotateCw, Upload, X } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { duration } from "@/lib/format";
 import { linkPicked, uploadClip } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +53,8 @@ export function useClips(byPath: boolean) {
       queue.current = queue.current.then(async () => {
         if (abort.signal.aborted) return;
         try {
-          const found = byPath ? await linkPicked(file, abort.signal) : null;
+          // A script is small and always copied, so there is no point in looking for the original.
+          const found = byPath && attachmentKind(file.name) !== "document" ? await linkPicked(file, abort.signal) : null;
           if (found) {
             if (abort.signal.aborted) void fetch(`/api/uploads/${found.id}`, { method: "DELETE" }).catch(() => {});
             else {
@@ -117,6 +121,37 @@ export function useClips(byPath: boolean) {
   };
 }
 
+/** What to ask for when a script says it all and nothing was typed. */
+export function promptFromFile(items: Attached[], ask: string): string {
+  const doc = items.find((i) => i.kind === "document");
+  return doc ? `${doc.file.name.replace(/\.[^.]+$/, "")}: ${ask}` : "";
+}
+
+/** Opens straight on the files a script can be, beside the box it would be pasted in. */
+export function ScriptButton({ clips }: { clips: ReturnType<typeof useClips> }) {
+  const input = React.useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button type="button" variant="secondary" size="sm" disabled={clips.items.length >= MAX_CLIPS} onClick={() => input.current?.click()}>
+        <FileText />
+        Add a script or plan file
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        accept={DOC_EXTS.join(",")}
+        aria-label="Add a script or plan file"
+        onChange={(e) => {
+          clips.add([...(e.target.files ?? [])]);
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}
+
 export function ClipsField({
   clips,
   wanted,
@@ -127,7 +162,7 @@ export function ClipsField({
   wanted: boolean;
   /** Videos are used where they are on this computer. Off when the studio is hosted. */
   byPath: boolean;
-  /** Only pictures, of how something should look. */
+  /** Only pictures of how something should look, and a script or plan. */
   pictures?: boolean;
 }) {
   const input = React.useRef<HTMLInputElement>(null);
@@ -137,11 +172,11 @@ export function ClipsField({
 
   return (
     <div className="space-y-2">
-      <p className="text-[13px] font-medium text-fg">{pictures ? "Pictures to go by" : "Your files"}</p>
+      <p className="text-[13px] font-medium text-fg">{pictures ? "Pictures and notes to go by" : "Your files"}</p>
       {items.map((item) => (
         <div key={item.key} className="flex gap-3 rounded-control border border-line bg-inset p-2.5">
           <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-overlay">
-            {item.kind === "audio" ? <Music className="size-5 text-subtle" /> : item.kind === "image" ? <ImageIcon className="size-5 text-subtle" /> : <Film className="size-5 text-subtle" />}
+            {item.kind === "document" ? <FileText className="size-5 text-subtle" /> : item.kind === "audio" ? <Music className="size-5 text-subtle" /> : item.kind === "image" ? <ImageIcon className="size-5 text-subtle" /> : <Film className="size-5 text-subtle" />}
             {item.kind === "video" && <video src={item.preview} muted playsInline preload="metadata" className="absolute inset-0 size-full object-cover" />}
             {item.kind === "image" && (
               // Their own file, shown from memory.
@@ -155,7 +190,8 @@ export function ClipsField({
               <span className="tabular shrink-0 text-[12px] text-subtle">
                 {item.clip
                   ? [
-                      item.kind !== "image" && `${Math.round(item.clip.seconds)}s`,
+                      (item.kind === "video" || item.kind === "audio") && `${Math.round(item.clip.seconds)}s`,
+                      item.clip.words && `${item.clip.words.toLocaleString("en")} words · ${duration(readAloud(item.clip.words) * 1000)} if read aloud`,
                       item.clip.width > 0 && `${item.clip.width}×${item.clip.height}`,
                       item.kind === "video" && !item.clip.audio && "no sound",
                     ]
@@ -169,7 +205,7 @@ export function ClipsField({
             {item.clip?.linked && (
               <p className="truncate font-mono text-[11px] text-subtle" title={item.clip.path}>{item.clip.path}</p>
             )}
-            {byPath && item.clip && !item.clip.linked && (
+            {byPath && item.clip && !item.clip.linked && item.kind !== "document" && (
               <p className="text-[11px] text-subtle">Copied, because the original was not found on this computer.</p>
             )}
             {item.error ? (
@@ -187,7 +223,7 @@ export function ClipsField({
                   onChange={(e) => clips.note(item.key, e.target.value)}
                   aria-label={`What ${item.file.name} shows`}
                   placeholder={
-                    pictures ? "Such as: the shape of the head, or only the colours" : item.kind === "image" ? "Such as: our logo, or the finished product" : item.kind === "audio" ? "Such as: background music, or my voice" : "Optional: what it shows, or how to use it"
+                    item.kind === "document" ? "Such as: use it word for word, or only the first chapter" : pictures ? "Such as: the shape of the head, or only the colours" : item.kind === "image" ? "Such as: our logo, or the finished product" : item.kind === "audio" ? "Such as: background music, or my voice" : "Optional: what it shows, or how to use it"
                   }
                   className="h-8 text-[13px]"
                 />
@@ -224,7 +260,7 @@ export function ClipsField({
           )}
         >
           <Upload className="size-4" />
-          {items.length ? "Add more, or drop them here" : pictures ? "Add photos, sketches or drawings, or drop them here" : "Add videos, photos, a logo or music, or drop them here"}
+          {items.length ? "Add more, or drop them here" : pictures ? "Add photos, sketches, or a script or plan, or drop them here" : "Add a script, videos, photos, a logo or music, or drop them here"}
         </button>
       )}
       <input
@@ -232,7 +268,7 @@ export function ClipsField({
         type="file"
         multiple
         hidden
-        accept={(pictures ? IMAGE_EXTS : ["video/*", "audio/*", ...CLIP_EXTS, ...IMAGE_EXTS, ...AUDIO_EXTS]).join(",")}
+        accept={(pictures ? [...IMAGE_EXTS, ...DOC_EXTS] : ["video/*", "audio/*", ...CLIP_EXTS, ...IMAGE_EXTS, ...AUDIO_EXTS, ...DOC_EXTS]).join(",")}
         aria-label="Add files"
         onChange={(e) => {
           clips.add([...(e.target.files ?? [])]);
@@ -241,16 +277,16 @@ export function ClipsField({
       />
       {clips.refused.length > 0 && (
         <p role="alert" className="text-[12px] leading-relaxed text-warn">
-          Left out {clips.refused.join(", ")}: this can use videos, sounds, and PNG, JPG, WebP or SVG pictures.
+          Left out {clips.refused.join(", ")}: this can use videos, sounds, PNG, JPG, WebP or SVG pictures, and text, Word or PDF files.
         </p>
       )}
       <p className={cn("text-[12px] leading-relaxed", wanted ? "text-warn" : "text-subtle")}>
         {wanted
           ? "This type of video is made from your own footage. Add a video here."
           : pictures
-            ? "Optional. It looks at them for shape, colour and character. Say below each one what to take from it."
+            ? "Optional. It looks at pictures for shape, colour and character, and takes people and places from a script. Say below each one what to use."
           : byPath
-            ? `Optional. Up to ${MAX_CLIPS} of your own files. They are used where they are, not copied, so leave them there until the video is made.`
+            ? `Optional. Up to ${MAX_CLIPS} of your own files. They are used where they are, not copied, so leave them there until the video is made. Only a script is copied.`
             : `Optional. Up to ${MAX_CLIPS} of your own files, 2 GB each. They are copied, not changed.`}
       </p>
     </div>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR } from "./config";
+import { characterFor } from "./expressions";
 import { SpecError, parseSpec } from "./create";
 import { LogoError, PROJECT_LOGO, cornerRule, logoFile, saveLogo } from "./logo";
 import { isStory } from "./story3d";
@@ -177,6 +178,8 @@ export async function attachContext(
     if (!world) throw new SpecError("That story world no longer exists.");
     out.world = world;
   }
+  // Drawn stories have a cast of their own.
+  if (b.character && !["story-3d", "character-story"].includes(out.workflow)) out.character = characterFor(b.character);
   const clips = await attachedClips(b.clips);
   if (clips.length) out.clips = clips;
   return out;

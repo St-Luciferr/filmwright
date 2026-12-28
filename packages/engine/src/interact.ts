@@ -6,6 +6,7 @@ import { config } from "./config";
 import type { RunClock } from "./clock";
 import { decidedLength, lengthQuestion } from "./length";
 import { notify } from "./notify";
+import { expressionSheets } from "./worldbuild";
 import { roughFilm, storySpec, storyStills, worldSheets } from "./story3d";
 import { buildStoryboard, isStale, readManifest } from "./storyboard";
 import {
@@ -113,7 +114,7 @@ const tellAnswer = (jobId: string, interaction: Interaction, answer: Interaction
   });
 
 /** Which fixed gate a review is for. */
-export type GateStage = "script" | "world" | "storyboard" | "look" | "pre-render";
+export type GateStage = "script" | "world" | "expressions" | "storyboard" | "look" | "pre-render";
 
 /** What a person decided at a gate. */
 export type ReviewOutcome = {
@@ -185,6 +186,7 @@ export async function runReviewGate(opts: {
   // A 3D story has a picture of every shot by now; nothing else has any yet.
   if (stage === "storyboard") interaction.storyboard = storyStills(projectDir);
   if (stage === "world") interaction.storyboard = worldSheets(projectDir);
+  if (stage === "expressions") interaction.storyboard = await expressionSheets(projectDir);
 
   const answer = await waitForAnswer(jobId, interaction, ctx);
   if (answer.decision === "revise") {

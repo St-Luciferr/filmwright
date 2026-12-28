@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { SpecError, createJob, listJobs, parseSpec, parseStart, attachContext, getJob } from "@filmwright/engine";
-import { BodyTooLarge, readJson } from "@/lib/body";
+import { BodyTooLarge, PROMPT_BYTES, readJson } from "@/lib/body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = await readJson<Record<string, unknown>>(request, 64_000);
+    const body = await readJson<Record<string, unknown>>(request, PROMPT_BYTES);
     const spec = await attachContext(parseSpec(body), body, getJob);
     const job = await createJob(spec, parseStart(body.startAfter));
     return NextResponse.json(job, { status: 201 });

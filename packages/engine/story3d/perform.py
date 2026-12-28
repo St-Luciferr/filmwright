@@ -110,6 +110,10 @@ class Actor:
     def cue(self, at, over, c):
         pass
 
+    def doing(self, t):
+        """The gesture they are in the middle of, by name, or None."""
+        return None
+
     def mouth(self, t):
         i = min(len(self.say) - 1, max(0, round((t + 0.03) * self.fps)))
         return self.say[i] if self.say else (0, 0, 0, 0)
@@ -176,6 +180,10 @@ class PersonActor(Actor):
         for k in ("left", "right"):
             if k in c:
                 self.hand[k].append((at, over, c[k]))
+
+    def doing(self, t):
+        now = [max((h for h in self.hand[k] if h[0] <= t), key=lambda h: h[0], default=(0, 0, None)) for k in ("left", "right")]
+        return next((g for _, _, g in sorted(now, key=lambda h: -h[0]) if isinstance(g, str) and g not in ("rest", "swing")), None)
 
     def feet(self, w):
         """Each foot of a walk: planted until it lifts."""

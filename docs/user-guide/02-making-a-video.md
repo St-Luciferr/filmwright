@@ -28,7 +28,9 @@ the three things a prompt can give that the form cannot.
 | Field | What it does |
 |---|---|
 | **Type of video** | What the video *is*, not its subject. See [below](#choosing-a-type). |
-| **Your videos** | Optional. Up to ten of your own clips. See [below](#your-own-videos). |
+| **What should it be?** | Your description, up to 40,000 characters. |
+| **Add a script or plan file** | Optional. Text, Markdown, Fountain, Word (`.docx`) or PDF, up to 200,000 characters of text. See [below](#a-script-or-plan-of-your-own). |
+| **Your files** | Optional. Up to 20 of your own videos, pictures, sounds and scripts. See [below](#your-own-videos). |
 | **Shape** | `9:16` (1080×1920), `16:9` (1920×1080) or `1:1` (1080×1080). Sets the canvas at scaffold time. |
 | **Length** | **Auto** lets the content decide; **Fixed** is a target in seconds, 5–180 (raise the limit with `FILMWRIGHT_MAX_SECONDS`). A target, not a contract — the finished cut usually lands within a second or two. |
 | **Where will you post it?** | Sets the pace, and keeps text clear of the app's own buttons. |
@@ -39,6 +41,19 @@ the three things a prompt can give that the form cannot.
 | **More options** | Where voice, music, pictures and footage come from. See [Media sources](#media-sources). |
 | **Stop if it costs more than** | Optional spending limit for this video, from $1. The work done is kept and can be continued. A step already under way can go slightly over. |
 | **Check with me along the way** | Interactive mode. On by default — see [chapter 3](03-while-it-runs.md). |
+
+## A script or plan of your own
+
+Add the file under the description, or drop it with your other files. The words are read when you add it, and
+the form shows how many there are and how long they take to say. With a file attached, the description can stay empty.
+
+- **A script** is kept: its words, their order and who says them. Lines change only to fit the length or to be easier to say, and the
+  summary you approve says which. For a long script, set **Length** to **Auto**.
+- **A plan, outline or shot list** is followed, and the gaps are filled in.
+- Say otherwise in the box below the file, such as "only the first chapter".
+
+A PDF made of scanned pages has no text in it to read; attach the text instead. Reading a PDF needs `pdftotext` (Poppler).
+A script also works under **Build a world**: the people and places are taken from it.
 
 ## Brand kits
 
@@ -134,6 +149,19 @@ studio moves the characters and draws the film.
   studied. If there is none, it works from photographs.
 - Characters have two legs, two arms and a face: a child, a fox, a robot. There is also a goat. Nothing flies, swims or
   walks on four legs yet; it can be part of the scenery, but not act. The script says so when a story asks for it.
+
+**A character with expressions.** One of your own characters can appear in any type of video, as cut-out pictures: happy, thinking,
+shrugging and so on. They come from the **Story worlds** page:
+
+- **Make expressions**, under a character you have, draws 21 usual ones and one for each gesture of its world. It takes a few minutes on this
+  computer and costs nothing.
+- **Make a character** designs a new one and nothing else: no places, no story. You approve the look, then the expressions, and can ask for
+  others by name. This uses Claude Opus.
+- The button then says how many there are. Open it to look at them, save one, or **Download all** for another editor. Each is a PNG with nothing
+  behind it, from the waist up and head to foot, and the character is in the same place in all of them.
+- On the **New video** page, choose one under **Character**. The AI picks an expression for each moment.
+- After a change to a character, the page says the pictures are out of date and offers to draw them again. Videos already made keep theirs.
+- Only characters on two legs can have them.
 
 Creative Commons assets carry a credit condition. Anything downloaded under one
 is listed in the project's `ATTRIBUTION.md` — keep that file with the video.

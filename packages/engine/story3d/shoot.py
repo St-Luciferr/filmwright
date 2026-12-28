@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
 import measure
 import perform
@@ -61,6 +62,10 @@ def live(t):
 
 scenery = design(shot["set_file"])
 scenery.build(shot["time"])
+if shot.get("cutout"):
+    # Only who is in it, on nothing: what stands round them still has its light.
+    for o in bpy.data.objects:
+        o.hide_render = o.type == "MESH"
 if shot["light"] == "sky":
     sky.outside(shot["time"], *middle, shot.get("sky"))
 elif shot["light"] == "soft":
@@ -75,7 +80,7 @@ cam = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 scene = bpy.context.scene
 scene.collection.objects.link(cam)
 scene.camera = cam
-cam.data.dof.use_dof = True
+cam.data.dof.use_dof = not shot.get("cutout")
 cam.data.clip_end = 200
 
 actors, bodies = {}, {}
@@ -193,6 +198,7 @@ def at_time(t):
         for n, b in bodies.items():
             if isinstance(b, want):
                 p = actors[n].pose(t)
+                b.doing = actors[n].doing(t)
                 b.pose(**p)
                 if getattr(b, "move", None):
                     b.move(b, t, p)
@@ -205,7 +211,8 @@ scene.eevee.taa_render_samples = int(opt("--samples", 16))
 scene.view_settings.view_transform = "Standard"
 r.resolution_x, r.resolution_y = shot["width"], shot["height"]
 r.resolution_percentage = int(opt("--scale", 100))
-r.image_settings.file_format, r.image_settings.color_mode = "PNG", "RGB"
+r.image_settings.file_format, r.image_settings.color_mode = "PNG", "RGBA" if shot.get("cutout") else "RGB"
+r.film_transparent = bool(shot.get("cutout"))
 aim_camera(0)
 if hasattr(scenery, "clear_view"):
     bpy.context.view_layer.update()
@@ -223,4 +230,7 @@ for i, f in enumerate(frames):
     r.filepath = name + ".part.png"
     bpy.ops.render.render(write_still=True)
     os.replace(r.filepath, name)
+    if shot.get("cutout"):
+        for b in bodies.values():
+            print(f"WAIST {1 - world_to_camera_view(scene, cam, b.hips.matrix_world.translation).y:.4f}", flush=True)
     print(f"FRAME {i + 1}/{len(frames)} {time.time() - began:.2f}", flush=True)

@@ -18,6 +18,8 @@ type Box = [number, number, number, number];
 /** A place: the spots people stand on, what they can look at, and what is in the way. In metres. */
 export type Place = {
   about?: string;
+  /** The platform's own, for a character without a place (`placeStudio`). */
+  plain?: boolean;
   /** Daylight and a sky (the usual), soft light for a room, or its own code lights it. */
   light?: "sky" | "soft" | "own";
   /** Another sky: its colours low, a little higher and overhead, for every time of day or by time. */
@@ -35,7 +37,7 @@ export type Place = {
   /** How far back the camera can go, along y. */
   back: number;
 };
-export type Gesture = { hand: XYZ; elbow: XYZ; curl?: number; point?: boolean; twist?: number; both?: boolean; seconds?: number; beat?: { by: XYZ; every: number }; about?: string };
+export type Gesture = { hand: XYZ; elbow: XYZ; curl?: number; point?: boolean; twist?: number; both?: boolean; seconds?: number; beat?: { by: XYZ; every: number }; about?: string; /** The face that goes with it, in a picture of it. */ mood?: string };
 export type Part = { kind: "person" | "goat"; voice?: string; about?: string; look?: Record<string, unknown> };
 /** Everything a story is set in: who, where, what they hold and how they move (ADR-0030). */
 export type World = {
@@ -236,7 +238,7 @@ export function readLook(name: string, part: Part, say: (p: string) => void): Lo
 export function compileShot(
   episode: Episode,
   shot: Shot,
-  opts: { width: number; height: number; captions: false | "bottom" | "phone"; voices: Map<string, Voice>; mouth: Mouth; world: World },
+  opts: { width: number; height: number; captions: false | "bottom" | "phone"; voices: Map<string, Voice>; mouth: Mouth; world: World; /** Only moments of it are drawn, so it may last as long as it likes. */ moments?: boolean },
 ): { shot: Compiled | null; problems: string[] } {
   const problems: string[] = [];
   const say = (p: string) => void problems.push(p);
@@ -387,7 +389,7 @@ export function compileShot(
   const least = Math.max(1, talkEnd + 0.15);
   const seconds = Math.ceil((typeof shot.seconds === "number" ? shot.seconds : Math.max(1.5, talkEnd + 0.5, walkEnd + 0.4, ...timed.map((x) => x.at + 0.9), ...[...events.values()].map((x) => x + 0.9))) * FPS - 1e-6) / FPS;
   if (seconds < least) say(`it lasts ${round(seconds, 100)} s, but its lines end at ${round(talkEnd, 100)} s. Leave \`seconds\` out, or give it at least ${round(least, 100)}.`);
-  if (seconds > 30) say(`it lasts ${round(seconds, 10)} s. Keep a shot under 30 s: cut to another view.`);
+  if (seconds > 30 && !opts.moments) say(`it lasts ${round(seconds, 10)} s. Keep a shot under 30 s: cut to another view.`);
   for (const [what, at] of events) if (at > seconds) say(`"${what}" happens at ${round(at, 100)} s, after the shot ends at ${round(seconds, 100)} s.`);
   for (const { a, at } of timed) if (at > seconds) say(`"${a.who}" does something at ${round(at, 100)} s, after the shot ends at ${round(seconds, 100)} s.`);
 

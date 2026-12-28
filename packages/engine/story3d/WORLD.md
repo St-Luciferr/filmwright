@@ -149,7 +149,23 @@ the parent `e`. `colour` is None unless a shot asks for one. `"drink": true` let
 
 A gesture is where the **right** hand goes, from the hips: x out to the side, y negative to the front, z up. The shoulder is at
 [0.135, 0, 0.30] and an arm is 0.36 long. `elbow` is the way the elbow points. `curl` 0 is an open hand, 1 a fist. `point`, `twist` in
-degrees, `both` hands, `seconds` until it ends by itself, and `beat`: `{ "by": [0, 0, 0.05], "every": 0.5 }` to go to and fro.
+degrees, `both` hands, `mood` the face in a picture of it, `seconds` until it ends by itself, and `beat`: `{ "by": [0, 0, 0.05], "every": 0.5 }` to go to and fro.
+
+### Expressions
+
+A character's gestures are also pictures: a pack of cut-outs, for any kind of video. `story3d expressions <name>` draws the 21 that everybody has and
+one for each gesture of this world. A gesture's `mood` is the face it is drawn with, one of the platform's moods, and `about` says in a few words
+what it means: whoever makes a video chooses by it.
+
+For more than that, `move(p, t, pose)` in the character's own file runs last and can change anything. `p.doing` is the name of the gesture they are in
+the middle of, or None, so `if p.doing == "facepalm":` can turn the head (`p.head.rotation_euler`), close the eyes, or shape the fingers. Make marks in the air
+in `dress`, such as a light bulb, question marks, drops, stars, an exclamation mark, parented to `p.head`, and show each only with its own gesture: set `hide_render`
+of every one of its parts, on and off, each time. They stay within 0.35 of the head to the sides and 0.3 above the hair.
+
+- The picture is seen small. Exaggerate: tilt the whole body, open the eyes wide, bring the hands up beside the face.
+- A hand near the face covers neither the mouth nor both eyes, unless that is the joke.
+- The two hands and both sides of the face are not mirror images, except when shocked or delighted.
+- Two expressions that look alike in the sheet are one too many: make them different or drop one.
 
 ## Shapes: `from clay import ...`
 

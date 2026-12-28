@@ -31,7 +31,7 @@ import { useEffect, useState } from "react";
 import { ArtifactView } from "@/components/app/artifact-view";
 import { RunStopped } from "@/components/app/retry";
 import { Ago } from "@/components/app/ago";
-import { STAGE_LABEL, StatusBadge, activeStage, pausedFor, queuedText, scheduled, stageDetail, stageProgress } from "@/components/app/status";
+import { StatusBadge, stageLabel, activeStage, pausedFor, queuedText, scheduled, stageDetail, stageProgress } from "@/components/app/status";
 import { Badge } from "@/components/ui/badge";
 import { useSection } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
@@ -222,6 +222,8 @@ export function JobLive({
   /** It made characters and places, so nothing about a video applies. */
   const building = job.kind === "world";
   useSection(building ? "Story world" : null);
+  /** It makes pictures of characters, not a place for stories. */
+  const characters = Boolean(job.pack || job.spec.characterOnly);
   const home = building ? "/worlds" : "/library";
   const finished = job.status === "succeeded" || job.status === "imported";
   const framesDone = job.stages.some((s) => s.stage === "frames" && s.status === "done");
@@ -427,16 +429,16 @@ export function JobLive({
           its question in the record, and rendering it would offer a form whose
           submit does nothing. */}
       {job.pending && (isLive || parked) && (
-        <Decision jobId={job.id} interaction={job.pending} parked={parked} building={building} />
+        <Decision jobId={job.id} interaction={job.pending} parked={parked} building={building} characterOnly={job.spec.characterOnly} />
       )}
 
       {stopped && <RunStopped job={job} />}
 
       {building && job.savedWorld && (
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-accent/30 bg-accent-dim/30 px-4 py-3">
-          <p className="min-w-0 flex-1 text-[13px] text-fg">{job.savedWorld.name} is saved. New stories can be set there.</p>
+          <p className="min-w-0 flex-1 text-[13px] text-fg">{characters ? (job.status === "succeeded" ? `The expressions are ready${job.pack ? "" : `, and ${job.savedWorld.name} is saved`}. Use them in any video.` : `${job.savedWorld.name} is saved.`) : `${job.savedWorld.name} is saved. New stories can be set there.`}</p>
           <Button asChild size="sm" variant="secondary"><Link href="/worlds">See it in Story worlds</Link></Button>
-          <Button asChild size="sm" variant="primary"><Link href={`/new?world=${job.savedWorld.id}`}>New story here</Link></Button>
+          <Button asChild size="sm" variant="primary"><Link href={characters ? `/new?character=${job.savedWorld.id}${job.pack ? `/${job.pack.name}` : ""}` : `/new?world=${job.savedWorld.id}`}>{characters ? "Use in a video" : "New story here"}</Link></Button>
         </div>
       )}
 
@@ -557,7 +559,7 @@ export function JobLive({
                         )}
                       </span>
                       <span className={s.status === "pending" ? "text-subtle" : "text-fg"}>
-                        {STAGE_LABEL[s.stage][active ? 1 : 0]}
+                        {stageLabel(job, s.stage)[active ? 1 : 0]}
                       </span>
                       {stageDetail(s.detail) && (
                         <span className="tabular ml-auto shrink-0 text-[12px] text-subtle">{stageDetail(s.detail)}</span>
@@ -574,7 +576,7 @@ export function JobLive({
               <CardTitle>Details</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
-              <Spec label="Type">{building ? "Story world" : (WORKFLOW_INFO[job.spec.workflow]?.label ?? job.spec.workflow)}</Spec>
+              <Spec label="Type">{characters ? "Expressions" : building ? "Story world" : (WORKFLOW_INFO[job.spec.workflow]?.label ?? job.spec.workflow)}</Spec>
               {building ? (
                 <Spec label="World">{job.savedWorld?.name ?? job.spec.world?.name}</Spec>
               ) : (
@@ -601,7 +603,7 @@ export function JobLive({
                 </Spec>
               )}
               <Spec label="Cost">
-                {job.kind === "render" && !job.costUsd ? "Free" : money(job.costUsd)}
+                {(job.kind === "render" || job.pack) && !job.costUsd ? "Free" : money(job.costUsd)}
                 {job.spec.maxUsd !== undefined && ` of ${money(job.spec.maxUsd)} limit`}
               </Spec>
               <Spec label="Time taken"><span suppressHydrationWarning>{duration(jobDuration(job))}</span></Spec>

@@ -6,6 +6,7 @@ import { lengthLine } from "./length";
 import { EPISODE, STORY_GUIDE, STORY_TOOL, isStory } from "./story3d";
 import { WORLD_GUIDE } from "./world";
 import { workflowGuide } from "./skills";
+import { characterSection } from "./expressions";
 import { clipsSection } from "./uploads";
 import {
   ASPECTS,
@@ -64,6 +65,7 @@ export function buildBrief(spec: VideoSpec): string {
       : "No source URL was supplied — design the visuals from the intent above.";
   const clips = clipsSection(spec);
   const brand = kitSection(spec);
+  const character = characterSection(spec);
   const demo = spec.demo
     ? `\nRecord the real product at ${spec.demo.url} (${spec.demo.size}) and build the video around it:\n\n${spec.demo.show}\n`
     : "";
@@ -77,7 +79,7 @@ ${spec.prompt.trim()}
 ## Assets
 
 ${assets}
-${clips ? `\n${clips}` : ""}${demo}${brand ? `\n${brand}\n` : ""}
+${clips ? `\n${clips}` : ""}${demo}${brand ? `\n${brand}\n` : ""}${character ? `\n${character}` : ""}
 ## Customizations
 
 - ${lengthLine(spec.seconds)} Frame is ${width}x${height} for ${spec.destination}.

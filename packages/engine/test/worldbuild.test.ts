@@ -5,7 +5,7 @@ import type { TurnEnd } from "../src/agent";
 
 type Session = { prompt: string; use?: { model: string; skills: string[] } };
 /** What the AI does in each turn, and what it was sent. */
-let work: ((dir: string) => void)[] = [];
+let work: ((dir: string) => void | Promise<void>)[] = [];
 const sessions: Session[] = [];
 const pushed: string[] = [];
 
@@ -22,7 +22,7 @@ vi.mock("../src/agent", async () => ({
     try {
       for (let before = -1; work.length && opts.input.sent !== before; ) {
         before = opts.input.sent;
-        work.shift()!(opts.projectDir);
+        await work.shift()!(opts.projectDir);
         await opts.onTurnEnd({ ok: true, text: "Meet them.", costUsd: 1 });
       }
       return { ok: true, text: "", costUsd: 1, numTurns: 1 };

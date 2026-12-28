@@ -96,12 +96,15 @@ export function Decision({
   interaction,
   parked,
   building = false,
+  characterOnly = false,
 }: {
   jobId: string;
   interaction: Interaction;
   parked: boolean;
   /** Approving saves a story world, and that is the end of it. */
   building?: boolean;
+  /** Of a world: only a character, whose expressions follow their look. */
+  characterOnly?: boolean;
 }) {
   const questions = interaction.questions ?? [];
   const [choices, setChoices] = useState<Record<number, string>>({});
@@ -140,7 +143,7 @@ export function Decision({
 
     return (
       <div className={shell}>
-        <DecisionHead label={`review ${interaction.stage === "look" ? "the look" : interaction.stage === "world" ? "the characters and places" : (STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes")}`} parked={parked} />
+        <DecisionHead label={`review ${interaction.stage === "look" ? "the look" : interaction.stage === "world" ? (characterOnly ? "the character" : "the characters and places") : (STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes")}`} parked={parked} />
         <div className="space-y-3 p-4">
           <p className="whitespace-pre-line text-[14px] leading-relaxed text-fg">{interaction.summary}</p>
 
@@ -155,7 +158,7 @@ export function Decision({
               // If the automatic capture failed, the gate must not be a dead end.
               // Before the timeline is built there is nothing to capture.
               allowCapture={interaction.stage === "pre-render" || interaction.stage === "look"}
-              title={interaction.stage === "world" ? "Characters and places" : undefined}
+              title={interaction.stage === "world" ? (characterOnly ? "The look" : "Characters and places") : interaction.stage === "expressions" ? "Expressions" : undefined}
               notes={frameNotes}
               onNote={(clipId, text) => setFrameNotes((n) => ({ ...n, [clipId]: text }))}
             />
@@ -169,6 +172,8 @@ export function Decision({
                 ? "Anything about the video as a whole (leave empty to approve)…"
                 : interaction.stage === "look" || interaction.stage === "world"
                   ? "What should look different? Colours, pictures, characters, style (leave empty to approve)…"
+                : interaction.stage === "expressions"
+                  ? "What should change? An expression that is missing, wrong or not needed (leave empty to approve)…"
                 : "Changes you want (leave empty to approve as-is)…"
             }
             value={notes}
@@ -187,7 +192,7 @@ export function Decision({
               title={compiled ? "Clear your notes to approve it as it is" : undefined}
               onClick={() => send({ decision: "approve" })}
             >
-              {building ? "Approve & save" : "Approve & continue"}
+              {building && !(characterOnly && interaction.stage === "world") ? "Approve & save" : "Approve & continue"}
             </Button>
             <Button
               variant={compiled ? "primary" : "secondary"}
@@ -196,7 +201,7 @@ export function Decision({
             >
               Request changes
               {perFrame.length > 0 &&
-                ` (${perFrame.length} ${interaction.stage === "world" ? "design" : "frame"}${perFrame.length === 1 ? "" : "s"})`}
+                ` (${perFrame.length} ${interaction.stage === "world" ? "design" : interaction.stage === "expressions" ? "expression" : "frame"}${perFrame.length === 1 ? "" : "s"})`}
             </Button>
           </div>
         </div>

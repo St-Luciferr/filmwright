@@ -68,7 +68,12 @@ export const STAGE_LABEL: Record<Stage, [name: string, doing: string]> = {
   check: ["Quality check", "Checking the quality"],
   render: ["Final video", "Rendering the final video"],
   world: ["Characters and places", "Designing the characters and places"],
+  expressions: ["Expressions", "Drawing the expressions"],
 };
+
+/** The same, for this job: one that makes only a character has no places. */
+export const stageLabel = (job: Pick<Job, "spec">, stage: Stage): [name: string, doing: string] =>
+  stage === "world" && job.spec.characterOnly ? ["The look", "Designing the character"] : STAGE_LABEL[stage];
 
 /** "4/10 frames" as "4 of 10". Other details name files or tools. */
 export const stageDetail = (detail?: string): string | null => {
@@ -107,5 +112,5 @@ export function activeStage(job: Job): string | null {
   if (paused) return paused;
   if (!active) return null;
   const detail = stageDetail(active.detail);
-  return STAGE_LABEL[active.stage][1] + (detail ? ` (${detail})` : "");
+  return stageLabel(job, active.stage)[1] + (detail ? ` (${detail})` : "");
 }

@@ -15,6 +15,9 @@ export class BodyTooLarge extends Error {}
 /** A brand kit, with room for a 2 MB logo written as text. */
 export const KIT_BYTES = 3_000_000;
 
+/** A request with a prompt in it: `MAX_PROMPT` characters of any alphabet, and the settings. */
+export const PROMPT_BYTES = 400_000;
+
 export async function readJson<T>(
   request: Request,
   maxBytes = 256_000,
