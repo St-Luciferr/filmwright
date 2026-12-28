@@ -91,3 +91,17 @@ export function SelectItem({
     </SelectPrimitive.Item>
   );
 }
+
+/** A list, plus whatever an older video or kit was set to. */
+export function Choice({ value, options, onChange }: { value: string; options: Record<string, string>; onChange: (v: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {Object.entries(value in options ? options : { ...options, [value]: value }).map(([key, label]) => (
+          <SelectItem key={key} value={key}>{label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}

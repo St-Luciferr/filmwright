@@ -135,6 +135,12 @@ The **Publish** tab on a finished video has what goes out with it:
   of the first ten seconds, or the sound alone. Another shape keeps the whole picture and fills
   the sides with a soft blur of it. Free, made on this computer.
 - **Cover** — a frame of the video at full size. Type a second to choose another.
-- **Post** — a title, caption and hashtags written from the script. A model call of a cent
-  or two, made only when you press the button.
+- **Post** — a title, caption and hashtags written from the script. A model call of a few cents,
+  made only when you press the button. When the video was made for YouTube or YouTube Shorts, it
+  writes three titles to choose from, tags, and a description with the credits in it. A wide video
+  also gets chapters, with the real times of its scenes.
+- **Thumbnail** — three ideas, for a wide YouTube video, once the post is written. Change the words,
+  the character's expression, the moment of the video or the two colours, and the picture is drawn
+  again for free. **Save** gives you a 1920 × 1080 JPEG to upload. For a
+  Short, take a frame under **Cover**.
 - **Subtitles** — SRT or VTT, joined into readable lines, for YouTube and other players.

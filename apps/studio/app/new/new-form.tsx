@@ -34,6 +34,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
 import { ErrorBox } from "@/components/ui/feedback";
 import {
+  Choice,
   Select,
   SelectContent,
   SelectGroup,
@@ -103,20 +104,6 @@ const DESTINATIONS: Record<string, string> = {
   web: "A website",
   presentation: "A presentation",
 };
-
-/** A list, plus whatever an older video or kit was set to. */
-function Choice({ value, options, onChange }: { value: string; options: Record<string, string>; onChange: (v: string) => void }) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger><SelectValue /></SelectTrigger>
-      <SelectContent>
-        {Object.entries(value in options ? options : { ...options, [value]: value }).map(([key, label]) => (
-          <SelectItem key={key} value={key}>{label}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 /** `Select` cannot hold an empty value. */
 const NO_KIT = "none";

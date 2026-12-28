@@ -439,15 +439,21 @@ All of them as a zip. With `?picture=happy&size=waist` (or `size=full`), one PNG
 
 ## Publishing
 
-### `GET /api/jobs/{id}/publish?file=srt|vtt|cover|rights`
+### `GET /api/jobs/{id}/publish?file=srt|vtt|cover|rights|description`
 Subtitles from the project's captions, or one frame of the finished video as a JPEG.
 `&t=3.5` picks the second; past the end is `404`. `rights` is JSON:
 `{ "credits": ["…"], "limits": [{ "what": "The music", "why": "…" }] }`, for the media the
-video uses.
+video uses. `description` is `{ "text": "…" }`: the caption, chapters, credits and hashtags in one,
+or `404` before the post is written.
+
+### `GET /api/jobs/{id}/thumbnail?layout=beside|colour|scene&words=…&at=…&ground=%23071426&accent=%23ffb81c`
+Draw a thumbnail, a JPEG of 1920 × 1080. `at` is the second of the video to use, and `look` an
+expression of the video's character. `save=1` sends it as a file. No model call.
 
 ### `POST /api/jobs/{id}/publish`
 Writes a title, caption and hashtags from the approved script, and returns the job with
-`postCopy`. **Costs money** (one short model call), which is added to the job.
+`postCopy`. For a YouTube video `postCopy.youtube` has more titles, tags, chapters and thumbnail
+ideas. **Costs money** (one short model call), which is added to the job.
 
 ## Conventions
 

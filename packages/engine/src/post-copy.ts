@@ -5,6 +5,7 @@ import { config } from "./config";
 import { kitSection } from "./kits";
 import { claim, releaseClaim, updateJob } from "./store";
 import type { Job, PostCopy } from "./types";
+import { YOUTUBE_SCHEMA, parseYouTube, youTubeOf, youTubePrompt, type Scene } from "./youtube";
 
 /**
  * Title, caption and hashtags for a finished video.
@@ -34,11 +35,11 @@ const read = (dir: string, file: string) => {
   }
 };
 
-export function postCopyPrompt(job: Job, script: string): string {
+export function postCopyPrompt(job: Job, script: string, scenes: Scene[] | null = null): string {
   return `Write the post that goes with a finished ${job.spec.destination} video.
 
-- title: at most 70 characters; the reason to watch, not a summary.
-- caption: 1-3 short sentences in the language "${job.spec.language}", ending with the video's own call to action if it has one.
+- title: at most ${scenes ? 60 : 70} characters; the reason to watch, not a summary.
+- caption: ${scenes ? "see below" : "1-3 short sentences, ending with the video's own call to action if it has one"}. Everything is in the language "${job.spec.language}".
 - hashtags: 4 to 7, specific to the subject and audience before general ones.
 
 Use only facts in the script and the instructions below. Do not invent numbers, prices, dates or claims.
@@ -47,7 +48,7 @@ ${kitSection({ aspect: job.spec.aspect, kit: job.spec.kit && { ...job.spec.kit, 
 
 <script>
 ${script || job.spec.prompt}
-</script>`;
+</script>${scenes ? `\n\n${youTubePrompt(job.spec, scenes)}` : ""}`;
 }
 
 /** Normalise the model's answer, or null when there is nothing usable. */
@@ -70,8 +71,9 @@ export async function writePostCopy(job: Job, projectDir: string): Promise<Job> 
   const key = `post-copy:${job.id}`;
   if (!(await claim(key))) throw new Error("The post is already being written.");
   try {
+    const scenes = youTubeOf(job, projectDir);
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 55_000);
+    const timer = setTimeout(() => abort.abort(), scenes ? 110_000 : 55_000);
     const options: Options = {
       cwd: projectDir,
       model: config.copyModel,
@@ -83,19 +85,21 @@ export async function writePostCopy(job: Job, projectDir: string): Promise<Job> 
       strictMcpConfig: true,
       tools: [],
       permissionMode: "dontAsk",
-      outputFormat: { type: "json_schema", schema: SCHEMA },
+      outputFormat: { type: "json_schema", schema: scenes ? { ...SCHEMA, required: [...SCHEMA.required, "youtube"], properties: { ...SCHEMA.properties, youtube: YOUTUBE_SCHEMA } } : SCHEMA },
       env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: "filmwright/0.1.0", CI: "1" },
     };
-    let copy: ReturnType<typeof parsePostCopy> = null;
+    let copy: (ReturnType<typeof parsePostCopy> & Pick<PostCopy, "youtube">) | null = null;
     let costUsd = 0;
     let problem: string | undefined;
     try {
-      const prompt = postCopyPrompt(job, read(projectDir, "SCRIPT.md"));
+      const prompt = postCopyPrompt(job, read(projectDir, "SCRIPT.md"), scenes);
       for await (const message of query({ prompt, options }) as AsyncIterable<SDKMessage>) {
         if (message.type !== "result") continue;
         costUsd = message.total_cost_usd ?? 0;
-        if (message.subtype === "success") copy = parsePostCopy(message.structured_output);
-        else problem = message.subtype;
+        if (message.subtype === "success") {
+          copy = parsePostCopy(message.structured_output);
+          if (copy && scenes) copy.youtube = parseYouTube((message.structured_output as { youtube?: unknown }).youtube, job.spec, scenes);
+        } else problem = message.subtype;
       }
     } catch (err) {
       problem = abort.signal.aborted ? "it took too long" : err instanceof Error ? err.message : String(err);

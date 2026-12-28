@@ -10,6 +10,8 @@ export { sampleLine, voiceSample } from "./voices";
 export { NotLocal, findPicked } from "./files";
 export { subtitles, coverFrame, coverTime } from "./publish";
 export { writePostCopy } from "./post-copy";
+export { youTubeDescription } from "./youtube";
+export { ThumbnailError, drawThumbnail, parseThumbnail } from "./thumbnail";
 export { config, ROOT, PROJECTS_DIR, DATA_DIR, JOBS_DIR } from "./config";
 export {
   detectStages,

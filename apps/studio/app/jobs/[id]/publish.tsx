@@ -11,6 +11,7 @@ import { Field, Input } from "@/components/ui/field";
 import { api, postJson } from "@/lib/api";
 import { money } from "@/lib/format";
 import { Exports } from "./export";
+import { Thumbnails } from "./thumbnails";
 
 /** What goes out with the video: a cover, subtitles, and the words of the post. */
 export function Publish({
@@ -29,6 +30,8 @@ export function Publish({
   const [error, setError] = useState<string | null>(null);
   const cover = `/api/jobs/${job.id}/publish?file=cover${shown ? `&t=${encodeURIComponent(shown)}` : ""}`;
   const post = job.postCopy;
+  const youtube = job.spec.destination.startsWith("youtube");
+  const chaptered = job.spec.aspect === "16:9";
 
   async function write() {
     setBusy(true);
@@ -42,10 +45,58 @@ export function Publish({
     }
   }
 
+  const [description, setDescription] = useState("");
+  useEffect(() => {
+    if (!post?.youtube) return;
+    api<{ text: string }>(`/api/jobs/${job.id}/publish?file=description`).then((d) => setDescription(d.text)).catch(() => setDescription(post.caption));
+  }, [job.id, post]);
+
   const [rights, setRights] = useState<Rights | null>(null);
   useEffect(() => {
     api<Rights>(`/api/jobs/${job.id}/publish?file=rights`).then(setRights).catch(() => {});
   }, [job.id]);
+
+  const postCard = (
+    <Card className={youtube ? "md:col-span-2" : undefined}>
+      <CardHeader>
+        <CardTitle>Post</CardTitle>
+        <p className="mt-0.5 text-[12.5px] text-subtle">
+          {youtube
+            ? `Titles, a description with ${chaptered ? "chapters and " : ""}credits, tags${chaptered ? " and thumbnails" : ""}, written from this video’s script.`
+            : "Title, caption and hashtags, written from this video’s script."}
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-3 pt-0">
+        {post?.youtube && (
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-3">
+              {[post.title, ...post.youtube.titles].map((t, i) => (
+                <CopyBlock key={t} label={i ? `Or title ${i + 1}` : "Title"} text={t} />
+              ))}
+              {post.youtube.tags.length > 0 && <CopyBlock label="Tags" text={post.youtube.tags.join(", ")} />}
+            </div>
+            <CopyBlock label="Description" text={description || post.caption} />
+          </div>
+        )}
+        {post && !post.youtube && (
+          <>
+            <CopyBlock label="Title" text={post.title} />
+            <CopyBlock label="Caption" text={`${post.caption}\n\n${post.hashtags.join(" ")}`.trim()} />
+          </>
+        )}
+        {error && <ErrorBox title="Could not write the post">{error}</ErrorBox>}
+        <div className="flex items-center gap-3">
+          <Button variant="secondary" loading={busy} onClick={write}>
+            {!busy && <PenLine />}
+            {busy ? "Writing…" : post ? "Write another" : "Write the post"}
+          </Button>
+          <span className="text-[12px] text-subtle">
+            {post ? `That one cost ${money(post.costUsd)}.` : "Costs a few cents, never more than $0.25."}
+          </span>
+        </div>
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -70,13 +121,15 @@ export function Publish({
             )}
             {rights.credits.length > 0 && (
               <>
-                <p className="text-[13px] text-muted">These need a credit. Paste this into the description:</p>
+                <p className="text-[13px] text-muted">{post?.youtube ? "These need a credit. The description below has them already:" : "These need a credit. Paste this into the description:"}</p>
                 <CopyBlock label="Credits" text={rights.credits.join("\n")} />
               </>
             )}
           </CardContent>
         </Card>
       )}
+      {youtube && postCard}
+      {post?.youtube && post.youtube.thumbnails.length > 0 && <Thumbnails key={post.createdAt} job={job} copy={post.youtube} />}
       <Exports job={job} />
       <Card>
         <CardHeader>
@@ -129,32 +182,7 @@ export function Publish({
       </Card>
 
       <div className="space-y-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Post</CardTitle>
-            <p className="mt-0.5 text-[12.5px] text-subtle">
-              Title, caption and hashtags, written from this video’s script.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-3 pt-0">
-            {post && (
-              <>
-                <CopyBlock label="Title" text={post.title} />
-                <CopyBlock label="Caption" text={`${post.caption}\n\n${post.hashtags.join(" ")}`.trim()} />
-              </>
-            )}
-            {error && <ErrorBox title="Could not write the post">{error}</ErrorBox>}
-            <div className="flex items-center gap-3">
-              <Button variant="secondary" loading={busy} onClick={write}>
-                {!busy && <PenLine />}
-                {busy ? "Writing…" : post ? "Write another" : "Write the post"}
-              </Button>
-              <span className="text-[12px] text-subtle">
-                {post ? `That one cost ${money(post.costUsd)}.` : "Costs a few cents, never more than $0.25."}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
+        {!youtube && postCard}
 
         {hasCaptions && (
           <Card>

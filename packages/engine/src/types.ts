@@ -248,6 +248,26 @@ export type PostCopy = {
   hashtags: string[];
   createdAt: string;
   costUsd: number;
+  /** Written too when the video goes to YouTube. `caption` is then its description. */
+  youtube?: YouTubeCopy;
+};
+
+/** Where the words and the subject are. The three suggested thumbnails use one each, in this order. */
+export const THUMBNAIL_LAYOUTS = ["beside", "colour", "scene"] as const;
+export type ThumbnailLayout = (typeof THUMBNAIL_LAYOUTS)[number];
+/** More than this cannot be read at the size people see it. */
+export const THUMBNAIL_WORDS = 4;
+
+export type YouTubeCopy = {
+  /** Other titles, to choose from. */
+  titles: string[];
+  tags: string[];
+  /** Empty when the video is too short to have any. */
+  chapters: { at: number; title: string }[];
+  /** `at` is the moment of the video in the picture, `look` an expression of its character. */
+  thumbnails: { words: string; at: number; look?: string }[];
+  ground: string;
+  accent: string;
 };
 
 export type JobStatus =

@@ -12,6 +12,7 @@ import {
   rightsOf,
   subtitles,
   writePostCopy,
+  youTubeDescription,
 } from "@filmwright/engine";
 import { NextResponse } from "next/server";
 
@@ -27,7 +28,8 @@ const attachment = (name: string, type: string) => ({
 });
 
 /** `?file=srt|vtt` for subtitles, `?file=cover[&t=seconds]` for a
- * cover image, `?file=rights` for what the media in it asks for. */
+ * cover image, `?file=rights` for what the media in it asks for,
+ * `?file=description` for the whole text to put under it on YouTube. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const job = await getJob((await params).id);
   if (!job) return fail("Not found", 404);
@@ -42,6 +44,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   if (file === "rights") return NextResponse.json(rightsOf(dir));
+
+  if (file === "description") {
+    if (!job.postCopy) return fail("The post is not written yet.", 404);
+    return NextResponse.json({ text: youTubeDescription(job.postCopy, rightsOf(dir).credits) });
+  }
 
   if (file === "srt" || file === "vtt") {
     const cues = readCaptions(dir);
@@ -75,7 +82,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
   }
 
-  return fail("Ask for `file=srt`, `file=vtt`, `file=cover` or `file=rights`.", 400);
+  return fail("Ask for `file=srt`, `file=vtt`, `file=cover`, `file=rights` or `file=description`.", 400);
 }
 
 /** Write the post's title, caption and hashtags. One short model call. */
