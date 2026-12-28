@@ -120,6 +120,7 @@ export function parseSpec(body: unknown): VideoSpec {
     image: asString(raw.image),
     video: asString(raw.video),
     voiceId,
+    delivery: raw.delivery === "natural" ? "natural" : undefined,
   });
 
   const demo = parseDemo(b.demo);
@@ -305,6 +306,8 @@ export async function createRenderJob(
   prepare?: () => Promise<void>,
   /** The settings to render with, when they differ from the parent's. */
   spec: VideoSpec = parent.spec,
+  /** What else the run does before it renders. */
+  first: Pick<Job, "revoice"> = {},
 ): Promise<Job> {
   if (!parent.projectDir) {
     throw new SpecError("That job has no project directory to render.");
@@ -319,7 +322,7 @@ export async function createRenderJob(
   try {
     await refuseIfLive(parent.projectDir);
     await prepare?.();
-    return await queueRender(parent, reason, rerecord, spec);
+    return await queueRender(parent, reason, rerecord, spec, first);
   } finally {
     await releaseClaim(key);
   }
@@ -343,7 +346,7 @@ async function refuseIfLive(projectDir: string): Promise<void> {
   }
 }
 
-async function queueRender(parent: Job, reason: string, rerecord: boolean, spec: VideoSpec): Promise<Job> {
+async function queueRender(parent: Job, reason: string, rerecord: boolean, spec: VideoSpec, first: Pick<Job, "revoice">): Promise<Job> {
   const job: Job = {
     id: randomUUID(),
     slug: parent.slug,
@@ -356,6 +359,7 @@ async function queueRender(parent: Job, reason: string, rerecord: boolean, spec:
     kind: "render",
     renderReason: reason,
     ...(rerecord ? { rerecord } : {}),
+    ...first,
     resume: true,
     resumeOf: parent.id,
     revisionOf: parent.id,

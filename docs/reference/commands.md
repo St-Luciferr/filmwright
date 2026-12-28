@@ -67,6 +67,10 @@ text, voice and speed under `~/.cache/filmwright` (override with
 `FILMWRIGHT_MEDIA_CACHE`; bypass once with `--no-cache`), so an unchanged line is
 copied instead of synthesised again.
 
+An English Kokoro line gets a wider melody; `--delivery natural` leaves it as the model reads
+it. In such a line `*word*` stresses a word and `[0.4]` pauses for that many seconds. Neither
+shows in the captions, and other voices leave them out.
+
 `--frame N` also writes the line's caption word timings into `audio_meta.json`.
 Kokoro lines are transcribed locally (~3 s) and Edge lines carry their own word
 boundaries; either way the words are aligned to `--caption` (or `--text`), so the

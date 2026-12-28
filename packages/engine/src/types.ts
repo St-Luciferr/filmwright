@@ -435,6 +435,9 @@ export type JobFailure = {
   hint: string;
 };
 
+/** Which voice takes over from which, and whether they read with the wider melody. */
+export type VoiceChange = { voices: Record<string, string>; lively: boolean };
+
 export type Job = {
   id: string;
   slug: string;
@@ -494,6 +497,8 @@ export type Job = {
   renderReason?: string;
   /** Record the product demos again before rendering. */
   rerecord?: boolean;
+  /** Read the voiceover again in other voices before rendering. */
+  revoice?: VoiceChange;
   /** Job this one revises. */
   revisionOf?: string;
   /** 1 for the first render, 2 for the first revision, and so on. */

@@ -8,6 +8,7 @@ import { PROJECTS_DIR, ROOT, config, hyperframes } from "./config";
 import { InputStream, runAuthoringSession, type TurnEnd } from "./agent";
 import { Parked, askLength, runReviewGate, type GateStage, type InteractContext } from "./interact";
 import { rerecordDemos, writeDemoPolicy } from "./demo";
+import { changeVoices } from "./voice-change";
 import { describePrevious, languageName } from "./follow";
 import { syncBriefLength } from "./length";
 import { quietCliLog } from "./cli-log";
@@ -338,6 +339,8 @@ async function runRenderJob(job: Job): Promise<void> {
   let restore: (() => Promise<void>) | null = null;
   /** Put the demo clips back too, so the project matches the cut it still has. */
   let restoreDemos: (() => Promise<void>) | null = null;
+  /** And the old voices, for the same reason. */
+  let restoreVoices: (() => Promise<void>) | null = null;
 
   try {
     await clearCancel(job.id);
@@ -415,6 +418,9 @@ async function runRenderJob(job: Job): Promise<void> {
     }, config.pollMs);
 
     if (job.rerecord) restoreDemos = await rerecordDemos(projectDir, log, abort.signal);
+    if (job.revoice) {
+      restoreVoices = await changeVoices(projectDir, job.revoice, (message) => void appendEvent(job.id, { kind: "note", message }), abort.signal);
+    }
     const result = await renderVideo(projectDir, job.spec, log, abort.signal, clock);
     if (cancelled || isCancelRequested(job.id)) throw new Cancelled();
     if (!result.ok) {
@@ -437,12 +443,14 @@ async function runRenderJob(job: Job): Promise<void> {
     });
     restore = null;
     restoreDemos = null;
+    restoreVoices = null;
     await appendEvent(job.id, {
       kind: "log",
       message: `Done — ${rel(output)}`,
     });
   } catch (err) {
     await restoreDemos?.();
+    await restoreVoices?.();
     if (restore) {
       await restore();
       await appendEvent(job.id, {

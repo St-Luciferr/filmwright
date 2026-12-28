@@ -12,9 +12,12 @@ import { cn } from "@/lib/utils";
 export function VoicePicker({
   provider,
   value,
+  only,
   onChange,
 }: {
   provider: string;
+  /** Leaves out the voices it says no to. */
+  only?: (id: string) => boolean;
   value: string;
   onChange: (id: string) => void;
 }) {
@@ -65,7 +68,7 @@ export function VoicePicker({
     }
   }
 
-  const voices = VOICES[provider]?.voices ?? [];
+  const voices = (VOICES[provider]?.voices ?? []).filter((v) => !only || only(v.id));
   const chosen = voices.find((v) => v.id === value);
   const icon = (id: string) => {
     const state = now?.id === id ? now.state : null;

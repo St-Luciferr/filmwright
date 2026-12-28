@@ -70,6 +70,7 @@ export {
 } from "./editor";
 export { roughFile } from "./story3d";
 export { demoTakes, signedInHosts } from "./demo";
+export { createVoiceChange, voicesOf } from "./voice-change";
 export { deleteWorld, getWorld, listWorlds, renameWorld, worldOfProject, worldPicture, type SavedWorld } from "./world";
 export { createExpressions, createWorldBuild } from "./worldbuild";
 export { packPicture, packZip, savedPack, type SavedPack } from "./expressions";

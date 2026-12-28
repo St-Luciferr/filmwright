@@ -197,6 +197,72 @@ async function writeAtomic(file: string, body: string): Promise<void> {
   await fsp.rename(tmp, file);
 }
 
+/** Write cues back where the renderer reads them, and into the generator's own record. */
+async function saveCues(projectDir: string, html: string, literal: { start: number; end: number }, next: CaptionCue[]): Promise<void> {
+  await writeAtomic(
+    captionsHtml(projectDir),
+    html.slice(0, literal.start) +
+      forScript(JSON.stringify(next)) +
+      html.slice(literal.end),
+  );
+
+  // Mirror into caption_groups.json when it exists. It is the generator's own
+  // record rather than a render input, but leaving it stale would make the next
+  // person to read it believe the wrong thing.
+  const mirror = groupsJson(projectDir);
+  try {
+    const raw = await fsp.readFile(mirror, "utf8");
+    const doc = JSON.parse(raw) as Record<string, unknown>;
+    doc.groups = next;
+    // Keep the file's own ending. The generator writes two-space JSON with no
+    // trailing newline; adding one turns every caption fix into a whole-file
+    // diff for anyone reading the project directory.
+    await writeAtomic(
+      mirror,
+      JSON.stringify(doc, null, 2) + (raw.endsWith("\n") ? "\n" : ""),
+    );
+  } catch {
+    // No mirror, or one we cannot parse. The composition is what renders.
+  }
+}
+
+type Timed = Pick<CaptionWord, "text" | "start" | "end">;
+
+/**
+ * Move the captions to a voiceover that was read again.
+ *
+ * Each line gives its words' old times and new ones. A cue's word is found by
+ * what it says and when; one that is not found keeps its time, and so does a cue
+ * that belongs to none of the lines.
+ */
+export async function retimeCaptions(projectDir: string, lines: { start: number; was: Timed[]; is: Timed[] }[]): Promise<number> {
+  const cues = readCaptions(projectDir);
+  if (!cues) return 0;
+  const html = await fsp.readFile(captionsHtml(projectDir), "utf8");
+  const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+  const spoken = lines.flatMap((l) => l.was.map((w, i) => ({ said: plain(w.text), at: l.start + w.start, start: l.start + l.is[i]!.start, end: l.start + l.is[i]!.end })));
+  let moved = 0;
+  const next = cues.map((cue) => {
+    const words = cue.words.map((word) => {
+      const said = plain(word.text);
+      const near = spoken.filter((s) => s.said === said && Math.abs(s.at - word.start) < 0.4).sort((a, b) => Math.abs(a.at - word.start) - Math.abs(b.at - word.start))[0];
+      if (!near) return word;
+      moved++;
+      return { ...word, start: round(near.start), end: round(Math.max(near.start, near.end)) };
+    });
+    const [first, last] = [words[0], words.at(-1)];
+    if (!first || !last) return cue;
+    return { ...cue, words, start: round(cue.start + first.start - cue.words[0]!.start), end: round(Math.max(last.end, cue.end + last.end - cue.words.at(-1)!.end)) };
+  });
+  // Two cues on screen at once would sit on top of each other.
+  for (const [i, cue] of next.entries()) {
+    const after = next[i + 1];
+    if (after && cues[i]!.end <= cues[i + 1]!.start && cue.end > after.start) cue.end = Math.max(cue.start, after.start);
+  }
+  if (moved) await saveCues(projectDir, html, findGroupsLiteral(html)!, next);
+  return moved;
+}
+
 export type CaptionEdit = { id: string; text: string };
 
 /**
@@ -261,31 +327,6 @@ export async function updateCaptions(
 
   if (!updated) return { updated: 0, cues };
 
-  await writeAtomic(
-    file,
-    html.slice(0, literal.start) +
-      forScript(JSON.stringify(next)) +
-      html.slice(literal.end),
-  );
-
-  // Mirror into caption_groups.json when it exists. It is the generator's own
-  // record rather than a render input, but leaving it stale would make the next
-  // person to read it believe the wrong thing.
-  const mirror = groupsJson(projectDir);
-  try {
-    const raw = await fsp.readFile(mirror, "utf8");
-    const doc = JSON.parse(raw) as Record<string, unknown>;
-    doc.groups = next;
-    // Keep the file's own ending. The generator writes two-space JSON with no
-    // trailing newline; adding one turns every caption fix into a whole-file
-    // diff for anyone reading the project directory.
-    await writeAtomic(
-      mirror,
-      JSON.stringify(doc, null, 2) + (raw.endsWith("\n") ? "\n" : ""),
-    );
-  } catch {
-    // No mirror, or one we cannot parse. The composition is what renders.
-  }
-
+  await saveCues(projectDir, html, literal, next);
   return { updated, cues: next };
 }

@@ -159,10 +159,10 @@ function describeMedia(spec: VideoSpec): string {
   const recipe = (kind: MediaKind) => {
     const provider = findProvider(kind, p[kind]);
     if (!provider) return "";
-    const body = provider.recipe.replaceAll("<ROOT>", ROOT).replaceAll(
-      "<voiceId>",
-      p.voiceId ?? VOICES[p.voice]?.fallback ?? "af_heart",
-    );
+    const body = provider.recipe
+      .replaceAll("<ROOT>", ROOT)
+      .replaceAll("<voiceId>", p.voiceId ?? VOICES[p.voice]?.fallback ?? "af_heart")
+      .replace("--speed 1.0", p.delivery === "natural" ? "--speed 1.0 --delivery natural" : "--speed 1.0");
     const voice =
       kind === "voice" && p.voiceId
         ? ` — ${voiceLabel(p.voiceId)}`

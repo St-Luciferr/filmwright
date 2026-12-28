@@ -62,6 +62,13 @@ Tracks from the music library that fit. → `{ tracks }`
 The video's music, and changing it: `{ track }`, `{ upload }` or `{ original: true }`, and/or
 `{ level }` in dB (-18 to 12) or `"off"`. → `201` with a render-only job. No model call.
 
+### `GET /api/jobs/{id}/voice`
+The voices of a video, `{ voices: [{ id, lines }], why? }`. `why` says why they cannot be changed here.
+
+### `POST /api/jobs/{id}/voice`
+Have a finished video's voiceover read again, `{ voices: { "am_liam": "am_michael" }, lively? }`, and render
+a new version. English on-device voices only. `lively: false` reads without the wider melody.
+
 ### `POST /api/jobs/{id}/logo`
 Show a kit's logo in the corner of a finished video, `{ kitId }`, or take it off, `{ kitId: null }`.
 → `201` with a render-only job. No model call.

@@ -53,6 +53,11 @@ export const PROVIDERS: Record<MediaKind, Provider[]> = {
 words yourself. Pass \`--caption\` when the spoken text is phonetic — "S-Q-L",
 "thirty-five thousand", "example dot com" — so captions read "SQL", "35,000",
 "example.com"; omit it when the two are the same.
+Leave \`--speed\` at 1.0: every voice is already set to a good pace. Never slow a whole
+video down to sound calm or to fill time, because it goes flat; one line may go from
+0.95 to 1.1. In an English line, \`[0.3]\` is a pause in seconds and \`*word*\` stresses
+a word. A short pause suits a question or a new term. Stress a word only where the
+meaning turns on it, in about one line in five: more than that sounds acted.
 Voices, by the first letter of the id — US English (a), UK English (b), Hindi (h),
 Spanish (e), French (f), Japanese (j), Mandarin (z); the second is f or m:
 af_heart, af_nova, af_sky, af_alloy, af_aoede, af_bella, af_jessica, af_kore,
@@ -206,6 +211,8 @@ export type MediaProviders = {
   video: string;
   /** Voice id within the voice provider (kokoro or edge). */
   voiceId?: string;
+  /** "natural" reads as the voice model does by itself. Unset, an English line gets a wider melody. */
+  delivery?: "natural";
 };
 
 /** The on-device voices, kept together by accent: the picker heads each run of them. */
@@ -350,5 +357,6 @@ export function resolveProviders(p?: Partial<MediaProviders>): MediaProviders {
     voiceId: VOICES[voice]
       ? (VOICES[voice]!.voices.find((v) => v.id === p?.voiceId)?.id ?? VOICES[voice]!.fallback)
       : undefined,
+    ...(voice === "kokoro" && p?.delivery === "natural" ? { delivery: "natural" as const } : {}),
   };
 }

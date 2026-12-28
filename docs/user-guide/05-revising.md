@@ -104,6 +104,16 @@ costs nothing. Search by mood, listen, and choose, or press **Use my own**. The 
 matched to the loudness of the old one, fades where it faded, and gets quieter under the voice in
 the same places. The first track is kept, so you can go back.
 
+## Another voice
+
+**Change the voice…**, in the menu of a finished video, has the same words read again by another
+English voice and renders a new version. It uses no AI and costs nothing. Every sentence starts
+where it did, so the pictures and captions still fit and the video is as long as before. To make a
+video quicker or slower, ask for that in a note.
+
+Pick the voice it already has to give an older video the livelier delivery. Character stories
+cannot change voice this way, because their mouths follow the old one.
+
 ## Comparing versions
 
 With two or more versions, **Compare** plays any two side by side and in step. You choose which

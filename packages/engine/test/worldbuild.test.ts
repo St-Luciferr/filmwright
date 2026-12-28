@@ -10,6 +10,17 @@ const sessions: Session[] = [];
 const pushed: string[] = [];
 
 vi.mock("../src/config", () => import("./helpers/tmp-config"));
+/** Log lines still being written, which a run does not wait for. */
+const writes = vi.hoisted(() => new Set<Promise<void>>());
+vi.mock("../src/store", async () => {
+  const real = await vi.importActual<typeof import("../src/store")>("../src/store");
+  const appendEvent: typeof real.appendEvent = (...args) => {
+    const write = real.appendEvent(...args).finally(() => writes.delete(write));
+    writes.add(write);
+    return write;
+  };
+  return { ...real, appendEvent };
+});
 vi.mock("../src/preflight", () => ({ missingTools: () => null }));
 vi.mock("../src/blender", async () => ({ ...(await vi.importActual<object>("../src/blender")), blenderInstalled: () => true }));
 vi.mock("../src/editor", async () => ({ ...(await vi.importActual<object>("../src/editor")), closeEditorForRun: async () => {} }));
@@ -76,7 +87,8 @@ const mine = () => listWorlds().filter((w) => !w.ready);
 /** How long a run holds on for an answer before it parks. */
 const patience = (ms: number) => Object.assign(config, { answerGraceMs: ms });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await Promise.all(writes);
   patience(4000);
   work = [];
   sessions.length = pushed.length = 0;

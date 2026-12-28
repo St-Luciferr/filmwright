@@ -13,6 +13,7 @@
  * the licence obligation survives past the turn that incurred it.
  *
  *   node scripts/free-media.mjs voice   --text "..."   --out assets/voice/01.wav [--frame 1 --caption "..."]
+ *                                        in an English line, *word* is stressed and [0.4] is a pause; --delivery natural is flatter
  *   node scripts/free-media.mjs music   --intent "..." --out assets/bgm/track.wav --seconds 25
  *   node scripts/free-media.mjs image   --intent "..." --out assets/images/f01.jpg
  *   node scripts/free-media.mjs footage --intent "..." --out assets/video/f01.mp4 --seconds 4
@@ -31,6 +32,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { alignWords } from "./lib/align-words.mjs";
+import { sentenceTimes, withoutMarks } from "./lib/marks.mjs";
 import { pronounce, readPronunciations } from "./lib/pronounce.mjs";
 import { rankMusic, seconds as lengthOf } from "./lib/music-library.mjs";
 import { normalizeClip, normalizeDir, seekProblems } from "./lib/footage.mjs";
@@ -863,8 +865,9 @@ const VENVS = {
   kokoro: {
     dir: path.join(os.homedir(), ".venvs", "kokoro"),
     /** Install steps, in order. Each is a full argument list for `uv pip install`. */
-    steps: [["kokoro-onnx", "soundfile"]],
-    imports: "import kokoro_onnx, soundfile",
+    // onnx cuts the model in two, once, so a line's delivery can be changed (scripts/kokoro.py).
+    steps: [["kokoro-onnx", "soundfile", "onnx"]],
+    imports: "import kokoro_onnx, soundfile, onnx",
     /** `hyperframes tts` takes its interpreter from this variable. */
     envVar: "HYPERFRAMES_PYTHON",
     serves: "voice",
@@ -922,7 +925,8 @@ async function createVenv(name) {
   // from a previous run, or a global install. Building a venv anyway would
   // re-download hundreds of megabytes to reach a state that already works.
   const existing = await venvPython(name);
-  if (existing) {
+  const complete = existing && (await run(existing, ["-c", venv.imports], { timeout: 180_000 }).then(() => true).catch(() => false));
+  if (existing && (complete || existing !== managed)) {
     console.log(`${name}: already set up (${existing})`);
     return;
   }
@@ -938,8 +942,11 @@ async function createVenv(name) {
     );
   }
 
-  console.log(`${name}: creating ${venv.dir} (serves ${venv.serves}) …`);
-  await run("uv", ["venv", venv.dir], { timeout: 5 * 60_000 });
+  // One from an earlier version may lack a package that has been added since.
+  if (!existing) {
+    console.log(`${name}: creating ${venv.dir} (serves ${venv.serves}) …`);
+    await run("uv", ["venv", venv.dir], { timeout: 5 * 60_000 });
+  }
   for (const step of venv.steps) {
     console.log(`${name}: installing ${step[0]} …`);
     await run("uv", ["pip", "install", ...step], {
@@ -1050,7 +1057,7 @@ function sayAsKit(args, text) {
   const line = String(text).trim();
   const said = pronounce(line, readPronunciations(process.cwd()));
   if (said !== line) {
-    args.caption ??= line;
+    args.caption ??= withoutMarks(line);
     console.log(`pronunciation: saying "${said}"`);
   }
   return said;
@@ -1067,6 +1074,9 @@ async function cmdVoice(args) {
   if (args["text-file"]) text = await fsp.readFile(args["text-file"], "utf8");
   if (!text || !String(text).trim()) die("--text or --text-file is required");
   text = sayAsKit(args, text);
+  args.caption = withoutMarks(String(args.caption ?? text));
+  if (/^[ab][fm]_/.test(voice) && (await livelyVoice(args, { out, voice, speed, text }))) return;
+  text = withoutMarks(text);
 
   const version = process.env.FILMWRIGHT_HYPERFRAMES_VERSION ?? "0.10.66";
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
@@ -1140,6 +1150,119 @@ async function cmdVoice(args) {
   await credit(out, { license: "generated", provider: "kokoro", voice, text: String(text).trim() });
   report("voice", out, `kokoro ${voice}${dur ? `, ${dur.toFixed(2)}s` : ""}`);
   await voiceWords(args, { out, key, version, voice, speed, text, dur });
+}
+
+const KOKORO_DIR = path.join(os.homedir(), ".cache", "hyperframes", "tts");
+
+/** Say lines with `kokoro.py`. Null when it cannot run here; `onLine` hears of each one as it is done. */
+async function sayLines(lines, onLine = () => {}) {
+  const python = await venvPython("kokoro");
+  if (!python) return null;
+  const child = spawn(python, [path.join(import.meta.dirname, "kokoro.py")], { stdio: ["pipe", "pipe", "pipe"] });
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (d) => {
+    out += d;
+    const done = out.split("\n");
+    out = done.pop();
+    for (const line of done) onLine(JSON.parse(line));
+  });
+  child.stderr.on("data", (d) => (err += d));
+  child.stdin.on("error", () => {});
+  child.stdin.end(
+    JSON.stringify({
+      model: path.join(KOKORO_DIR, "models", "kokoro-v1.0.onnx"),
+      voices: path.join(KOKORO_DIR, "voices", "voices-v1.0.bin"),
+      cache: path.join(CACHE_DIR, "kokoro"),
+      lines,
+    }),
+  );
+  const code = await new Promise((resolve) => child.on("error", () => resolve(3)).on("close", resolve));
+  if (code === 0) return true;
+  return { why: err.trim().split("\n").pop() || `it stopped with code ${code}` };
+}
+
+/**
+ * An English line with a wider melody, and with its marks heeded (ADR-0034).
+ * False when that cannot be done here, so the line is read the plain way: a
+ * flatter voice is better than none.
+ */
+async function livelyVoice(args, { out, voice, speed, text }) {
+  const lively = args.delivery !== "natural";
+  const key = crypto
+    .createHash("sha256")
+    .update(JSON.stringify({ reader: 1, lively, voice, speed, text }))
+    .digest("hex")
+    .slice(0, 32);
+  const cached = path.join(CACHE_DIR, "voice", `${key}.wav`);
+  await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
+  const kept = !args["no-cache"] && fs.existsSync(cached) && fs.statSync(cached).size > 1024;
+  if (kept) await fsp.copyFile(cached, path.resolve(out));
+  else {
+    const said = await sayLines([{ text, voice, out: path.resolve(out), speed: Number(speed) || 1, lively }]);
+    if (said !== true) {
+      if (said) console.warn(`voice: read plainly, without its marks (${said.why}). Fix: npm run setup -- --only kokoro`);
+      return false;
+    }
+    await fsp.mkdir(path.dirname(cached), { recursive: true });
+    await fsp.copyFile(path.resolve(out), cached).catch(() => {});
+  }
+  const dur = await ffprobe(out);
+  await credit(out, { license: "generated", provider: "kokoro", voice, text });
+  report("voice", out, `kokoro ${voice}${dur ? `, ${dur.toFixed(2)}s` : ""}${kept ? ", cached" : ""}`);
+  await voiceWords(args, { out, key, voice, speed, text, dur });
+  return true;
+}
+
+/**
+ * Read a finished video's lines again in other voices, each sentence where it was.
+ *
+ *   revoice --plan plan.json     {"lively": true, "lines": [{"file", "voice", "text"}]}
+ *
+ * Every new file is as long as the one it replaces, so nothing else in the video
+ * has to move. The words are timed again for the captions.
+ */
+async function cmdRevoice(args) {
+  const { lines, lively } = JSON.parse(await fsp.readFile(args.plan || die("--plan is required"), "utf8"));
+  const metaPath = path.join(process.cwd(), "audio_meta.json");
+  const meta = fs.existsSync(metaPath) ? JSON.parse(await fsp.readFile(metaPath, "utf8")) : {};
+  const timed = new Map((meta.voices ?? []).map((v) => [v.path, v]));
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "filmwright-revoice-"));
+  try {
+    const jobs = [];
+    for (const [i, line] of lines.entries()) {
+      const words = timed.get(line.file)?.words;
+      jobs.push({
+        text: line.text,
+        voice: line.voice,
+        speed: 1,
+        lively,
+        out: path.join(dir, `${i}.wav`),
+        like: path.resolve(line.file),
+        seconds: (await ffprobe(line.file)) ?? die(`${line.file} cannot be read`),
+        ...(words?.length ? { sentences: sentenceTimes(words) } : {}),
+      });
+    }
+    let n = 0;
+    const said = await sayLines(jobs, () => console.log(`recorded ${++n} of ${jobs.length}`));
+    if (said !== true) {
+      throw new Error(`The voice is not set up for this (${said ? said.why : "Kokoro is not installed"}). Run \`npm run setup -- --only kokoro\` once.`);
+    }
+    console.log("timing the words for the captions");
+    for (const [i, line] of lines.entries()) {
+      const old = timed.get(line.file);
+      if (old?.words?.length) {
+        const words = alignWords(old.words.map((w) => w.text).join(" "), await hear(jobs[i].out).catch(() => []));
+        if (words.length === old.words.length) old.words = words;
+      }
+      if (old) Object.assign(old, { provider: "kokoro", voice: line.voice, speed: 1 });
+      await fsp.copyFile(jobs[i].out, path.resolve(line.file));
+      await credit(line.file, { license: "generated", provider: "kokoro", voice: line.voice, text: line.text });
+    }
+    if (timed.size) await fsp.writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -1244,7 +1367,7 @@ async function edgeVoice(args) {
   let text = args.text;
   if (args["text-file"]) text = await fsp.readFile(args["text-file"], "utf8");
   if (!text || !String(text).trim()) die("--text or --text-file is required");
-  text = sayAsKit(args, text);
+  text = withoutMarks(sayAsKit(args, text));
   const pct = Math.round((Number(speed) - 1) * 100);
   const rate = `${pct >= 0 ? "+" : ""}${pct}%`;
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
@@ -1478,6 +1601,7 @@ const COMMANDS = {
   tracks: cmdTracks,
   footage: cmdFootage,
   voice: cmdVoice,
+  revoice: cmdRevoice,
   sfx: cmdSfx,
   import: cmdImport,
   normalize: cmdNormalize,

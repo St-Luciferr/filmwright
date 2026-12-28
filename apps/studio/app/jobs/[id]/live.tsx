@@ -19,6 +19,7 @@ import {
   Link2,
   Loader2,
   Languages,
+  Mic,
   Stamp,
   MoreHorizontal,
   PauseCircle,
@@ -61,6 +62,7 @@ import { CornerLogo } from "./corner-logo";
 import { SoundPanel } from "./sound";
 import { Storyboard } from "./storyboard";
 import { Translate } from "./translate";
+import { ChangeVoice } from "./voice-change";
 import { VideoTitle } from "./title";
 
 const LIVE = new Set(["running", "queued"]);
@@ -95,6 +97,7 @@ export function JobLive({
   const [loaded, setLoaded] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [autoOpen, setAutoOpen] = useState(false);
   const isLive = LIVE.has(job.status);
@@ -304,6 +307,12 @@ export function JobLive({
                   Logo in the corner…
                 </MenuItem>
               )}
+              {finished && job.videoPath && job.status !== "imported" && job.spec.narration && (
+                <MenuItem onSelect={() => setVoiceOpen(true)}>
+                  <Mic />
+                  Change the voice…
+                </MenuItem>
+              )}
               {finished && job.spec.demo && (
                 <MenuItem onSelect={() => void rerecord()}>Record the demo again…</MenuItem>
               )}
@@ -346,6 +355,8 @@ export function JobLive({
       <AutoSwitch job={job} open={autoOpen} onOpenChange={setAutoOpen} onJob={setJob} />
 
       <CornerLogo job={job} open={logoOpen} onOpenChange={setLogoOpen} />
+
+      <ChangeVoice job={job} open={voiceOpen} onOpenChange={setVoiceOpen} />
 
       <Translate job={job} open={translating} onOpenChange={setTranslating} />
 

@@ -109,6 +109,12 @@ describe("buildAgentPrompt", () => {
     expect(prompt).toContain("Kokoro");
   });
 
+  it("asks for the calmer reading only when it was chosen", () => {
+    expect(buildAgentPrompt(spec(), "acme-launch")).not.toContain("--delivery natural");
+    const calm = { ...spec().providers!, delivery: "natural" as const };
+    expect(buildAgentPrompt(spec({ providers: calm }), "acme-launch")).toContain("--speed 1.0 --delivery natural");
+  });
+
   it("switches a run with narration off to the no-voiceover recipe", () => {
     const prompt = buildAgentPrompt(spec({ narration: false }), "acme-launch");
     expect(prompt).toContain("Do not generate any voiceover");

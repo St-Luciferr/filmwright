@@ -830,6 +830,15 @@ export function NewVideoForm({
                 value={providers.voiceId ?? VOICES[providers.voice]!.fallback}
                 onChange={(v) => setProviders((p) => ({ ...p, voiceId: v }))}
               />
+              {providers.voice === "kokoro" && voiceLanguage(providers.voiceId ?? VOICES.kokoro!.fallback) === "en" && (
+                <Checkbox
+                  className="mt-2"
+                  label="Lively delivery"
+                  description="A wider melody and a steady pace. Untick it for a calmer, flatter reading."
+                  checked={providers.delivery !== "natural"}
+                  onChange={(e) => setProviders((p) => ({ ...p, delivery: e.target.checked ? "lively" : "natural" }))}
+                />
+              )}
             </Field>
           )}
         </Section>
