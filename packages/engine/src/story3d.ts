@@ -490,12 +490,15 @@ function looksAt(world: World, d: Design): { size: [number, number]; across: num
  */
 export async function drawDesign(dir: string, world: World, d: Design, signal: AbortSignal): Promise<{ sheet: string; problems: string[] }> {
   if (fs.existsSync(at(dir, d.sheet))) return { sheet: d.sheet, problems: [] };
+  // A place can be the first thing in a world. Somebody plain stands in it then, to show how large it is.
+  const cast = Object.keys(world.cast).length ? world.cast : { stand_in: { kind: "person" as const, look: {} } };
   const seen: World = {
     ...world,
+    cast,
     sets: { ...world.sets, _backdrop: { light: "soft", marks: { centre: [0, 0] }, places: {}, bounds: [-4, -2, 4, 1], back: -9 } },
     code: { ...world.code, "sets/_backdrop": { file: BACKDROP, mark: "" } },
   };
-  const { size, across, looks } = looksAt(world, d);
+  const { size, across, looks } = looksAt(seen, d);
   const work = at(dir, DIR, "sheet");
   fs.rmSync(work, { recursive: true, force: true });
   const problems: string[] = [];
@@ -530,6 +533,7 @@ export async function drawDesign(dir: string, world: World, d: Design, signal: A
 export function worldProblem(dir: string, kinds?: Design["kind"][]): string | null {
   const { world, problems } = readWorld(at(dir, WORLD_DIR));
   if (!world) return problems.length > 1 ? `The world has these problems:\n\n${problems.map((p) => `- ${p}`).join("\n")}` : problems[0]!;
+  if (!kinds && !Object.keys(world.cast).length) return "`cast` has nobody in it.";
   const unseen = designs(world).filter((d) => !kinds || kinds.includes(d.kind)).filter((d) => ownDesigns(dir, world).some((o) => o.key === d.key) && !fs.existsSync(at(dir, d.sheet)));
   return unseen.length ? `Nobody has looked at ${unseen.map((d) => d.key).join(", ")} as it is now, or it has a problem to fix. Run \`${TOOL} world\`, look at each picture, and fix what is wrong.` : null;
 }

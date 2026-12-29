@@ -51,6 +51,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, postJson } from "@/lib/api";
 import { duration, jobDuration, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { NextUp } from "@/app/worlds/next-up";
 import { Activity } from "./activity";
 import { Captions } from "./captions";
 import { AutoSwitch } from "./auto-switch";
@@ -440,16 +441,17 @@ export function JobLive({
           its question in the record, and rendering it would offer a form whose
           submit does nothing. */}
       {job.pending && (isLive || parked) && (
-        <Decision jobId={job.id} interaction={job.pending} parked={parked} building={building} characterOnly={job.spec.characterOnly} />
+        <Decision jobId={job.id} interaction={job.pending} parked={parked} building={building} characterOnly={job.spec.characterOnly} add={job.spec.add} />
       )}
 
       {stopped && <RunStopped job={job} />}
 
       {building && job.savedWorld && (
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-accent/30 bg-accent-dim/30 px-4 py-3">
-          <p className="min-w-0 flex-1 text-[13px] text-fg">{characters ? (job.status === "succeeded" ? `The expressions are ready${job.pack ? "" : `, and ${job.savedWorld.name} is saved`}. Use them in any video.` : `${job.savedWorld.name} is saved.`) : `${job.savedWorld.name} is saved. New stories can be set there.`}</p>
+          <p className="min-w-0 flex-1 text-[13px] text-fg">{characters ? (job.status === "succeeded" ? `The expressions are ready${job.pack ? "" : `, and ${job.savedWorld.name} is saved`}. Use them in any video.` : `${job.savedWorld.name} is saved.`) : job.spec.add ? `The ${job.spec.add} is saved in ${job.savedWorld.name}.` : `${job.savedWorld.name} is saved. New stories can be set there.`}</p>
           <Button asChild size="sm" variant="secondary"><Link href="/worlds">See it in Story worlds</Link></Button>
           <Button asChild size="sm" variant="primary"><Link href={characters ? `/new?character=${job.savedWorld.id}${job.pack ? `/${job.pack.name}` : ""}` : `/new?world=${job.savedWorld.id}`}>{characters ? "Use in a video" : "New story here"}</Link></Button>
+          {!characters && job.status === "succeeded" && <NextUp worldId={job.savedWorld.id} />}
         </div>
       )}
 

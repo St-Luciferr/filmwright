@@ -26,7 +26,7 @@ import { describeFailure } from "./failure";
 import { placeLogo, renderVideo } from "./logo";
 import { renderStamp, runCommand } from "./render";
 import { blenderInstalled } from "./blender";
-import { WORLD_DIR, getWorld, saveWorld } from "./world";
+import { WORLD_DIR, addedDesigns, getWorld, saveWorld } from "./world";
 import { placeCharacter } from "./expressions";
 import { buildWorldPrompt, drawLooks, drawPacks, isWorldBuild, lastWorldAnswer, peopleOf, scaffoldWorld, worldPlan, worldStages } from "./worldbuild";
 import { NO_BLENDER, finishEstimate, hasNewDesigns, isStory, placeStory } from "./story3d";
@@ -517,7 +517,7 @@ const MAX_STAGE_ATTEMPTS = 4;
  * every gate the engine opens without an agent turn behind it, such as the
  * pre-render gate on a resumed run that had nothing left to author.
  */
-function describeForGate(stage: Stage, projectDir: string, characterOnly = false): string {
+function describeForGate(stage: Stage, projectDir: string, { characterOnly, add }: Pick<Job["spec"], "characterOnly" | "add"> = {}): string {
   if (stage === "render") {
     const runtime = timelineSeconds(projectDir);
     const frames = readTimeline(projectDir).filter(isFrame).length;
@@ -528,6 +528,7 @@ function describeForGate(stage: Stage, projectDir: string, characterOnly = false
   }
   if (stage === "expressions") return "Here are the expressions. They are drawn at full size and saved when you approve.";
   if (stage === "world" && characterOnly) return "Here is the look. When you approve it, the expressions are made.";
+  if (stage === "world" && add) return `Here is the ${add}. It is saved when you approve.`;
   if (stage === "world") return "Here are the characters and places. They are saved when you approve.";
   return `Review ${stage} before continuing.`;
 }
@@ -684,7 +685,7 @@ export function createStageDriver(opts: {
       if (contract.look) approveLook(projectDir);
       return true;
     }
-    let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir, job.spec.characterOnly);
+    let text = contract.look ? lookSummary(summary, fs.existsSync(path.join(projectDir, SHEET))) : summary.trim() || describeForGate(contract.stage, projectDir, job.spec);
     // The person signing off the render sees what the engine noticed but did
     // not fail on: off-palette colours, long holds after the narration ends.
     if (contract.stage === "render") {
@@ -736,7 +737,7 @@ export function createStageDriver(opts: {
 
   /** Put what a person asked for at a gate to the agent. */
   const changesAsked = (contract: StageContract, notes: string | undefined, edited = ""): string =>
-    `The person reviewed ${contract.look ? "the look, from the frames built so far," : contract.world ? "the characters and places" : contract.stage} and asked for changes:\n\n` +
+    `The person reviewed ${contract.look ? "the look, from the frames built so far," : contract.world ? (job.spec.add ? `the ${job.spec.add}` : "the characters and places") : contract.stage} and asked for changes:\n\n` +
       `${notes ?? "(no detail given)"}${edited}\n\n` +
       (contract.look
         ? "Write what applies to every frame into `frame.md`, creating it if there is none, so the rest are built to it. " +
@@ -1339,7 +1340,9 @@ export async function runJob(job: Job): Promise<void> {
       if (!saved) throw new Error("The designs could not be saved: `world/` has a problem.");
       await updateJob(job.id, (j) => {
         j.savedWorld = saved;
-        if (job.spec.world?.id !== saved.id) j.title = saved.name;
+        const [one] = job.spec.add ? addedDesigns(projectDir) : [];
+        if (one) j.title = `${saved.name}: ${one.name.replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase())}`;
+        else if (job.spec.world?.id !== saved.id) j.title = saved.name;
       });
       if (job.spec.characterOnly) {
         await drawPacks(projectDir, saved.id, peopleOf(path.join(projectDir, WORLD_DIR)), abort.signal, note);

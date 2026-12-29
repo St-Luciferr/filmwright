@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { DATA_DIR } from "./config";
 import { STUDIED, readStudied, type Studied } from "./creature";
 import { MOODS, PERSON_DO, THINGS, TIMES, linear, readLook, type World } from "./episode";
-import { VILLAGE_WORLD, type Job, type StoryWorld } from "./types";
+import { VILLAGE_WORLD, type Job, type Planned, type StoryWorld } from "./types";
 
 /**
  * Story worlds (ADR-0030): the characters, places, things and gestures a 3D
@@ -23,6 +23,7 @@ export const READY_MADE = path.join(KIT, "worlds", "village");
 const LIBRARY = path.join(DATA_DIR, "worlds");
 const ID = /^[0-9a-f-]{36}$/;
 const NAME = /^[a-z][a-z0-9_-]{0,30}$/;
+const CAST_NAME = /^[a-z][a-z0-9_]{0,30}$/;
 export const WORLD_DIR = "world";
 /** Pictures of each design, named by what they show and a mark of how it was then. */
 export const SHEETS = path.join(".story3d", "sheets");
@@ -78,7 +79,7 @@ export function readWorld(dir: string): { world: World | null; problems: string[
       raw[kind] = {};
     }
     for (const n of Object.keys(raw[kind] ?? {})) {
-      if (!(kind === "cast" ? /^[a-z][a-z0-9_]{0,30}$/ : NAME).test(n)) say(`${kind} "${n}": use a short name in small letters, like "harbour".`);
+      if (!(kind === "cast" ? CAST_NAME : NAME).test(n)) say(`${kind} "${n}": use a short name in small letters, like "harbour".`);
       else if (!isObject(raw[kind]![n])) say(`${kind} "${n}" must be an object.`);
       else if (kind !== "gestures") {
         const py = path.join(dir, kind, `${n}.py`);
@@ -92,7 +93,9 @@ export function readWorld(dir: string): { world: World | null; problems: string[
   }
   const world = { ...raw, cast: raw.cast ?? {}, sets: raw.sets ?? {}, things: raw.things ?? {}, gestures: raw.gestures ?? {}, code } as World;
   if (problems.length) return { world: null, problems };
-  if (!Object.keys(world.cast).length) say("`cast` has nobody in it.");
+  const planned = readPlanned(raw.planned, say).filter((p) => !Object.hasOwn(world[p.kind], p.name));
+  if (planned.length) world.planned = planned;
+  else delete world.planned;
   if (!Object.keys(world.sets).length) say("`sets` has no place in it.");
 
   for (const [n, part] of Object.entries(world.cast)) {
@@ -145,6 +148,22 @@ export function readWorld(dir: string): { world: World | null; problems: string[
     if (g.beat && (!numbers(g.beat.by, 3) || !(g.beat.every >= 0.2))) say(`gesture "${n}": \`beat\` is { "by": [x, y, z], "every": seconds }, at least 0.2 s.`);
   }
   return problems.length ? { world: null, problems } : { world, problems };
+}
+
+/** What is still to be made. Whatever exists by now is left out by the caller. */
+function readPlanned(raw: unknown, say: (p: string) => void): Planned[] {
+  if (raw === undefined) return [];
+  const form = "`planned` is a list of what is still to be made: { \"kind\": \"cast\" or \"sets\", \"name\", \"about\" }.";
+  if (!Array.isArray(raw) || raw.length > 40) return say(Array.isArray(raw) ? "`planned` has more than 40 entries. Keep the ones that matter." : form), [];
+  const out = new Map<string, Planned>();
+  for (const p of raw as Partial<Planned>[]) {
+    const { kind, name, about } = isObject(p) ? p : {};
+    if ((kind !== "cast" && kind !== "sets") || typeof name !== "string" || typeof about !== "string" || !about.trim()) say(form);
+    else if (!(kind === "cast" ? CAST_NAME : NAME).test(name)) say(`planned "${name}": use a short name in small letters, like "harbour".`);
+    else if (about.length > 2000) say(`planned "${name}": \`about\` is longer than 2000 letters.`);
+    else out.set(`${kind}/${name}`, { kind, name, about: about.trim() });
+  }
+  return [...out.values()];
 }
 
 const MAIN: Record<string, string> = { sets: "build(time)", cast: "dress(p)", things: "make(e, colour)" };
@@ -218,6 +237,8 @@ export type SavedWorld = StoryWorld & {
   sets: { name: string; about: string; picture: string | null }[];
   things: string[];
   gestures: string[];
+  /** What it is meant to have besides, and nobody has made yet. */
+  planned: Planned[];
   /** 3D models of real animals its characters were measured from. */
   studied: Studied[string];
 };
@@ -233,7 +254,7 @@ function describe(id: string, name: string, dir: string, episodes: number, updat
       picture: pictures.find((f) => path.parse(f).name === path.parse(d.sheet).name) ?? null,
     }));
   const studied = [...new Map(Object.values(readStudied(dir)).flat().map((c) => [c.url, c])).values()];
-  return { id, name, studied, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast").map((c) => ({ ...c, person: world.cast[c.name]!.kind === "person" })), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures) };
+  return { id, name, studied, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast").map((c) => ({ ...c, person: world.cast[c.name]!.kind === "person" })), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures), planned: world.planned ?? [] };
 }
 
 /** Every world a story can be set in: the person's own, newest first, then the ready-made one. */
@@ -257,6 +278,23 @@ export function renameWorld(id: string, name: string): boolean {
   const next = name.trim().slice(0, 60);
   if (!meta || !next) return false;
   save(path.join(home(id), "meta.json"), { ...meta, name: next });
+  return true;
+}
+
+/** What a world is still meant to have, or null when there is no such world. */
+export function plannedIn(id: string): Planned[] | null {
+  const dir = libraryOf(id);
+  return dir ? (readWorld(dir).world?.planned ?? []) : null;
+}
+
+/** Take something off that list. False when it is not on it. */
+export function dropPlanned(id: string, key: string): boolean {
+  const file = readMeta(id) && path.join(home(id), "world.json");
+  const kept = file ? json<World>(file) : null;
+  if (!file || !kept || !Array.isArray(kept.planned)) return false;
+  const planned = kept.planned.filter((p) => `${p.kind}/${p.name}` !== key);
+  if (planned.length === kept.planned.length) return false;
+  save(file, { ...kept, planned });
   return true;
 }
 
@@ -326,6 +364,13 @@ export function ownDesigns(dir: string, world: World): Design[] {
   return designs(world).filter((d) => !given.has(`${d.key} ${d.print}`));
 }
 
+/** The characters and places that were not in the world this project was given. */
+export function addedDesigns(dir: string): Design[] {
+  const { world } = readWorld(path.join(dir, WORLD_DIR));
+  const given = new Set((link(dir)?.given ?? []).map((g) => g.split(" ")[0]));
+  return world ? designs(world).filter((d) => (d.kind === "cast" || d.kind === "sets") && !given.has(d.key)) : [];
+}
+
 /** Everything in this project's world that is not as it was given: for a job that is there to change it. */
 export function changedDesigns(dir: string): { set: Design[]; gone: string[]; named: boolean; any: boolean } {
   const { world } = readWorld(path.join(dir, WORLD_DIR));
@@ -368,6 +413,7 @@ export function saveWorld(dir: string, { edit = false } = {}): StoryWorld | null
   const to = home(id);
   const kept = json<World>(path.join(to, "world.json")) ?? ({ name, about: world.about, cast: {}, sets: {}, things: {}, gestures: {} } as unknown as World);
   if (changes) kept.about = world.about;
+  if (edit) kept.planned = world.planned;
   for (const d of changes?.set ?? designs(world)) {
     const owner = meta.by[d.key];
     if (!edit && owner !== undefined && owner !== slug) continue;

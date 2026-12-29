@@ -47,6 +47,7 @@ old one and update the status line; do not rewrite history.
 | [0033](0033-expression-packs.md) | A saved character as cut-out expressions, for every type of video | Accepted |
 | [0034](0034-directing-the-voice.md) | The voice is directed between its plan and its sound | Accepted |
 | [0035](0035-what-youtube-asks-for.md) | What YouTube asks for, besides the video | Accepted |
+| [0036](0036-one-design-at-a-time.md) | Building a world one character or place at a time | Accepted |
 
 ## Template
 

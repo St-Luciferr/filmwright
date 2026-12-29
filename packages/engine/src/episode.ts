@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Planned } from "./types";
 
 /**
  * A 3D story's shot list (ADR-0029).
@@ -47,6 +48,8 @@ export type World = {
   sets: Record<string, Place>;
   things: Record<string, { about?: string; drink?: boolean }>;
   gestures: Record<string, Gesture>;
+  /** What is still to be made, one at a time. */
+  planned?: Planned[];
   /** Blender code by what it draws ("sets/harbour"): its file, and a mark that changes when it does. */
   code: Record<string, { file: string; mark: string }>;
 };

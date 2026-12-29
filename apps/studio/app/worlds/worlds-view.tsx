@@ -2,7 +2,7 @@
 
 import type { SavedPack, SavedWorld } from "@filmwright/engine";
 import type { Job } from "@filmwright/engine/types";
-import { Clapperboard, Paintbrush, Pencil, Plus, Smile, Trash2 } from "lucide-react";
+import { Clapperboard, Paintbrush, Pencil, Plus, Smile, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { JobRow } from "@/components/app/job-row";
@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { words } from "@/lib/format";
 import { Expressions } from "./expressions";
+import { addLink } from "./next-up";
 
 /** The characters and places of 3D stories, kept from one episode to the next. */
 export function WorldsView({ initial, packs, builds, hasBlender }: { initial: SavedWorld[]; /** By world and character. */ packs: Record<string, SavedPack | null>; builds: Job[]; hasBlender: boolean }) {
@@ -32,6 +33,16 @@ export function WorldsView({ initial, packs, builds, hasBlender }: { initial: Sa
       setNaming(null);
     } catch (err) {
       toast.push("error", "Could not rename it", err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Take one off the list of what is still to be made. */
+  async function drop(world: SavedWorld, key: string) {
+    try {
+      await api(`/api/worlds/${world.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ drop: key }), fallback: "Could not remove it." });
+      setWorlds((all) => all.map((w) => (w.id === world.id ? { ...w, planned: w.planned.filter((p) => `${p.kind}/${p.name}` !== key) } : w)));
+    } catch (err) {
+      toast.push("error", "Could not remove it", err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -103,7 +114,7 @@ export function WorldsView({ initial, packs, builds, hasBlender }: { initial: Sa
           </CardHeader>
           <CardContent className="space-y-4 pt-0">
             {world.about && <p className="max-w-2xl text-[13px] leading-relaxed text-muted">{world.about}</p>}
-            {([["Characters", "cast", world.cast], ["Places", "sets", world.sets]] as const).filter(([, , list]) => list.length > 0).map(([title, kind, list]) => (
+            {([["Characters", "cast", world.cast], ["Places", "sets", world.sets]] as const).filter(([, , list]) => list.length > 0 || (hasBlender && !world.ready)).map(([title, kind, list]) => (
               <section key={title}>
                 <h3 className="mb-2 text-[12px] font-medium text-subtle">{title}</h3>
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -145,6 +156,27 @@ export function WorldsView({ initial, packs, builds, hasBlender }: { initial: Sa
                       </li>
                     );
                   })}
+                  {hasBlender && world.planned.filter((p) => p.kind === kind).map((p) => (
+                    <li key={`planned ${p.name}`} className="flex min-w-0 flex-col rounded-control border border-dashed border-line-strong p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="truncate text-[13px] text-fg">{words(p.name)}</p>
+                        <button type="button" aria-label={`Do not make ${words(p.name)}`} title="Take it off the list" onClick={() => drop(world, `${p.kind}/${p.name}`)} className="shrink-0 text-subtle hover:text-fg">
+                          <X className="size-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-[11.5px] text-subtle">Still to make</p>
+                      <p className="mt-1.5 mb-3 line-clamp-4 text-[12px] leading-relaxed text-muted" title={p.about}>{p.about}</p>
+                      <Button asChild size="sm" variant="secondary" className="mt-auto self-start"><Link href={addLink(world.id, p.kind, p.name)}>Make it</Link></Button>
+                    </li>
+                  ))}
+                  {hasBlender && !world.ready && (
+                    <li className="min-w-0">
+                      <Link href={addLink(world.id, kind)} className="flex h-full min-h-28 flex-col items-center justify-center gap-1.5 rounded-control border border-dashed border-line px-3 text-center text-[13px] text-muted transition-colors hover:border-line-strong hover:text-fg">
+                        <Plus className="size-4" />
+                        {kind === "cast" ? "Add a character" : "Add a place"}
+                      </Link>
+                    </li>
+                  )}
                 </ul>
               </section>
             ))}

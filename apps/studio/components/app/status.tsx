@@ -71,9 +71,12 @@ export const STAGE_LABEL: Record<Stage, [name: string, doing: string]> = {
   expressions: ["Expressions", "Drawing the expressions"],
 };
 
-/** The same, for this job: one that makes only a character has no places. */
+/** The same, for this job: one that makes only a character has no places, and one can make a single design. */
 export const stageLabel = (job: Pick<Job, "spec">, stage: Stage): [name: string, doing: string] =>
-  stage === "world" && job.spec.characterOnly ? ["The look", "Designing the character"] : STAGE_LABEL[stage];
+  stage !== "world" ? STAGE_LABEL[stage]
+  : job.spec.characterOnly ? ["The look", "Designing the character"]
+  : job.spec.add ? [`The ${job.spec.add}`, `Designing the ${job.spec.add}`]
+  : STAGE_LABEL[stage];
 
 /** "4/10 frames" as "4 of 10". Other details name files or tools. */
 export const stageDetail = (detail?: string): string | null => {

@@ -414,15 +414,23 @@ Videos already made with it keep their copy.
 
 ### `POST /api/worlds`
 
-Design a world without a video, or change one: `{ "prompt": "…", "worldId"?, "characterOnly"?, "clips"?: [{ id, note? }], "maxUsd"? }`. Without
+Design a world without a video, or change one: `{ "prompt": "…", "worldId"?, "add"?, "characterOnly"?, "clips"?: [{ id, note? }], "maxUsd"? }`. Without
 `worldId` it is a new one. `clips` may be pictures and scripts. → `201` with a `Job` whose `kind` is `world`. It asks for approval like any
 other, and then has `savedWorld`. `400` if that world no longer exists, or is being changed already.
 
+With `"add": "character"` or `"place"` it makes exactly one, in a new world or a saved one ([ADR-0036](../adr/0036-one-design-at-a-time.md)). What
+the request describes besides is kept as `planned`.
+
 With `characterOnly: true` it makes a new character and their expressions, and no places. It asks twice: for the look, then for the expressions.
+
+### `GET /api/worlds/{id}`
+
+`{ "planned": [{ "kind": "cast" | "sets", "name", "about" }] }`: what is still to be made in it. `404` if it does not exist.
 
 ### `PATCH /api/worlds/{id}` · `DELETE /api/worlds/{id}`
 
 Rename a story world with `{ "name": "…" }`, or delete it. Videos set in it keep their own copy.
+`{ "drop": "cast/tiko" }` takes one off the list of what is still to be made instead.
 
 ### `GET /api/worlds/{id}/image?file=…`
 

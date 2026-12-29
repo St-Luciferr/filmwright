@@ -97,6 +97,7 @@ export function Decision({
   parked,
   building = false,
   characterOnly = false,
+  add,
 }: {
   jobId: string;
   interaction: Interaction;
@@ -105,6 +106,8 @@ export function Decision({
   building?: boolean;
   /** Of a world: only a character, whose expressions follow their look. */
   characterOnly?: boolean;
+  /** Of a world: the one thing that is being made. */
+  add?: "character" | "place";
 }) {
   const questions = interaction.questions ?? [];
   const [choices, setChoices] = useState<Record<number, string>>({});
@@ -143,7 +146,7 @@ export function Decision({
 
     return (
       <div className={shell}>
-        <DecisionHead label={`review ${interaction.stage === "look" ? "the look" : interaction.stage === "world" ? (characterOnly ? "the character" : "the characters and places") : (STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes")}`} parked={parked} />
+        <DecisionHead label={`review ${interaction.stage === "look" ? "the look" : interaction.stage === "world" ? (characterOnly ? "the character" : add ? `the ${add}` : "the characters and places") : (STAGE_LABEL[interaction.stage as Stage]?.[0] ?? "the scenes")}`} parked={parked} />
         <div className="space-y-3 p-4">
           <p className="whitespace-pre-line text-[14px] leading-relaxed text-fg">{interaction.summary}</p>
 
@@ -158,7 +161,7 @@ export function Decision({
               // If the automatic capture failed, the gate must not be a dead end.
               // Before the timeline is built there is nothing to capture.
               allowCapture={interaction.stage === "pre-render" || interaction.stage === "look"}
-              title={interaction.stage === "world" ? (characterOnly ? "The look" : "Characters and places") : interaction.stage === "expressions" ? "Expressions" : undefined}
+              title={interaction.stage === "world" ? (characterOnly ? "The look" : add ? `The ${add}` : "Characters and places") : interaction.stage === "expressions" ? "Expressions" : undefined}
               notes={frameNotes}
               onNote={(clipId, text) => setFrameNotes((n) => ({ ...n, [clipId]: text }))}
             />

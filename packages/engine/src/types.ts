@@ -125,6 +125,8 @@ export type VideoSpec = {
   character?: CharacterRef & { about: string; list: Expression[] };
   /** Of a story world being built: characters and their expressions, and no places. */
   characterOnly?: boolean;
+  /** Of a story world being built: exactly one of these is made, so that it can be got right before the next (ADR-0036). */
+  add?: "character" | "place";
   /** The brand kit as it stood when the video was requested (`kits.ts`). */
   kit?: KitSnapshot;
   /** The logo shown in the bottom right corner throughout (`logo.ts`). */
@@ -209,6 +211,9 @@ export type PickedFile = { name: string; size: number; modified: number; sample:
 
 /** One picture in a character's expression pack (`expressions.ts`). */
 export type Expression = { name: string; about: string };
+/** Somebody or somewhere a world is meant to have, and that is not made yet. */
+export type Planned = { kind: "cast" | "sets"; name: string; about: string };
+
 /** A character of a saved world. */
 export type CharacterRef = { worldId: string; name: string };
 

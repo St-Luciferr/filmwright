@@ -1,8 +1,9 @@
 import { expect, it, vi } from "vitest";
 
-vi.mock("@filmwright/engine", () => ({ SpecError: class extends Error {}, createWorldBuild: vi.fn() }));
+vi.mock("@filmwright/engine", () => ({ SpecError: class extends Error {}, createWorldBuild: vi.fn(), plannedIn: vi.fn(), dropPlanned: vi.fn(), renameWorld: vi.fn(), deleteWorld: vi.fn() }));
 
-import { SpecError, createWorldBuild } from "@filmwright/engine";
+import { SpecError, createWorldBuild, dropPlanned, plannedIn, renameWorld } from "@filmwright/engine";
+import { GET, PATCH } from "@/app/api/worlds/[id]/route";
 import { POST } from "@/app/api/worlds/route";
 import { modelName, words } from "@/lib/format";
 import { groupByProject } from "@/lib/projects";
@@ -28,4 +29,17 @@ it("keeps worlds out of the videos, but counts what they cost and that they are 
 
 it("names a design and a model for a person", () => {
   expect([words("watering-can"), modelName("claude-opus-5-6"), modelName("something")]).toEqual(["Watering can", "Claude Opus 5.6", "something"]);
+});
+
+it("lists what is still to be made in a world, and takes one off", async () => {
+  const at = { params: Promise.resolve({ id: "w1" }) };
+  const planned = [{ kind: "cast" as const, name: "otto", about: "An otter" }];
+  vi.mocked(plannedIn).mockReturnValueOnce(planned).mockReturnValueOnce(null);
+  const request = new Request("http://studio.test/api/worlds/w1");
+  expect(await (await GET(request, at)).json()).toEqual({ planned });
+  expect((await GET(request, at)).status).toBe(404);
+  const patch = (body: unknown) => PATCH(new Request("http://studio.test/api/worlds/w1", { method: "PATCH", body: JSON.stringify(body), headers: { "content-type": "application/json" } }), at);
+  vi.mocked(dropPlanned).mockReturnValueOnce(true).mockReturnValueOnce(false);
+  expect([(await patch({ drop: "cast/otto" })).status, (await patch({ drop: "cast/otto" })).status]).toEqual([200, 404]);
+  expect(vi.mocked(renameWorld)).not.toHaveBeenCalled();
 });

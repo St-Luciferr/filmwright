@@ -26,6 +26,9 @@ the day all work on what you design. Everything here is drawn again for later ep
 
 Names are short, in small letters. Run `world` often: it says what is wrong, and draws a sheet of each design.
 
+A world that is made one design at a time also has `planned`: who and what is still to come, as `{ "kind": "cast" or "sets", "name", "about" }`.
+Nothing in it is drawn, and an entry leaves it once a design has its name. Do not make one unless you are asked.
+
 ## The look of it
 
 Decide these before any code, and keep to them in every file:

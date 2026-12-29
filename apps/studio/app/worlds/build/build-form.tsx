@@ -1,7 +1,7 @@
 "use client";
 
 import type { SavedWorld } from "@filmwright/engine";
-import { MAX_PROMPT } from "@filmwright/engine/types";
+import { MAX_PROMPT, type Planned } from "@filmwright/engine/types";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,11 +16,50 @@ import { postJson } from "@/lib/api";
 import { modelName, words } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+/** One character or place at a time, a whole world at once, changes to one, or only a character with expressions. */
+export type Make = "character" | "place" | "world" | "change" | "expressions";
+
+const NEW: [Make, string, string][] = [
+  ["character", "One at a time: a character first", "Get one right and approve it, then make the next. Everybody and everywhere else in your text is kept as a list."],
+  ["place", "One at a time: a place first", "The same, starting with where it is set."],
+  ["world", "Everything at once", "All the characters and places together, for one approval."],
+  ["expressions", "Only a character, with expressions", "Pictures for any video. No places."],
+];
+const OLD: [Make, string, string][] = [
+  ["character", "Add a character", "One, matched to those already there."],
+  ["place", "Add a place", "One, in the style of this world."],
+  ["change", "Change it", "Improve what is there, or make several changes at once."],
+];
+/** The words of the form, by what is made. */
+const WORDS: Record<Make, { title: string; about: string; label: string; example: string; start: string; file: string; button: string }> = {
+  character: {
+    title: "One character", about: "One character, made as good as it can be before you begin the next. Everything that is there already stays as it is.",
+    label: "Who is it?", example: "Such as: Ines, a tiny otter who repairs lanterns and hates the dark. She wears a leather apron with too many pockets", start: "Describe the character to start.", file: "make the character in the attached file.", button: "Design this character",
+  },
+  place: {
+    title: "One place", about: "One place, made as good as it can be before you begin the next. Everything that is there already stays as it is.",
+    label: "What is this place like?", example: "Such as: a night market on a canal, with paper lanterns over the water and a crooked bridge", start: "Describe the place to start.", file: "make the place in the attached file.", button: "Design this place",
+  },
+  world: {
+    title: "Build a world", about: "Design characters and places first, and make videos with them later. No script, no voices, nothing to render.",
+    label: "Who lives there, and what is it like?", example: "Such as: a night market on a canal. Ines, a tiny otter who repairs lanterns and hates the dark, and Bruno, a very large moth who is always hungry", start: "Describe the world to start.", file: "build the world in the attached file.", button: "Design it",
+  },
+  change: {
+    title: "Change", about: "Improve a character or place, or add new ones. The rest of the world stays as it is, and so do the videos you have made.",
+    label: "What should change?", example: "Such as: Ines needs a longer tail and a warmer brown, and the bridge should be higher", start: "Say what to change or add.", file: "make the changes in the attached file.", button: "Start the changes",
+  },
+  expressions: {
+    title: "Make a character", about: "A character as cut-out pictures with many expressions, to use in any type of video. You approve the look first, then the expressions.",
+    label: "Who is it?", example: "Such as: a friendly software engineer with round glasses, messy dark hair and a navy hoodie, in a clean cartoon style. Expressions for tech videos: an idea, confused, a bug found, it works", start: "Describe the character to start.", file: "make the character in the attached file.", button: "Design it",
+  },
+};
+
 /** Make characters and places by themselves, or change the ones there are. */
 export function BuildForm({
   worlds,
   initialWorld,
-  character,
+  initialMake,
+  planned,
   design,
   attachByPath,
   maxBudgetUsd,
@@ -29,8 +68,9 @@ export function BuildForm({
 }: {
   worlds: SavedWorld[];
   initialWorld: string;
-  /** Opened to make only a character. */
-  character: boolean;
+  initialMake: Make;
+  /** One this world was meant to have, and that is made now. */
+  planned: Planned | null;
   /** The character or place whose Change button was pressed. */
   design: { name: string; picture: string | null } | null;
   attachByPath: boolean;
@@ -40,28 +80,30 @@ export function BuildForm({
 }) {
   const router = useRouter();
   const [worldId, setWorldId] = React.useState(initialWorld);
-  const [prompt, setPrompt] = React.useState(design ? `${words(design.name)}: ` : "");
+  const [prompt, setPrompt] = React.useState(design ? `${words(design.name)}: ` : planned ? `${words(planned.name)}: ${planned.about}` : "");
   const [maxUsd, setMaxUsd] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const clips = useClips(attachByPath);
   const world = worlds.find((w) => w.id === worldId);
-  const [only, setOnly] = React.useState(character);
-  /** No places and no story: a character, as pictures for any video. */
-  const characterOnly = only && !world;
+  const [chosen, setMake] = React.useState(initialMake);
+  const options = world ? OLD : NEW;
+  // Another world was chosen, which cannot be made this way.
+  const make = options.some(([value]) => value === chosen) ? chosen : world ? "change" : "character";
+  const say = WORDS[make];
   const shown = world?.id === initialWorld ? design : null;
 
   const limitBad = maxUsd.trim() !== "" && !(Number(maxUsd) >= 1 && Number(maxUsd) <= maxBudgetUsd);
   const notUsed = clips.items.some((i) => i.kind !== "image" && i.kind !== "document");
   const typed = design && prompt.startsWith(`${words(design.name)}: `) ? prompt.slice(words(design.name).length + 2) : prompt;
-  const asked = typed.trim() ? prompt : design ? `${prompt}make the changes in the attached file.` : promptFromFile(clips.items, world ? "make the changes in the attached file." : characterOnly ? "make the character in the attached file." : "build the world in the attached file.");
+  const asked = typed.trim() ? prompt : design ? `${prompt}make the changes in the attached file.` : promptFromFile(clips.items, say.file);
   const tooLong = prompt.trim().length > MAX_PROMPT;
   const missing = !hasBlender
     ? "This needs Blender. Run: npm run setup -- --only blender"
     : tooLong
       ? "Shorten the text, or attach it as a file."
     : typed.trim().length < 10 && !(typed.trim() === "" && clips.items.some((i) => i.kind === "document"))
-      ? world ? "Say what to change or add." : characterOnly ? "Describe the character to start." : "Describe the world to start."
+      ? say.start
       : notUsed
         ? "Only pictures and text files can be used here. Remove the others."
         : !clips.ready
@@ -78,7 +120,7 @@ export function BuildForm({
     try {
       const job = await postJson<{ id: string }>(
         "/api/worlds",
-        { prompt: asked, worldId, characterOnly, clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })), maxUsd: maxUsd.trim() ? Number(maxUsd) : undefined },
+        { prompt: asked, worldId, characterOnly: make === "expressions", ...(make === "character" || make === "place" ? { add: make } : {}), clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })), maxUsd: maxUsd.trim() ? Number(maxUsd) : undefined },
         "Could not start it.",
       );
       router.push(`/jobs/${job.id}`);
@@ -94,15 +136,10 @@ export function BuildForm({
         <Button asChild variant="ghost" size="icon" aria-label="Back to story worlds">
           <Link href="/worlds"><ArrowLeft /></Link>
         </Button>
-        <h2 className="text-[15px] font-semibold">{world ? `Change ${world.name}` : characterOnly ? "Make a character" : "Build a world"}</h2>
+        <h2 className="text-[15px] font-semibold">{!world ? say.title : make === "change" ? `Change ${world.name}` : `${say.title} for ${world.name}`}</h2>
       </div>
       <p className="text-[13px] leading-relaxed text-muted">
-        {world
-          ? "Improve a character or place, or add new ones. The rest of the world stays as it is, and so do the videos you have made."
-          : characterOnly
-            ? "A character as cut-out pictures with many expressions, to use in any type of video. You approve the look first, then the expressions."
-          : "Design characters and places first, and make videos with them later. No script, no voices, nothing to render."}{" "}
-        You see pictures of everything and can ask for changes as often as you like before it is saved.
+        {say.about} You see pictures of everything and can ask for changes as often as you like before it is saved.
       </p>
       {error && <ErrorBox title="Could not start it">{error}</ErrorBox>}
       <Card>
@@ -115,11 +152,11 @@ export function BuildForm({
                 {worlds.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            {!world && (
-              <div role="radiogroup" aria-label="What to make" className="mt-2 grid gap-2 sm:grid-cols-2">
-                {([[false, "A whole world", "Characters and places, for 3D stories."], [true, "Only a character, with expressions", "Pictures for any video. No places."]] as const).map(([value, label, about]) => (
-                  <label key={label} className={cn("flex cursor-pointer gap-2.5 rounded-control border px-3 py-2.5 transition-colors", only === value ? "border-accent/50 bg-accent-dim/40" : "border-line bg-inset hover:border-line-strong")}>
-                    <input type="radio" name="make" className="mt-1 accent-[var(--color-accent)]" checked={only === value} onChange={() => setOnly(value)} />
+            {!design && (
+              <div role="radiogroup" aria-label="What to make" className={cn("mt-2 grid gap-2", world ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+                {options.map(([value, label, about]) => (
+                  <label key={value} className={cn("flex cursor-pointer gap-2.5 rounded-control border px-3 py-2.5 transition-colors", make === value ? "border-accent/50 bg-accent-dim/40" : "border-line bg-inset hover:border-line-strong")}>
+                    <input type="radio" name="make" className="shrink-0 accent-[var(--color-accent)]" checked={make === value} onChange={() => setMake(value)} />
                     <span>
                       <span className="block text-[13px] text-fg">{label}</span>
                       <span className="block text-[12px] text-subtle">{about}</span>
@@ -135,10 +172,14 @@ export function BuildForm({
             <img src={`/api/worlds/${world.id}/image?file=${encodeURIComponent(shown.picture)}`} alt={`${words(shown.name)} now`} className="max-h-72 rounded-control border border-line" />
           )}
           <Field
-            label={world ? "What should change?" : characterOnly ? "Who is it?" : "Who lives there, and what is it like?"}
+            label={say.label}
             htmlFor="prompt"
             error={tooLong ? `That is ${prompt.trim().length.toLocaleString("en")} characters, and this box takes ${MAX_PROMPT.toLocaleString("en")}. Add it as a file instead.` : null}
-            hint="Say what somebody should notice first: kind of creature, size, clothes, colours, character. For a real animal, it measures a 3D model and studies photographs."
+            hint={
+              make === "place"
+                ? "Say what somebody should notice first: what kind of place, how large, what stands in it, colours, light and time of day."
+                : "Say what somebody should notice first: kind of creature, size, clothes, colours, character. For a real animal, it measures a 3D model and studies photographs."
+            }
           >
             <Textarea
               id="prompt"
@@ -147,13 +188,7 @@ export function BuildForm({
               className="min-h-36"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder={
-                world
-                  ? "Such as: add a nervous heron who runs the post office, and the post office itself"
-                  : characterOnly
-                    ? "Such as: a friendly software engineer with round glasses, messy dark hair and a navy hoodie, in a clean cartoon style. Expressions for tech videos: an idea, confused, a bug found, it works"
-                  : "Such as: a night market on a canal. Ines, a tiny otter who repairs lanterns and hates the dark, and Bruno, a very large moth who is always hungry"
-              }
+              placeholder={say.example}
             />
             <ScriptButton clips={clips} />
           </Field>
@@ -174,7 +209,7 @@ export function BuildForm({
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary" loading={busy} disabled={Boolean(missing)}>
           {!busy && <Sparkles />}
-          {world ? "Start the changes" : "Design it"}
+          {say.button}
         </Button>
         <p className="text-[12.5px] text-subtle">{missing ?? `Designed by ${modelName(model)}. The pictures are drawn on this computer.`}</p>
       </div>

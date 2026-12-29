@@ -144,6 +144,10 @@ studio moves the characters and draws the film.
   photos or sketches to go by if you have any. You see pictures of each one, ask for changes as often as you like, and it is saved when you
   approve. **Change** under a character or place, or **Change or add to it**, does the same to a world you have. Videos already
   made stay as they are. This always uses Claude Opus, whatever model your videos use.
+- **One at a time** is how a new world starts: one character or place, which you get right and approve before the next begins. If your text or
+  script describes more, they are kept on the world's card as *Still to make*. **Make it** starts one with everything you said about it,
+  and the cross takes it off the list. **Add a character** and **Add a place** make one that is not on it. Choose *Everything at once* to have them
+  all designed together, for one approval: quicker, but each gets less care.
 - **Real animals** are measured before they are designed: it finds a free 3D model of one and takes the proportions of the head and body from it.
   The model itself is never in your world or your videos. Only models that allow commercial use are looked at, and each world lists the ones it
   studied. If there is none, it works from photographs.
@@ -153,7 +157,7 @@ studio moves the characters and draws the film.
 **A character with expressions.** One of your own characters can appear in any type of video, as cut-out pictures: happy, thinking,
 shrugging and so on. They come from the **Story worlds** page:
 
-- **Make expressions**, under a character you have, draws 21 usual ones and one for each gesture of its world. It takes a few minutes on this
+- **Make expressions**, under a character you have, draws 21 usual ones and one for each gesture of its world. It takes up to a quarter of an hour on this
   computer and costs nothing.
 - **Make a character** designs a new one and nothing else: no places, no story. You approve the look, then the expressions, and can ask for
   others by name. This uses Claude Opus.

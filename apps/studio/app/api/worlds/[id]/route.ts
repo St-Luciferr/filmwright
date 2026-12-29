@@ -1,4 +1,4 @@
-import { deleteWorld, renameWorld } from "@filmwright/engine";
+import { deleteWorld, dropPlanned, plannedIn, renameWorld } from "@filmwright/engine";
 import { NextResponse } from "next/server";
 import { BodyTooLarge, KIT_BYTES, readJson } from "@/lib/body";
 
@@ -9,11 +9,18 @@ type Params = { params: Promise<{ id: string }> };
 
 const gone = () => NextResponse.json({ error: "That story world no longer exists." }, { status: 404 });
 
-/** Rename a world. */
+/** What is still to be made in it, one at a time. */
+export async function GET(_request: Request, { params }: Params) {
+  const planned = plannedIn((await params).id);
+  return planned ? NextResponse.json({ planned }) : gone();
+}
+
+/** Rename a world, or take something off the list of what is still to be made. */
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params;
   try {
-    const { name } = await readJson<{ name?: unknown }>(request, KIT_BYTES);
+    const { name, drop } = await readJson<{ name?: unknown; drop?: unknown }>(request, KIT_BYTES);
+    if (typeof drop === "string") return dropPlanned(id, drop) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "That is not on the list any more." }, { status: 404 });
     if (typeof name !== "string" || !name.trim()) return NextResponse.json({ error: "A world needs a name." }, { status: 400 });
     return renameWorld(id, name) ? NextResponse.json({ ok: true }) : gone();
   } catch (err) {

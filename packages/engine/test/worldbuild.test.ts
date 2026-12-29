@@ -48,7 +48,7 @@ import { runJob } from "../src/pipeline";
 import { retryJob } from "../src/retry";
 import { claimNextJob, getJob, listJobs, requeueAnswered, writeAnswer } from "../src/store";
 import type { Job } from "../src/types";
-import { designs, listWorlds, readWorld, saveWorld } from "../src/world";
+import { designs, dropPlanned, listWorlds, placeWorld, plannedIn, readWorld, saveWorld } from "../src/world";
 import { createWorldBuild } from "../src/worldbuild";
 
 const put = (dir: string, file: string, body: string) => {
@@ -204,7 +204,76 @@ it("continues one that failed as a world, and asks again before saving", async (
 
 it("refuses what it cannot work with", async () => {
   await expect(createWorldBuild({})).rejects.toThrow("A prompt is required.");
+  await expect(createWorldBuild({ prompt: "x", add: "thing" })).rejects.toThrow("a character or a place");
+  await expect(createWorldBuild({ prompt: "x", add: "place", characterOnly: true })).rejects.toThrow("Choose one");
   await expect(createWorldBuild({ prompt: "x", worldId: "00000000-0000-0000-0000-000000000000" })).rejects.toThrow("no longer exists");
   await createWorldBuild({ prompt: "A postman", worldId: "village" });
   await expect(createWorldBuild({ prompt: "A baker", worldId: "village" })).rejects.toThrow("already being changed");
+});
+
+const pim = { "world/cast/pim.py": "def dress(p):\n    pass\n" };
+const quay = { marks: { centre: [0, 0], left: [-1.5, 0], right: [1.5, 0] }, places: {}, bounds: [-3, -1, 3, 1], back: -8 };
+const quayCode = { "world/sets/quay.py": "def build(time):\n    pass\n" };
+const later = [{ kind: "cast", name: "otto", about: "A large, slow otter who mends nets." }, { kind: "sets", name: "quay", about: "A foggy quay." }];
+const startPim = design((w) => { w.name = "The Bay"; w.cast.pim = { kind: "person", look: {} }; w.planned = later; }, pim);
+
+it("makes one character at a time, and keeps the others for later", async () => {
+  // Everybody at once is not what was asked for, and neither is nobody.
+  const both = design((w) => { w.name = "The Bay"; w.cast.pim = { kind: "person", look: {} }; w.cast.otto = { kind: "person", look: {} }; }, pim);
+  const first = await build({ prompt: "Pim the fox, Otto the otter, and their quay. Start with Pim", add: "character" }, design((w) => void (w.name = "The Bay")), both, design((w) => { delete w.cast.otto; w.planned = later; }));
+  expect(first).toMatchObject({ status: "succeeded", title: "The Bay: Pim", savedWorld: { name: "The Bay" } });
+  expect(sessions[0]!.prompt).toContain("**one character** for a new world");
+  expect(pushed.join()).toMatch(/no new character[\s\S]*2 new designs: cast\/pim, cast\/otto/);
+  const id = first.savedWorld!.id;
+  // The plain studio is not a place of theirs.
+  expect(mine()[0]).toMatchObject({ sets: [], planned: later });
+
+  const next = await build({ prompt: "Otto: a large, slow otter", worldId: id, add: "character" }, design((w) => void (w.cast.otto = { kind: "person", look: { size: 1.1 } })));
+  expect(next).toMatchObject({ status: "succeeded", title: "The Bay: Otto", savedWorld: { id } });
+  expect(sessions[1]!.prompt).toMatch(/one character\*\* for \*\*The Bay\*\*[\s\S]*`cast\/pim`/);
+  expect(mine()[0]!.cast.map((c) => c.name)).toEqual(["pim", "otto"]);
+  expect(plannedIn(id)).toEqual([later[1]]);
+
+  const place = await build({ prompt: "Quay: foggy", worldId: id, add: "place" }, design((w) => void (w.sets.quay = quay), quayCode));
+  expect(place.title).toBe("The Bay: Quay");
+  expect(mine()[0]!.sets.map((s) => s.name)).toEqual(["quay"]);
+  expect(plannedIn(id)).toEqual([]);
+  expect(mine()).toHaveLength(1);
+});
+
+it("does not lose somebody while it adds another", async () => {
+  const { savedWorld } = await build({ prompt: "Pim the fox", add: "character" }, startPim);
+  pushed.length = 0;
+  await build({ prompt: "Otto the otter", worldId: savedWorld!.id, add: "character" },
+    design((w) => { delete w.cast.pim; w.cast.otto = { kind: "person", look: {} }; }), design((w) => void (w.cast.pim = { kind: "person", look: {} })));
+  expect(pushed.join()).toMatch(/cast\/pim was in this world before/);
+  expect(mine()[0]!.cast.map((c) => c.name).sort()).toEqual(["otto", "pim"]);
+});
+
+it("can start with a place, where nobody lives yet", async () => {
+  const after = await build({ prompt: "A foggy quay", add: "place" }, design((w) => { w.name = "The Bay"; w.sets.quay = quay; }, quayCode));
+  expect(after).toMatchObject({ status: "succeeded", title: "The Bay: Quay" });
+  expect(mine()[0]).toMatchObject({ cast: [], sets: [{ name: "quay" }] });
+  // A story can be set there: it makes its own people.
+  const dir = path.join(ROOT, "projects/story");
+  placeWorld(dir, { world: after.savedWorld });
+  expect(readWorld(path.join(dir, "world")).problems).toEqual([]);
+});
+
+it("takes something off the list of what is still to make", async () => {
+  const { savedWorld } = await build({ prompt: "Pim the fox", add: "character" }, startPim);
+  expect([dropPlanned(savedWorld!.id, "cast/otto"), dropPlanned(savedWorld!.id, "cast/otto"), dropPlanned("village", "cast/otto")]).toEqual([true, false, false]);
+  expect(plannedIn(savedWorld!.id)).toEqual([later[1]]);
+  expect(plannedIn("nowhere")).toBeNull();
+});
+
+it("says what is wrong with that list", () => {
+  const dir = path.join(ROOT, "projects/list");
+  put(dir, "world/sets/quay.py", quayCode["world/sets/quay.py"]);
+  const wrong = (planned: unknown) => (put(dir, "world/world.json", JSON.stringify({ name: "The Bay", cast: {}, sets: { quay }, planned })), readWorld(path.join(dir, "world")).problems.join());
+  expect(wrong(later)).toBe("");
+  expect(wrong("otto")).toMatch(/`planned` is a list/);
+  expect(wrong([{ kind: "things", name: "cup", about: "x" }])).toMatch(/`planned` is a list/);
+  expect(wrong([{ kind: "cast", name: "Otto B", about: "x" }])).toMatch(/short name/);
+  expect(wrong([{ kind: "cast", name: "otto", about: "x".repeat(2001) }])).toMatch(/2000/);
 });
