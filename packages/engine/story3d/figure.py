@@ -159,11 +159,11 @@ class Figure(Person):
             return m
         self.paint = paint
         self.skin, self.face_skin = paint("skin", c["skin"], "skin"), paint("face", c["skin"], "face")
-        self.cloth, self.trim, self.hair = paint("cloth", c["cloth"]), paint("trim", c["trim"]), paint("hair", c["hair"], "hair")
+        self.cloth, self.trim, self.hair = paint("cloth", c["cloth"]), paint("trim", c["trim"]), paint("hair", c["hair"], "swept hair" if c.get("style") == "slick" else "hair")
         self.under, self.lower, self.leather = paint("under", c.get("under", (0.86, 0.86, 0.84))), paint("legs", c["legs"]), paint("shoes", c["shoes"])
         self.sock = paint("socks", c.get("socks", (0.80, 0.80, 0.80)))
-        bare = self.top in ("tee", "dress", "vest")
-        self.arms = {s: dict(arm=Tube("arm", self.skin, 16, 18), sleeve=Tube("sleeve", self.cloth if self.top != "vest" else self.under, 18, 20), cuff=Tube("cuff", self.trim, 5, 20), hand=self._hand(s)) for s in (-1, 1)}
+        bare = self.top in ("tee", "dress")
+        self.arms = {s: dict(arm=Tube("arm", self.skin, 16, 18), sleeve=Tube("sleeve", self.cloth if self.top != "vest" else self.under, 18, 20), cuff=Tube("cuff", self.trim if self.top != "vest" else self.under, 5, 20), hand=self._hand(s)) for s in (-1, 1)}
         self.bare = bare
         self.legs = {s: dict(leg=Tube("leg", self.skin if self.bottom != "trousers" else self.lower, 20, 20), sock=Tube("sock", self.sock, 12, 20), short=Tube("shorts", self.lower, 10, 22), foot=self._foot(s, self.leather)) for s in (-1, 1)}
         self._clothes()
@@ -283,7 +283,7 @@ class Figure(Person):
             return []
         made, rnd = [], random.Random(self.look.get("part", 0.2) * 100 + 7)
         part = self.look.get("part", 0.2) * 60          # degrees off the middle
-        add = lambda path, w, **k: made.append(lock("lock", path, w, self.hair, h, **k)) or made[-1]
+        add = lambda path, w, mat=None, **k: made.append(lock("lock", path, w, mat or self.hair, h, **k)) or made[-1]
         # A cap follows the skull: low at the back and over the ears, high over the forehead.
         n, m, v = 72, 30, []
         low = {"bob": -0.075, "long": -0.10, "slick": -0.085}.get(style, -0.088)
@@ -291,7 +291,8 @@ class Figure(Person):
             for j in range(n):
                 a = -180 + 360 * j / n
                 away = abs(a)
-                edge = 0.074 if away < 38 else 0.074 + (-0.012 - 0.074) * ease((away - 38) / 34) if away < 72 else -0.012 + (low + 0.012) * ease((away - 84) / 34)
+                front = 0.074 if style != "slick" else 0.084
+                edge = front if away < 38 else front + (-0.012 - front) * ease((away - 38) / 34) if away < 72 else -0.012 + (low + 0.012) * ease((away - 84) / 34)
                 z = 0.1175 + (edge - 0.1175) * (i / m) ** 0.72
                 v.append(self.shell(a, z, 0.0085 * ease(i / 3) * (1 - 0.55 * ease((i - m + 4) / 4)) + 0.004))
         made.append(mesh("hair cap", v + [Vector((0, 0.002, 0.1225))], [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(m) for j in range(n)][::1] + [(m * n + n, (j + 1) % n, j) for j in range(n)], self.hair, h))
@@ -305,9 +306,30 @@ class Figure(Person):
                 bow = a + way * (5 + 7 * rnd.random())
                 up = 0.0035 * (i % 2)
                 add([crown(part + (a - part) * 0.30, 1.1), self.shell(part + (a - part) * 0.74, 0.092, 0.013 + up), self.shell(a, 0.050, 0.017 + up), self.shell(bow, end + 0.018, 0.015 + up), self.shell(bow + way * 5, end, 0.010 + up)], w * (1 + 0.12 * rnd.random()), thick=0.42)
+        else:
+            # Combed back from an uneven hairline, over the head and away from the parting. Some are darker: that is what shows the strands.
+            deep = self.paint("hair deep", [x * 0.76 for x in self.look["hair"]], "swept hair")
+            for i in range(19):
+                a = -72 + 8 * i + rnd.uniform(-1.5, 1.5)
+                off, near, way = abs(a) / 72, math.exp(-((a - part) / 30) ** 2), 1 if a > part else -1
+                root = 0.068 - 0.038 * ease((off - 0.62) / 0.38) + rnd.uniform(-0.004, 0.004) + 0.007 * math.exp(-((abs(a) - 42) / 12) ** 2) - 0.006 * math.exp(-(a / 10) ** 2)
+                high = (0.000, 0.0075, 0.0035)[i % 3]
+                up = (0.010 + 0.012 * near) * (1 - 0.6 * off) + high
+                lean = r(a + way * 9 * (1 - off))
+                x, y = math.sin(lean), math.cos(lean)
+                pts = [self.shell(a, root, -0.0015), self.shell(a + way * 1.5, root + 0.012, 0.0045 + high * 0.4), self.shell(a + way * 4, root + 0.030, 0.009 + up * 0.6), Vector((0.072 * x, -0.028 * y, 0.122 - 0.030 * x * x + up)), Vector((0.080 * x, 0.036, 0.120 - 0.030 * x * x + up * 0.5)), self.shell(180 - a * 0.95, 0.070, 0.012 + high * 0.6), self.shell(180 - a * 0.92, 0.022 + 2 * high, 0.013)]
+                add(pts, 0.0145 + 0.004 * rnd.random(), deep if i % 3 == 0 else None, thick=0.46, rings=20, root=0.10)
+            # The sides go back over the ears.
+            for s in (-1, 1):
+                for k in range(6):
+                    z = 0.050 - 0.0125 * k + rnd.uniform(-0.002, 0.002)
+                    a = 66 + 3.2 * k
+                    add([self.shell(s * a, z, -0.001), self.shell(s * (a + 12), z + 0.003, 0.009), self.shell(s * (a + 36), z - 0.004, 0.013), self.shell(s * (a + 62), z - 0.020, 0.013), self.shell(s * (a + 80), z - 0.040, 0.008)], 0.0115, thick=0.36, rings=14, root=0.12)
+            for a0, a1, end in ((part + 4, part + 13, 0.040), (part + 9, part + 21, 0.030)):    # and a few hairs will not stay
+                add([self.shell(a0, 0.090, 0.012), self.shell(a0 + 2, 0.080, 0.019), self.shell((a0 + a1) / 2, 0.062, 0.016), self.shell(a1, end, 0.009)], 0.0048, thick=0.42, root=0.3)
         # In front of the ears.
-        side = {"bob": -0.112, "long": -0.150, "twintails": -0.120, "ponytail": -0.105, "bun": -0.085, "braid": -0.115, "slick": -0.050}.get(style, -0.062)
-        for s in (-1, 1):
+        side = {"bob": -0.112, "long": -0.150, "twintails": -0.120, "ponytail": -0.105, "bun": -0.085, "braid": -0.115}.get(style, -0.062)
+        for s in (-1, 1) if style != "slick" else ():
             for a, w, more in ((72, 0.0150, 0.0), (86, 0.0165, 0.012)):
                 end = side + more + rnd.uniform(-0.006, 0.006)
                 pts = [self.shell(s * 58, 0.085, 0.018), self.shell(s * (a - 4), 0.030, 0.022), self.shell(s * a, -0.030, 0.023)]
@@ -317,8 +339,14 @@ class Figure(Person):
                 if side < -0.10:
                     self.strands.append((o, 0.5))
         # The back.
-        if style in ("short", "messy", "spiky", "slick"):
-            rough = {"messy": 1.0, "spiky": 1.6, "slick": 0.15}.get(style, 0.45)
+        if style == "slick":
+            for row in range(2):
+                for i in range(13):
+                    a = 104 + 152 * (i + 0.5 * row) / 12.5 + rnd.uniform(-2, 2)
+                    low_ = -0.088 + 0.010 * row + rnd.uniform(-0.005, 0.005) + 0.030 * ease((abs(a - 180) - 52) / 24)
+                    add([self.shell(a, 0.095 - 0.030 * row, 0.008), self.shell(a, 0.040, 0.014 - 0.003 * row), self.shell(a, -0.020, 0.013 - 0.003 * row), self.shell(a, low_, 0.003)], 0.0165, deep if (i + row) % 3 == 0 else None, thick=0.32, rings=12, root=0.4)
+        if style in ("short", "messy", "spiky"):
+            rough = {"messy": 1.0, "spiky": 1.6}.get(style, 0.45)
             for row, (z0, z1, count, w) in enumerate(((0.108, 0.045, 11, 0.023), (0.070, -0.015, 13, 0.022), (0.020, -0.065, 13, 0.020), (-0.030, -0.104, 11, 0.017))):
                 for i in range(count):
                     a = 78 + (282 - 78) * (i + 0.5 * (row % 2)) / (count - 0.5) + rnd.uniform(-4, 4)
@@ -547,7 +575,7 @@ class Figure(Person):
         up = torso @ Matrix.Scale(st, 4, (0, 0, 1))
         self.chest.matrix_basis, self.hips.matrix_basis = up, hip
         fat, b = self.limbs, self.build
-        loose = {"hoodie": 1.35, "coat": 1.25, "jacket": 1.22, "robe": 1.5, "shirt": 1.12}.get(self.top, 1.15)
+        loose = {"hoodie": 1.35, "coat": 1.25, "jacket": 1.22, "robe": 1.5, "shirt": 1.12, "vest": 1.08}.get(self.top, 1.15)
         self.hands = {}
         for s, key in ((-1, "left"), (1, "right")):
             a = up @ Vector((self.shoulder.x * s, 0, self.shoulder.z))
@@ -581,7 +609,7 @@ class Figure(Person):
             cuff = 0.044 * fat if self.bare else (0.0305 if self.top != "robe" else 0.072) * loose * fat if self.top != "robe" else 0.072
             arm["cuff"].along([end - along * 0.0045 * k for k in (2, 1, 0, -1, -1.6)], [cuff * 0.99] * 5)
             if self.top in ("tee", "vest", "dress", "coat", "jacket", "robe") and "cuff" not in self.gone:
-                arm["cuff"].o.hide_render = self.top in ("vest",) or arm["sleeve"].o.hide_render
+                arm["cuff"].o.hide_render = arm["sleeve"].o.hide_render
             h = arm["hand"]
             h["root"].location = w
             h["root"].rotation_euler = (d.to_track_quat("-Z", "Y") @ Euler((0, 0, r(twist))).to_quaternion()).to_euler()

@@ -304,7 +304,9 @@ export function compileShot(
   if (!TIMES.includes(time)) say(`\`time\` is "${time}". Use ${list(TIMES)}.`);
   const stage = shot.stage && typeof shot.stage === "object" ? shot.stage : {};
   const here = Object.keys(stage);
-  if (!here.length) say("nobody is on `stage`.");
+  // A picture of a place alone: a clock that stops, an empty street. The camera is on something in it.
+  const sight = here.length ? undefined : set.places[String(shot.camera?.on?.[0])];
+  if (!here.length && !sight) say(`nobody is on \`stage\`. That is allowed when the camera shows something in the place: "camera": { "on": ["name"], "frame": "close" }. There is ${list(Object.keys(set.places))}.`);
   if (here.length > 4) say("more than 4 characters are on stage, which is too slow to draw here. Split the shot.");
   for (const n of here) if (!people[n]) say(`"${n}" is on stage but not in the cast.`);
   if (here.some((n) => !people[n])) return { shot: null, problems };
@@ -355,7 +357,8 @@ export function compileShot(
   // ── times: a number, or "<line>", "<line>:<word>", "<line>:end", "<name>:arrives", each with +0.2 or -0.2 ──
   const lines = (Array.isArray(shot.lines) ? shot.lines : []).map((l) => ({ ...l, id: String(l.id) }));
   for (const l of lines) {
-    if (!here.includes(l.who)) say(`line ${l.id} is spoken by "${l.who}", who is not on stage.`);
+    // In a picture of a place, a voice may come from outside it.
+    if (!here.includes(l.who) && !(sight && people[l.who])) say(`line ${l.id} is spoken by "${l.who}", who is not on stage.`);
     if (!opts.voices.has(l.id)) say(`line ${l.id} has no recording: \`assets/voice/${l.id}.wav\` is missing.`);
   }
   const lineAt = new Map<string, number>();
@@ -458,7 +461,7 @@ export function compileShot(
   const height = c.height ?? "eye";
   if (!["eye", "low", "high"].includes(height)) say(`\`camera.height\` is "${height}". Use "eye", "low" or "high".`);
   const on = c.on?.length ? c.on : here;
-  for (const n of on) if (!here.includes(n)) say(`the camera is on "${n}", who is not on stage.`);
+  if (!sight) for (const n of on) if (!here.includes(n)) say(`the camera is on "${n}", who is not on stage.`);
   if (move === "follow" && !legs.get(on[0]!)?.length) say(`the camera follows "${on[0]}", who does not walk in this shot.`);
 
   // ── who faces and looks where ─────────────────────────────────────────────
@@ -727,7 +730,7 @@ export function compileShot(
 
   // ── the camera's place ────────────────────────────────────────────────────
   const wide = opts.width >= opts.height;
-  const lens = frame === "wide" ? 32 : 40;
+  let lens = frame === "wide" ? 32 : 40;
   const [fitW, fitH] = wide ? [36, (36 * opts.height) / opts.width] : [(36 * opts.width) / opts.height, 36];
   const subjects = on.filter((n) => here.includes(n));
   const big = Math.max(...subjects.map((n) => size(n) * (isGoat(n) ? 0.8 : 1)), 0.6);
@@ -765,8 +768,21 @@ export function compileShot(
   const eye = { eye: aimZ + 0.10, low: Math.max(0.3, aimZ - 0.45), high: aimZ + 0.75 }[height] ?? aimZ;
   let far = distance;
   if (cy - Math.cos(rad) * far < set.back) far = (cy - set.back) / Math.cos(rad);
-  const aim: XYZ = [round(cx), round(cy), round(aimZ)];
-  const stand = (k: number, side = 0): XYZ => [round(cx + Math.sin(rad) * far * k + Math.cos(rad) * side), round(cy - Math.cos(rad) * far * k + Math.sin(rad) * side), round(aimZ + (eye - aimZ) * k)];
+  let aim: XYZ = [round(cx), round(cy), round(aimZ)];
+  let stand = (k: number, side = 0): XYZ => [round(cx + Math.sin(rad) * far * k + Math.cos(rad) * side), round(cy - Math.cos(rad) * far * k + Math.sin(rad) * side), round(aimZ + (eye - aimZ) * k)];
+  if (sight) {
+    // From where people walk, never out over the sea: something far off is brought near by the lens.
+    const [x, y, z] = sight;
+    const close = { wide: 3.4, full: 2.1, medium: 1.3, close: 0.7 }[frame] ?? 2.1;
+    far = (close * lens) / fitH;
+    // Beyond where people walk there may be a wall in between: stand well back from it, and look over it.
+    const beyond = y - set.bounds[3] > far;
+    if (beyond) far = (y - set.bounds[1]) / Math.cos(rad);
+    lens = round(clamp((far * fitH) / (close * Math.max(1, far / 5)), 24, 90), 10);
+    const up = { eye: z > 1.5 ? 1.2 : z + 0.12, low: beyond ? 1.1 : Math.min(0.35, z), high: z + 0.8 }[height] ?? z;
+    aim = [round(x), round(y), round(z)];
+    stand = (k, side = 0) => [round(x + Math.sin(rad) * far * k + Math.cos(rad) * side), round(y - Math.cos(rad) * far * k + Math.sin(rad) * side), round(z + (up - z) * k)];
+  }
   const [from, to] = { still: [stand(1), stand(0.97)], follow: [stand(1), stand(1)], push: [stand(1.04), stand(0.84)], pull: [stand(0.84), stand(1.04)], drift: [stand(1, -0.16 * far * 0.4), stand(1, 0.16 * far * 0.4)] }[move] ?? [stand(1), stand(1)];
 
   if (problems.length) return { shot: null, problems };
@@ -814,7 +830,7 @@ export function compileShot(
     ...(set.events ? { events: Object.fromEntries(Object.keys(set.events).map((e) => [e, events.get(e) ?? null])) } : {}),
     ...(styleOf(world) === "clay" ? {} : { style: styleOf(world) }), ...(effects.length ? { effects } : {}),
     time, fps: FPS, frames, seconds, width: opts.width, height: opts.height,
-    middle: [aim[0], aim[1]], places: set.places, cast,
+    middle: sight ? [clamp(aim[0], set.bounds[0], set.bounds[2]), clamp(aim[1], set.bounds[1], set.bounds[3])] : [aim[0], aim[1]], places: set.places, cast,
     props: [...things.values()].map((th) => ({ ...th, ...(world.code[`things/${th.kind}`] ? { file: world.code[`things/${th.kind}`]!.file } : {}), track: th.track.sort((a, b) => a.t - b.t) })),
     mouths: Object.fromEntries(here.flatMap((n) => {
       const words = spoken.filter((l) => l.who === n).flatMap((l) => l.words.map((w) => ({ text: w.text, start: l.at + w.start, end: l.at + w.end })));

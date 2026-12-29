@@ -63,6 +63,23 @@ describe("an anime world", () => {
     expect(compile({ card: { text: "" } }).problems.join()).toMatch(/`card` is wor/);
   });
 
+  it("shows a place with nobody in it, from where people walk", () => {
+    const w = world((x) => void (x.sets.roof.places = { sea: [0, 40, 2], cup: [0.5, 0.5, 0.8] } as never)).world!;
+    const of = (camera: object, over: object = {}) => compile({ stage: {}, camera, ...over }, w);
+    type Camera = { camera: { at: number[]; aim: number[]; lens: number; on: string[] } };
+    const far = of({ on: ["sea"], frame: "medium" });
+    expect(far.problems).toEqual([]);
+    const { at, aim, lens, on } = (far.shots[0]!.data as unknown as Camera).camera;
+    expect([aim, on, lens]).toEqual([[0, 40, 2], [], 77.9]);
+    expect(at[1]).toBeCloseTo(-1, 1);
+    const near = (of({ on: ["cup"], frame: "close" }).shots[0]!.data as unknown as Camera).camera;
+    expect(near.at[1]).toBeLessThan(0);
+    expect(near.aim).toEqual([0.5, 0.5, 0.8]);
+    // Without something to look at there is no picture, and the answer says what there is.
+    expect(of({}).problems.join()).toMatch(/nobody is on.*"sea"/);
+    expect(of({ on: ["aoi"] }).problems.join()).toMatch(/nobody is on/);
+  });
+
   it("changes nothing for a clay story", () => {
     const clay = world((w) => {
       w.style = undefined;

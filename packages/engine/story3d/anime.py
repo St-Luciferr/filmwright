@@ -203,7 +203,7 @@ class Look:
             done = mix(k, tint(colour, shade), lit)
             if kind == "soft":                      # nothing dark goes to black
                 pass
-            if kind == "hair":
+            if kind in ("hair", "swept hair"):
                 # The ring of light round the crown, broken into strokes.
                 co, sep = n.new("ShaderNodeTexCoord"), n.new("ShaderNodeSeparateXYZ")
                 l.new(co.outputs["Object"], sep.inputs[0])
@@ -212,7 +212,7 @@ class Look:
                 l.new(number("MULTIPLY", turn, 9.0), comb.inputs[0])
                 l.new(comb.outputs[0], wave.inputs["Vector"])
                 wave.inputs["Detail"].default_value = 1.0
-                off = number("ABSOLUTE", number("SUBTRACT", number("ADD", sep.outputs[2], number("MULTIPLY", number("SUBTRACT", wave.outputs[0], 0.5), 0.060)), 0.064), 0.0)
+                off = number("ABSOLUTE", number("SUBTRACT", number("ADD", sep.outputs[2], number("MULTIPLY", number("SUBTRACT", wave.outputs[0], 0.5), 0.060)), 0.064 if kind == "hair" else 0.112), 0.0)
                 ring = number("MULTIPLY", number("SUBTRACT", 1.0, step(off, 0.0035, 0.0055)), number("MULTIPLY", k, number("MULTIPLY", step(wave.outputs[0], 0.44, 0.48), number("SUBTRACT", 1.0, step(number("ABSOLUTE", number("ADD", turn, 0.35), 0.0), 1.05, 1.15)))))
                 bright = n.new("ShaderNodeMix")
                 bright.data_type = "RGBA"

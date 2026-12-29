@@ -433,6 +433,8 @@ function captions({ shots }: Story, spec: Spec, gsap: string, font: boolean): st
       ${font ? `@font-face { font-family: "Captions"; font-weight: 100 900; src: url("${FONT}"); }` : ""}
       #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; }
       #root .caption-group { position: absolute; left: ${Math.round((width - wide) / 2)}px; top: ${top}px; width: ${wide}px; line-height: ${Math.round(size * 1.3)}px; text-align: center; font-family: ${family}; font-weight: 700; font-size: ${size}px; color: #ffffff; text-shadow: 0 0 6px rgba(20, 12, 10, 0.95), 0 0 14px rgba(20, 12, 10, 0.85), 0 3px 4px rgba(20, 12, 10, 0.9); opacity: 0; visibility: hidden; }
+      /* A soft dark ground, so that white words can be read on a white sleeve or a bright sky. */
+      #root .caption-words { padding: ${Math.round(size * 0.12)}px ${Math.round(size * 0.34)}px; border-radius: ${Math.round(size * 0.26)}px; background: rgba(16, 11, 14, 0.5); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
     </style>
     <div id="caption-stage" class="clip" data-start="0" data-duration="${total}" data-track-index="0"></div>
     <script src="${gsap}"></script>
@@ -445,12 +447,15 @@ function captions({ shots }: Story, spec: Spec, gsap: string, font: boolean): st
           var box = document.createElement("div");
           box.className = "caption-group";
           box.id = g.id;
+          var line = document.createElement("span");
+          line.className = "caption-words";
+          box.appendChild(line);
           g.words.forEach(function (w, i) {
             var span = document.createElement("span");
             span.id = w.id;
             span.textContent = w.text;
-            box.appendChild(span);
-            if (i < g.words.length - 1) box.appendChild(document.createTextNode(" "));
+            line.appendChild(span);
+            if (i < g.words.length - 1) line.appendChild(document.createTextNode(" "));
           });
           stage.appendChild(box);
           tl.set(box, { opacity: 1, visibility: "visible" }, g.start);

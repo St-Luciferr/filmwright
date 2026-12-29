@@ -71,6 +71,10 @@ In a vertical video, people who talk stand `beside` each other, or have a shot e
 `face` turns the body: `camera`, `left`, `right`, `away`, a name, a place, or degrees. `look` turns the eyes and
 head: `camera`, `ahead`, a name, a place, or `[x, y, z]`.
 
+A shot can also show a place with nobody in it: leave `stage` empty (`{}`) and point the camera at one of the set's
+`places`: `"camera": { "on": ["tower"], "frame": "medium" }`. `events` still happen in it, and a line is then heard from
+outside the picture. Something near may stand in the way of something far: look at the still, and change `angle`.
+
 ## Acting
 
 Each entry is `who`, `at`, and one or more of:

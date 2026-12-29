@@ -16,7 +16,7 @@ A `person` is a tall figure with long legs, a small chin and large eyes, about 1
 | `size`, `age` | child 0.78 to 0.88, teen 0.95 to 1.12, adult 1.15 to 1.3. `age` is `child`, `teen` or `adult`; left out, it follows the size |
 | `style` | hair: `short` `messy` `spiky` `bob` `long` `ponytail` `twintails` `bun` `braid` `slick` `bald`. `part` -1 to 1 moves the parting |
 | `gaze` | the shape of the eyes: `round` (young, open), `gentle` (kind, tired), `sharp` (proud, dangerous) |
-| `top` | `tee` `shirt` `hoodie` `jacket` `coat` `robe` `dress` `vest`. `jacket`, `coat`, `robe` and `vest` are open over a shirt |
+| `top` | `tee` `shirt` `hoodie` `jacket` `coat` `robe` `dress` `vest`. `jacket`, `coat`, `robe` and `vest` are open over a shirt; the shirt under a `vest` has long sleeves |
 | `bottom` | `trousers` `shorts` `skirt` `long skirt`. A `dress` and a `robe` have none |
 | `skin` `hair` `iris` `cloth` `under` `trim` `legs` `socks` `shoes` | colours. `cloth` is the top, `under` the shirt under it, `legs` the trousers or skirt |
 | `sock` 0 to 0.9 | how far up the leg the socks go, with shorts or a skirt |
@@ -79,7 +79,8 @@ title. Another may say `Three days later`.
 ## Directing it
 
 - **Hold still.** Anime is made of held pictures: somebody stands, their hair moves, and one thing happens. Stillness before a line gives it weight.
-- **Cut on size, not on angle.** Wide, then very close. A hand, an empty platform, the sky: one shot without anybody in every scene lets it breathe.
+- **Cut on size, not on angle.** Wide, then very close. A hand, an empty platform, the sky: one shot without anybody in every scene lets it breathe
+  (`"stage": {}` with the camera `on` a place).
 - **`low` for strength, `high` for being alone**, and `angle` 25 to 40 for two people who do not agree.
 - **Let the light tell it.** Move the story to evening when it turns, to night when it is lost. `time` is the cheapest drama there is.
 - `lines`, `flash` and `shake` once or twice in an episode. Used all the time they mean nothing.
