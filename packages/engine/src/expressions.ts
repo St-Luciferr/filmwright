@@ -67,6 +67,8 @@ const EACH = 2.5;
 const SETTLED = 2.2;
 const WIDTH = 1600;
 const HEIGHT = 2700;
+/** How many times further away than in a shot the camera stands. */
+const FAR = 3;
 
 export type Quality = "draft" | "full";
 export type Pack = { print: string; quality: Quality; madeAt: string; list: Expression[] };
@@ -132,9 +134,11 @@ export async function drawPack(
   };
   const got = compileShot({ title: "", shots: [] }, shot, { width: WIDTH, height: HEIGHT, captions: false, voices: new Map(), mouth: () => [], world: seen, moments: true });
   if (!got.shot) throw new Error(got.problems.join(" "));
-  // Further out than a shot would be, for raised arms and what floats over a head, and not moving.
-  const camera = got.shot.data.camera as { lens: number; at: number[]; at_to: number[] };
-  Object.assign(got.shot.data, { posed: true, cutout: true, camera: { ...camera, lens: camera.lens * 0.72, at_to: camera.at } });
+  // Wider than a shot would be, for raised arms and what floats over a head, and not moving. And from further away with a longer
+  // lens: from close by, a nose and a raised hand come out too large, and a cut-out does not look like the character's drawing.
+  const camera = got.shot.data.camera as { lens: number; at: number[]; at_to: number[]; aim: number[] };
+  const away = camera.at.map((v, i) => camera.aim[i]! + (v - camera.aim[i]!) * FAR);
+  Object.assign(got.shot.data, { posed: true, cutout: true, camera: { ...camera, lens: camera.lens * 0.72 * FAR, at: away, at_to: away } });
 
   const work = `${out}.part`;
   fs.rmSync(work, { recursive: true, force: true });
@@ -142,7 +146,7 @@ export async function drawPack(
   try {
     const frames = list.map((_, i) => Math.round((i * EACH + SETTLED) * FPS));
     const scale = quality === "full" ? 100 : 34;
-    const waist = await drawCutouts(dir, got.shot, path.join(work, "raw"), frames, { scale, samples: quality === "full" ? 16 : 8 }, opts);
+    const waist = await drawCutouts(dir, got.shot, path.join(work, "raw"), frames, { scale, samples: quality === "full" ? 32 : 8 }, opts);
     const raw = frames.map((f) => path.join(work, "raw", `${String(f).padStart(5, "0")}.png`));
     // As they were drawn: a PNG says its size in its first bytes.
     const head = fs.readFileSync(raw[0]!).subarray(16, 24);

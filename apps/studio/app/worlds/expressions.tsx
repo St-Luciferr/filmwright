@@ -34,7 +34,7 @@ export function Expressions({ worldId, name, pack, making, hasBlender }: { world
   if (making) return <Button asChild size="sm" variant="ghost"><Link href={`/jobs/${making}`}><Smile />Being drawn…</Link></Button>;
   if (!pack) {
     return hasBlender ? (
-      <Button size="sm" variant="secondary" loading={busy} onClick={draw} aria-label={`Make expressions of ${words(name)}`} title="Cut-out pictures for any video. Drawn on this computer in a few minutes, free.">
+      <Button size="sm" variant="secondary" loading={busy} onClick={draw} aria-label={`Make expressions of ${words(name)}`} title="Cut-out pictures for any video. Drawn on this computer in up to a quarter of an hour, free.">
         {!busy && <Smile />}
         Make expressions
       </Button>
