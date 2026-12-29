@@ -32,7 +32,7 @@ Create and queue a job.
 
 Only `prompt` is required. → `201` with the `Job`, or `400 { error }`.
 
-`worldId` sets a 3D story in a saved [story world](#story-worlds), in `village`, or in a `new` one (the default).
+`worldId` sets a 3D story or an anime episode in a saved [story world](#story-worlds), in `village`, or in a `new` one (the default). `400` if that world is drawn in the other style.
 `character: { "worldId", "name" }` puts a saved character with drawn expressions in any other type of video; the two kinds of story ignore it. `400` if it has none.
 `kitId` attaches a [brand kit](#brand-kits) and `followsId` names an earlier job this
 one continues. Both are ids the server looks up; `400` if either no longer exists.
@@ -414,12 +414,14 @@ Videos already made with it keep their copy.
 
 ### `POST /api/worlds`
 
-Design a world without a video, or change one: `{ "prompt": "…", "worldId"?, "add"?, "characterOnly"?, "clips"?: [{ id, note? }], "maxUsd"? }`. Without
+Design a world without a video, or change one: `{ "prompt": "…", "worldId"?, "add"?, "style"?, "characterOnly"?, "clips"?: [{ id, note? }], "maxUsd"? }`. Without
 `worldId` it is a new one. `clips` may be pictures and scripts. → `201` with a `Job` whose `kind` is `world`. It asks for approval like any
 other, and then has `savedWorld`. `400` if that world no longer exists, or is being changed already.
 
 With `"add": "character"` or `"place"` it makes exactly one, in a new world or a saved one ([ADR-0036](../adr/0036-one-design-at-a-time.md)). What
 the request describes besides is kept as `planned`.
+
+`style` is `clay` (the default) or `anime`, for a new world only ([ADR-0037](../adr/0037-anime-worlds.md)).
 
 With `characterOnly: true` it makes a new character and their expressions, and no places. It asks twice: for the look, then for the expressions.
 
@@ -431,6 +433,8 @@ With `characterOnly: true` it makes a new character and their expressions, and n
 
 Rename a story world with `{ "name": "…" }`, or delete it. Videos set in it keep their own copy.
 `{ "drop": "cast/tiko" }` takes one off the list of what is still to be made instead.
+`{ "episode": "<slug>", "summary": "…" }` corrects what an episode is remembered for, and `{ "episode": "<slug>", "forget": true }` leaves it out of the story
+([ADR-0039](../adr/0039-series-memory.md)). The video itself does not change.
 
 ### `GET /api/worlds/{id}/image?file=…`
 

@@ -65,6 +65,8 @@ things on, and its `seats`, the marks for `"do": "sit"`. All of them also have `
 `time` is `morning`, `day`, `evening` or `night`. `at` is a mark, a spot `[x, y]`, or `{ "beside": "baje", "side": "left" }`, which is
 the right distance for giving, petting and feeding. Start a walk at `off-left` or `off-right` to come into the picture.
 
+In a vertical video, people who talk stand `beside` each other, or have a shot each: from `left` to `right` is so wide there that both are tiny.
+
 `stage` lists everybody in the shot, where they are when it starts, and how: `at`, `face`, `mood`, `look`, `do`.
 `face` turns the body: `camera`, `left`, `right`, `away`, a name, a place, or degrees. `look` turns the eyes and
 head: `camera`, `ahead`, a name, a place, or `[x, y, z]`.

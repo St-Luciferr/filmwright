@@ -24,16 +24,17 @@ All commands run from the repository root.
 
 ## `story3d`
 
-For a **3D story**. The run uses it; from the project's folder you can too.
+For a **3D story**, an **anime episode** or a **3D film**. The run uses it; from the project's folder you can too.
 
 ```bash
 ../../node_modules/.bin/tsx ../../scripts/story3d.ts world                    # check the characters and places, and draw the ones that changed
-../../node_modules/.bin/tsx ../../scripts/story3d.ts check                    # what is wrong with episode.json, if anything
+../../node_modules/.bin/tsx ../../scripts/story3d.ts check                    # what is wrong with episode.json or film.json, if anything
 ../../node_modules/.bin/tsx ../../scripts/story3d.ts stills                   # a picture of every shot that changed
 ../../node_modules/.bin/tsx ../../scripts/story3d.ts still shot-03 --at 2.5   # one shot at one moment
 ```
 
-The format of `episode.json` is in `packages/engine/story3d/STORY.md`, and of `world/` in `WORLD.md` beside it.
+The format of `episode.json` is in `packages/engine/story3d/STORY.md`, of `world/` in `WORLD.md`, of anime in `ANIME.md`, and of `film.json` in `FILM.md`, all
+in the same folder. A film has no `world`.
 
 ## `free-media` in detail
 

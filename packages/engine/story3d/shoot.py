@@ -60,13 +60,26 @@ def live(t):
     scenery.live(t + shot["clock"], lambda what: -1e6 if events[what] is None else t - events[what])
 
 
+# Another look is another way to light and colour the same things.
+look = None
+if shot.get("style") == "anime":
+    import anime
+    from figure import Figure
+    look = anime.Look(shot)
+    if not shot.get("sky"):
+        look.far = anime.TIMES[shot["time"]][5]
+
 scenery = design(shot["set_file"])
 scenery.build(shot["time"])
 if shot.get("cutout"):
     # Only who is in it, on nothing: what stands round them still has its light.
     for o in bpy.data.objects:
         o.hide_render = o.type == "MESH"
-if shot["light"] == "sky":
+if look and shot["light"] == "sky":
+    look.outside(*middle, shot.get("sky"))
+elif look and shot["light"] == "soft":
+    look.inside()
+elif shot["light"] == "sky":
     sky.outside(shot["time"], *middle, shot.get("sky"))
 elif shot["light"] == "soft":
     sky.inside(shot["time"])
@@ -75,6 +88,7 @@ if opt("--measure"):
     bpy.context.view_layer.update()
     print("MEASURED " + json.dumps(measure.place(json.loads(opt("--measure")))), flush=True)
 perform.learn(shot.get("gestures", {}))
+place_only = set(bpy.data.objects)
 
 cam = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 scene = bpy.context.scene
@@ -101,7 +115,7 @@ def places(name, t):
         return b.world((0.012, -0.045, 0.112) if part == "brow" else (0.10, 0, 0.02))
     if part in ("left", "right"):
         return hold_point(who, part)
-    return a.where(t) + Vector((0, 0, (0.98 - 0.17 * a.ch["sit"].at(t)) * a.size))
+    return a.where(t) + Vector((0, 0, (b.EYES - 0.17 * a.ch["sit"].at(t)) * a.size))
 
 
 def hold_point(who, side):
@@ -115,13 +129,20 @@ for name, part in shot["cast"].items():
         bodies[name] = Goat(name, part["look"])
         actors[name] = GoatActor(name, part, shot, places, bodies[name])
     else:
-        bodies[name] = Person(name, part["look"], design(part.get("file")))
+        bodies[name] = (Figure if look and not part["look"].get("small") else Person)(name, part["look"], design(part.get("file")))
         actors[name] = PersonActor(name, part, shot, places, bodies[name])
 
 things = [(props.make(p["kind"], p.get("colour"), design(p.get("file"))), p) for p in shot["props"]]
 CRUMBS = {"bread": (0.62, 0.27, 0.06), "apple": (0.88, 0.78, 0.45), "flower": (0.80, 0.12, 0.28), "book": (0.90, 0.86, 0.75), "letter": (0.90, 0.86, 0.75)}
 food = next((p["kind"] for p in shot["props"] if any(h["by"] == "mouth" for h in p["track"])), "bread")
 crumbs = [ball("crumb", 0.008 + 0.003 * (i % 3), clay("crumbs", CRUMBS.get(food, (0.5, 0.3, 0.1)), 0.7, 0.2, 14), seg=8, rings=6) for i in range(12)]
+
+if look:
+    look.finish(set(bpy.data.objects) - place_only)
+effects = None
+if shot.get("effects"):
+    import anime
+    effects = anime.Effects(shot["effects"], cam, shot["width"] / shot["height"], middle)
 
 
 def held(h, t, kind):
@@ -185,7 +206,7 @@ def aim_camera(t):
         at, aim = at + go, aim + go
     cam.location = at
     cam.rotation_euler = (aim - at).to_track_quat("-Z", "Y").to_euler()
-    cam.data.lens, cam.data.dof.aperture_fstop = c["lens"], c["fstop"]
+    cam.data.lens, cam.data.dof.aperture_fstop = c["lens"], c["fstop"] * (4 if look else 1)
     near = min(((actors[n].where(t) + Vector((0, 0, 0.9)) - at).dot((aim - at).normalized()) for n in c["on"]), default=(aim - at).length)
     cam.data.dof.focus_distance = max(0.4, near - 0.12)
     return at, aim
@@ -203,6 +224,11 @@ def at_time(t):
                 if getattr(b, "move", None):
                     b.move(b, t, p)
     put_things(t)
+    if look:
+        cam_tall = (36 if shot["height"] > shot["width"] else 36 * shot["height"] / shot["width"]) / cam.data.lens
+        look.draw_lines(cam.location, cam_tall)
+    if effects:
+        effects.at(t, round(t * FPS))
 
 
 r = scene.render

@@ -47,6 +47,12 @@ HIP = 0.40
 
 
 class Person:
+    EYES = 0.98                               # how high the eyes are, for whoever looks at them
+
+    def place(self, v):
+        """Where a gesture's hand goes on this body. Another body has other proportions."""
+        return v
+
     def __init__(self, name, look, design=None):
         c = self.look = look
         before = set(bpy.data.objects)

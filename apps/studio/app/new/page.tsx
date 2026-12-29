@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const metadata: Metadata = { title: "New video" };
 
 /**
- * `?kit=<id>` starts from a brand kit, and `?world=<id>` a 3D story in that world. `?character=<world>/<name>` has that character in it. `?from=<job>` starts from another video's
+ * `?kit=<id>` starts from a brand kit, and `?world=<id>` the next story in that world. `?character=<world>/<name>` has that character in it. `?from=<job>` starts from another video's
  * settings; with `&follow=1` the new one is also told about it, and with
  * `&language=ne` it is that same video in another language.
  */
@@ -49,9 +49,13 @@ export default async function NewVideoPage({
   const wanted = query.character ?? (from?.spec.character && `${from.spec.character.worldId}/${from.spec.character.name}`) ?? "";
   // Only the world is known when a character was just made.
   const character = characters.find((c) => `${c.worldId}/${c.name}` === wanted || c.worldId === wanted);
-  const worlds = saved.map(({ id, name, about, ready }) => ({ id, name, about, ready }));
+  const worlds = saved.map(({ id, name, about, ready, style, story }) => ({ id, name, about, ready, style, story }));
   // Another episode is set where that one was: in the world it chose, or the one it made.
   const world = query.world ?? (from ? (worldOfProject(from.slug)?.id ?? from.spec.world?.id) : undefined);
+  // The next episode has the shape, the length and the language of the last one, unless something else is asked for.
+  const last = query.world && !from ? saved.find((w) => w.id === query.world)?.story.episodes.at(-1) : undefined;
+  const lastSpec = last && jobs.find((j) => j.slug === last.slug && j.kind !== "render")?.spec;
+  const next = lastSpec && { ...lastSpec, clips: undefined, demo: undefined, follows: undefined };
   const translate = from && query.language && query.language in LANGUAGES ? query.language : null;
   return (
     <NewVideoForm
@@ -61,7 +65,7 @@ export default async function NewVideoPage({
       interactiveDefault={config.interactiveByDefault}
       kits={kits}
       initialKit={kit?.id ?? null}
-      start={from && translate ? inLanguage(from.spec, translate) : (from?.spec ?? kit?.defaults ?? null)}
+      start={from && translate ? inLanguage(from.spec, translate) : (from?.spec ?? next ?? kit?.defaults ?? null)}
       translate={translate !== null}
       previous={from && (query.follow || translate) ? { id: from.id, slug: from.slug, title: from.title } : null}
       samples={samplesFrom(jobs)}

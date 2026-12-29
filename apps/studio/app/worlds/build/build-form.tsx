@@ -1,7 +1,7 @@
 "use client";
 
 import type { SavedWorld } from "@filmwright/engine";
-import { MAX_PROMPT, type Planned } from "@filmwright/engine/types";
+import { MAX_PROMPT, type Planned, type WorldStyle } from "@filmwright/engine/types";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -54,6 +54,11 @@ const WORDS: Record<Make, { title: string; about: string; label: string; example
   },
 };
 
+const STYLES: [WorldStyle, string, string][] = [
+  ["clay", "Clay", "Soft, round figures with real light, like stop motion. Good for animals, robots and children’s stories."],
+  ["anime", "Anime", "Tall figures with drawn faces, flat colours and ink lines. Good for a series with episodes."],
+];
+
 /** Make characters and places by themselves, or change the ones there are. */
 export function BuildForm({
   worlds,
@@ -87,6 +92,7 @@ export function BuildForm({
   const clips = useClips(attachByPath);
   const world = worlds.find((w) => w.id === worldId);
   const [chosen, setMake] = React.useState(initialMake);
+  const [style, setStyle] = React.useState<WorldStyle>("clay");
   const options = world ? OLD : NEW;
   // Another world was chosen, which cannot be made this way.
   const make = options.some(([value]) => value === chosen) ? chosen : world ? "change" : "character";
@@ -120,7 +126,7 @@ export function BuildForm({
     try {
       const job = await postJson<{ id: string }>(
         "/api/worlds",
-        { prompt: asked, worldId, characterOnly: make === "expressions", ...(make === "character" || make === "place" ? { add: make } : {}), clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })), maxUsd: maxUsd.trim() ? Number(maxUsd) : undefined },
+        { prompt: asked, worldId, characterOnly: make === "expressions", ...(world ? {} : { style }), ...(make === "character" || make === "place" ? { add: make } : {}), clips: clips.items.map((i) => ({ id: i.clip?.id, note: i.note })), maxUsd: maxUsd.trim() ? Number(maxUsd) : undefined },
         "Could not start it.",
       );
       router.push(`/jobs/${job.id}`);
@@ -167,6 +173,23 @@ export function BuildForm({
             )}
             {world?.ready && <p className="text-[12px] leading-relaxed text-subtle">This one is ready-made, so your changes are saved as a new world of your own.</p>}
           </Field>
+          {!world && (
+            <div>
+              <p className="text-[13px] font-medium text-fg">Drawn as</p>
+              <div role="radiogroup" aria-label="Drawn as" className="mt-2 grid gap-2 sm:grid-cols-2">
+                {STYLES.map(([value, label, about]) => (
+                  <label key={value} className={cn("flex cursor-pointer gap-2.5 rounded-control border px-3 py-2.5 transition-colors", style === value ? "border-accent/50 bg-accent-dim/40" : "border-line bg-inset hover:border-line-strong")}>
+                    <input type="radio" name="style" className="shrink-0 accent-[var(--color-accent)]" checked={style === value} onChange={() => setStyle(value)} />
+                    <span>
+                      <span className="block text-[13px] text-fg">{label}</span>
+                      <span className="block text-[12px] text-subtle">{about}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[12px] text-subtle">This cannot be changed later: the figures are built differently.</p>
+            </div>
+          )}
           {shown?.picture && world && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={`/api/worlds/${world.id}/image?file=${encodeURIComponent(shown.picture)}`} alt={`${words(shown.name)} now`} className="max-h-72 rounded-control border border-line" />

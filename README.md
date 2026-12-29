@@ -40,7 +40,8 @@ points and a spending limit, a live page that tells each video's story as a conv
 **Record a demo** films your real site or app being used, from a sentence saying what to
 show, and can film it again when the site changes. **3D shots** adds short Blender renders,
 and the **3D story** type makes a whole episode: characters and places designed for your story, who act and talk,
-and are kept for the next episode.
+and are kept for the next episode. **Anime episode** does the same with anime characters, and in both the next episode
+knows what happened in the ones before it. **3D film** makes real-looking shots of a product, a machine or a place.
 
 **Brand kits** hold what is true of every video for a brand (facts, wording, how
 names are said, default settings), so it is written once. **Make a follow-up**

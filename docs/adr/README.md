@@ -48,6 +48,9 @@ old one and update the status line; do not rewrite history.
 | [0034](0034-directing-the-voice.md) | The voice is directed between its plan and its sound | Accepted |
 | [0035](0035-what-youtube-asks-for.md) | What YouTube asks for, besides the video | Accepted |
 | [0036](0036-one-design-at-a-time.md) | Building a world one character or place at a time | Accepted |
+| [0037](0037-anime-worlds.md) | Anime is a style of a story world | Accepted |
+| [0038](0038-3d-films.md) | 3D films are built shot by shot in code | Accepted |
+| [0039](0039-series-memory.md) | A story world remembers what happened | Accepted |
 
 ## Template
 

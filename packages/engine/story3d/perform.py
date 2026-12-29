@@ -286,7 +286,7 @@ class PersonActor(Actor):
             p[key] = now
 
         # Eyes first, then the head.
-        high = 0.98 - 0.17 * sit
+        high = self.person.EYES - 0.17 * sit
         (ex, ez), (hx, hz) = self.bearing(t, (x, y), p["yaw"], high), self.bearing(t - 0.10, (x, y), p["yaw"], high)
         p["head_yaw"] += max(-46, min(46, hx * 0.62))
         p["nod"] += max(-16, min(16, hz * 0.45))
@@ -314,7 +314,7 @@ class PersonActor(Actor):
     def reach(self, g, s, frame, t, at, on, beat, fly, sit):
         turn = frame.to_3x3()
         if isinstance(g, dict) and "point" in g:
-            a = frame @ Vector((0.135 * s, 0, 0.300))
+            a = frame @ self.person.place(Vector((0.135 * s, 0, 0.300)))
             d = (self.places(g["point"], t) / self.size - a).normalized()
             return a + d * 0.345, turn @ Vector((0.4 * s, 0.2, -1)), 1.0, True, 0
         if isinstance(g, dict):
@@ -342,7 +342,7 @@ class PersonActor(Actor):
         if g == "up":
             v.z += 0.025 * math.sin((t - at) * 11)
         v += Vector((0.20 * fly, -0.03 * fly, 0.27 * fly))
-        return frame @ Vector((v.x * s, v.y, v.z)), turn @ Vector((px * s, py, pz)), mix(curl, 0, max(0, min(1, fly))), point, twist * s
+        return frame @ self.person.place(Vector((v.x * s, v.y, v.z))), turn @ Vector((px * s, py, pz)), mix(curl, 0, max(0, min(1, fly))), point, twist * s
 
 
 class GoatActor(Actor):

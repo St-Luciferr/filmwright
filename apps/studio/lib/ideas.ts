@@ -44,6 +44,18 @@ export const IDEAS: { label: string; workflow: Workflow; prompt: string }[] = [
     prompt:
       "[Who, a person or a talking animal] in [where: a harbour, a forest, a small village] wants [what], but [what gets in the way]. They talk it over with [who else]. It ends with [how it ends]. Warm and funny, for [children or families], with a clear beginning, middle and end.",
   },
+  {
+    label: "Start an anime",
+    workflow: "anime-story",
+    prompt:
+      "Episode 1 of an original anime about [who: age, what they do], who lives in [where] and [what they want, or are hiding]. In this episode, [what happens that changes everything]. [Who else] is there too, and does not agree. Quiet at first, then tense; it ends on a question that the next episode answers.",
+  },
+  {
+    label: "Film something in 3D",
+    workflow: "film-3d",
+    prompt:
+      "A 3D film of [a thing, a machine, a place], shown as nobody can see it in real life: [from inside, taken apart in the air, a thousand times larger]. It should look filmed, not animated: real materials, dramatic light, slow camera. A calm voice explains [the one thing to understand]. It ends on [the last picture].",
+  },
 ];
 
 const BLANK = /\[[^\][\n]{1,60}\]/g;

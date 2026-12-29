@@ -154,6 +154,24 @@ studio moves the characters and draws the film.
 - Characters have two legs, two arms and a face: a child, a fox, a robot. There is also a goat. Nothing flies, swims or
   walks on four legs yet; it can be part of the scenery, but not act. The script says so when a story asks for it.
 
+**An anime episode.** Works like a 3D story, with tall anime characters, drawn faces, ink lines and painted skies. Choose **Anime episode**
+under Type of video. The characters are always original. An anime world and a clay world cannot be mixed: under **Characters and places** you
+only see the ones that fit, and **Build a world** asks which one to make.
+
+**A series.** Both kinds of story remember what happened, so you can go on episode by episode:
+
+- When you approve the shots of an episode, its characters, voices, places and story are saved in its world.
+- **Make episode 2** on the **Story worlds** page starts the next one. It shows what happened last time and ideas for what could happen next.
+  Choose one, write your own, or let the AI decide.
+- The next episode knows everything before it: who knows which secret, what is broken, what was promised, and that somebody cut their hair.
+- **The story so far** on the world's card lists the episodes. If one is remembered wrongly, press the pencil and correct it. The bin leaves an episode
+  out of the story and keeps the video.
+- Make them one after the other. Two at the same time do not know of each other.
+
+**A 3D film.** Choose **3D film** for real-looking shots of a thing, a machine, a place, or how something works: real light and materials, a camera with
+focus, and names that follow the parts. The script begins with the idea it chose and two others, so you can ask for one of those instead. You approve the
+script, a picture of every shot and a rough film, as with a story. The drawing takes about ten hours for each finished minute, so 20 to 30 seconds is a good length. It cannot show people or animals.
+
 **A character with expressions.** One of your own characters can appear in any type of video, as cut-out pictures: happy, thinking,
 shrugging and so on. They come from the **Story worlds** page:
 

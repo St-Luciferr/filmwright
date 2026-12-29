@@ -127,6 +127,16 @@ const KINDS: Partial<Record<Workflow, { guides: string[]; shape: string }>> = {
     shape:
       "One character who wants something, meets a problem, and is changed by the end. The action carries the story; words come second.",
   },
+  "anime-story": {
+    guides: [],
+    shape:
+      "One episode of an anime. Original characters act and speak in a 3D world drawn with flat colours and lines. You write the script, design the characters and places in Blender code or go on with the ones from the last episode, record the voices and write a shot list. The platform moves the characters and draws the film. You write no HTML and no captions.",
+  },
+  "film-3d": {
+    guides: [],
+    shape:
+      "A film of real-looking 3D shots, like a commercial or a documentary. You find the idea, write the script, record the sound, and build every shot in Blender code with the platform's kit. The platform draws the film. You write no HTML and no captions.",
+  },
   "story-3d": {
     guides: [],
     shape:

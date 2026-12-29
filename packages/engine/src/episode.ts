@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import type { Planned } from "./types";
+import { WORLD_STYLES, type Planned, type WorldStyle } from "./types";
+
+export { WORLD_STYLES, type WorldStyle };
 
 /**
  * A 3D story's shot list (ADR-0029).
@@ -40,10 +42,13 @@ export type Place = {
 };
 export type Gesture = { hand: XYZ; elbow: XYZ; curl?: number; point?: boolean; twist?: number; both?: boolean; seconds?: number; beat?: { by: XYZ; every: number }; about?: string; /** The face that goes with it, in a picture of it. */ mood?: string };
 export type Part = { kind: "person" | "goat"; voice?: string; about?: string; look?: Record<string, unknown> };
+export const styleOf = (world: Pick<World, "style">): WorldStyle => world.style ?? "clay";
 /** Everything a story is set in: who, where, what they hold and how they move (ADR-0030). */
 export type World = {
   name: string;
   about?: string;
+  /** How it is drawn (ADR-0037). Without one: clay, the first look there was. */
+  style?: WorldStyle;
   cast: Record<string, Part>;
   sets: Record<string, Place>;
   things: Record<string, { about?: string; drink?: boolean }>;
@@ -64,6 +69,17 @@ const COLOURS: Record<string, string> = {
 const HAIR = ["short", "plait", "bun", "long", "bald"];
 const HATS = ["topi", "straw", "scarf"];
 export const THINGS = ["bread", "apple", "ball", "flower", "book", "letter", "cup", "basket", "stick", "lantern"];
+
+/** What an anime figure is made of (`figure.py`), besides what everybody has. */
+const ANIME = {
+  age: ["child", "teen", "adult"],
+  style: ["short", "messy", "spiky", "bob", "long", "ponytail", "twintails", "bun", "braid", "slick", "bald"],
+  gaze: ["round", "gentle", "sharp"],
+  top: ["tee", "shirt", "hoodie", "jacket", "coat", "robe", "dress", "vest"],
+  bottom: ["trousers", "shorts", "skirt", "long skirt"],
+};
+/** What can be laid over a picture (`anime.py`), and how long it lasts if nobody says. */
+const EFFECTS: Record<string, number | null> = { petals: null, leaves: null, snow: null, rain: null, embers: null, sparkles: null, lines: 0.8, speed: 1, flash: 0.35, shake: 0.5, dark: 1.5 };
 
 /** A colour as Blender wants it: linear light, not the screen's numbers. */
 export function linear(colour: string): XYZ | null {
@@ -148,6 +164,10 @@ export type Shot = {
   sounds?: { file: string; at?: When; volume?: number }[];
   /** What happens in the place itself, and when. Before 0: it has already happened. */
   events?: { what: string; at: When }[];
+  /** Laid over the picture: rain, petals, speed lines, a flash. */
+  effects?: { what: string; at?: When; hold?: number; much?: number }[];
+  /** Words over the picture, such as the title of the episode. */
+  card?: { text: string; small?: string; at?: When; hold?: number };
 };
 export type Episode = {
   title: string;
@@ -168,8 +188,17 @@ export type Compiled = {
   /** Changes when the picture would. */
   print: string;
   lines: { id: string; who: string; at: number; words: Word[]; seconds: number }[];
+  /** Set over the clip as text, so changing it draws nothing again. */
+  card?: { text: string; small?: string; at: number; hold: number };
+  /** The same, beside something in the picture (`film.ts`). */
+  labels?: Label[];
+  /** Drawn by the shot's own code, with `roll.py`. */
+  film?: true;
   sounds: { file: string; at: number; volume: number }[];
 };
+
+/** Words beside a point the shot has marked, or at a fixed place: [across, down], from 0 to 1. */
+export type Label = { text: string; small?: string; on: string | [number, number]; side: "left" | "right" | "above" | "below"; at: number; hold: number };
 
 type Mouth = (words: Word[], frames: number) => number[][];
 
@@ -204,10 +233,12 @@ export function castOf(world: World, episode: Episode): Record<string, Part> {
 }
 
 /** What a character looks like, in numbers. Unknown words are reported, not guessed. */
-export function readLook(name: string, part: Part, say: (p: string) => void): Look {
+export function readLook(name: string, part: Part, say: (p: string) => void, world: WorldStyle = "clay"): Look {
   const raw = part.look ?? {};
   const goat = part.kind === "goat";
-  const known = goat ? ["size", "coat", "patch", "collar", "horns"] : ["size", "skin", "hair", "style", "wear", "cloth", "trim", "legs", "shoes", "hat", "flower", "earrings", "glasses", "beard", "moustache", "iris", "lip", "blush", "lash", ...Object.keys(SHAPE)];
+  // In an anime world a person is a tall figure, unless they are asked for `small`: the round body, for a mascot or an animal.
+  const anime = world === "anime" && !goat && raw.small !== true;
+  const known = goat ? ["size", "coat", "patch", "collar", "horns"] : ["size", "skin", "hair", "style", "wear", "cloth", "trim", "legs", "shoes", "hat", "flower", "earrings", "glasses", "beard", "moustache", "iris", "lip", "blush", "lash", ...Object.keys(SHAPE), ...(world === "anime" ? ["small"] : []), ...(anime ? [...Object.keys(ANIME), "under", "socks", "sock", "tie", "scarf", "headband", "part"] : [])];
   for (const k of Object.keys(raw)) if (!known.includes(k)) say(`cast "${name}": \`look.${k}\` is not something that can be set. Use ${list(known)}.`);
   const colour = (key: string, fallback: string): XYZ => {
     const v = raw[key] === undefined ? fallback : String(raw[key]);
@@ -223,7 +254,25 @@ export function readLook(name: string, part: Part, say: (p: string) => void): Lo
   const size = typeof raw.size === "number" ? raw.size : 1;
   if (size < 0.6 || size > 1.4) say(`cast "${name}": \`look.size\` is ${size}. Children are about 0.85 to 1, adults 1.2 to 1.35.`);
   if (goat) return { size, coat: colour("coat", "#eee4d5"), patch: colour("patch", "#ab6f44"), collar: colour("collar", "#d93c69"), horns: raw.horns !== false };
+  if (anime) {
+    const given = (keys: string[]) => Object.fromEntries(keys.filter((k) => raw[k] !== undefined).map((k) => [k, colour(k, "")]));
+    const numbers = (of: Record<string, [number, number]>) =>
+      Object.fromEntries(Object.entries(of).filter(([k]) => raw[k] !== undefined).map(([k, [lo, hi]]) => {
+        const v = Number(raw[k]);
+        if (!(v >= lo && v <= hi)) say(`cast "${name}": \`look.${k}\` is ${JSON.stringify(raw[k])}. Use a number from ${lo} to ${hi}.`);
+        return [k, v];
+      }));
+    for (const k of ["wear", "hat", "nose"]) if (raw[k] !== undefined) say(`cast "${name}": \`look.${k}\` is for the round body. An anime figure has \`top\` and \`bottom\`; make a hat in its own code.`);
+    return {
+      size, skin: colour("skin", "light"), hair: colour("hair", "black"), cloth: colour("cloth", "#34507e"), trim: colour("trim", "#e8e4da"), legs: colour("legs", "#2b2f42"), shoes: colour("shoes", "#4a3226"),
+      ...Object.fromEntries(Object.entries(ANIME).filter(([k]) => raw[k] !== undefined || k === "style").map(([k, options]) => [k, oneOf(k, options, k === "style" ? "short" : undefined)])),
+      ...given(["iris", "lip", "blush", "lash", "under", "socks", "tie"]), ...numbers({ ...SHAPE, sock: [0, 0.9], part: [-1, 1] }),
+      ...Object.fromEntries(["flower", "earrings", "glasses", "beard", "moustache", "scarf", "headband"].filter((k) => raw[k]).map((k) => [k, true])),
+      figure: true,
+    };
+  }
   return {
+    ...(raw.small === true ? { small: true } : {}),
     size, skin: colour("skin", "brown"), hair: colour("hair", "black"), cloth: colour("cloth", "#d63c70"), trim: colour("trim", "#f9be44"),
     legs: colour("legs", "#359595"), shoes: colour("shoes", "#8b593b"), style: oneOf("style", HAIR, "short"), wear: oneOf("wear", ["dress", "shirt", "robe"], "shirt"),
     ...(raw.hat ? { hat: oneOf("hat", HATS) } : {}),
@@ -260,7 +309,7 @@ export function compileShot(
   for (const n of here) if (!people[n]) say(`"${n}" is on stage but not in the cast.`);
   if (here.some((n) => !people[n])) return { shot: null, problems };
 
-  const looks = Object.fromEntries(here.map((n) => [n, readLook(n, people[n]!, () => {})]));
+  const looks = Object.fromEntries(here.map((n) => [n, readLook(n, people[n]!, () => {}, styleOf(world))]));
   const size = (n: string) => looks[n]!.size;
   const isGoat = (n: string) => people[n]!.kind === "goat";
   const acting = Array.isArray(shot.acting) ? shot.acting : [];
@@ -683,8 +732,11 @@ export function compileShot(
   const subjects = on.filter((n) => here.includes(n));
   const big = Math.max(...subjects.map((n) => size(n) * (isGoat(n) ? 0.8 : 1)), 0.6);
   const goats = subjects.length > 0 && subjects.every(isGoat);
-  const tall = { wide: 2.9, full: 1.95 * big, medium: 1.16 * big, close: 0.8 * big }[frame] ?? 1.95;
-  const middleZ = { wide: 1.12, full: 0.74 * big, medium: (goats ? 0.86 : 0.86) * big, close: (goats ? 0.98 : 0.96) * big }[frame] ?? 0.74;
+  // An anime figure has its face higher, and a smaller one: closer in for the same picture of it.
+  const figures = subjects.length > 0 && subjects.every((n) => looks[n]!.figure);
+  const faceAt = figures ? Math.max(...subjects.map((n) => ({ child: 1.08, teen: 1.15, adult: 1.18 })[String(looks[n]!.age ?? (size(n) < 0.9 ? "child" : size(n) >= 1.2 ? "adult" : "teen"))]! * size(n))) : 0;
+  const tall = { wide: 2.9, full: (figures ? 1.72 : 1.95) * big, medium: (figures ? 0.86 : 1.16) * big, close: (figures ? 0.47 : 0.8) * big }[frame] ?? 1.95;
+  const middleZ = { wide: 1.12, full: (figures ? 0.72 : 0.74) * big, medium: figures ? faceAt - 0.13 * big : 0.86 * big, close: figures ? faceAt : (goats ? 0.98 : 0.96) * big }[frame] ?? 0.74;
   const rad = (angle * Math.PI) / 180;
   const across = (p: XY) => p[0] * Math.cos(rad) + p[1] * Math.sin(rad);
   // Everybody's edges, seen from the camera. A goat is long, and its face is at one end.
@@ -693,7 +745,7 @@ export function compileShot(
   const edges = subjects.flatMap((n) => {
     const s = size(n);
     if (!isGoat(n)) {
-      const half = 0.33 * s * Math.max(1, num(n, "build", 1) * 0.85, num(n, "head", 1) * num(n, "wide", 1));
+      const half = (looks[n]!.figure ? (frame === "close" ? 0.17 : 0.27) : 0.33) * s * Math.max(1, num(n, "build", 1) * 0.85, num(n, "head", 1) * num(n, "wide", 1));
       return [across(spot(n, settle)) - half, across(spot(n, settle)) + half];
     }
     const ends = [front(n, settle, frame === "close" ? 0.25 * s : -0.42 * s), front(n, settle, 0.78 * s)].map(across);
@@ -742,7 +794,17 @@ export function compileShot(
     }),
   );
   const sounds = (shot.sounds ?? []).map((s) => ({ file: String(s.file), at: round(Math.max(0, when(s.at, "a sound"))), volume: clamp(s.volume ?? 0.4, 0, 1) }));
+  const effects = (Array.isArray(shot.effects) ? shot.effects : []).flatMap((e) => {
+    if (!e || !Object.hasOwn(EFFECTS, String(e.what))) return say(`the effect "${e?.what}" is not one there is. Use ${list(Object.keys(EFFECTS))}.`), [];
+    const usual = EFFECTS[e.what]!;
+    const from = e.at === undefined ? 0 : when(e.at, `the effect "${e.what}"`);
+    // What falls goes on to the end of the shot, and was falling before it began.
+    return [{ what: e.what, at: round(from), hold: round(e.hold ?? usual ?? seconds - from + 1), ...(e.much !== undefined ? { much: clamp(Number(e.much) || 1, 0.2, 3) } : {}) }];
+  });
+  const card = shot.card;
+  if (card !== undefined && (!card || typeof card.text !== "string" || !card.text.trim() || card.text.length > 80 || (card.small !== undefined && (typeof card.small !== "string" || card.small.length > 80)))) say('`card` is words over the picture: { "text": "The Letter", "small": "Episode 2", "at": 0.5, "hold": 3 }, 80 letters at most.');
   if (problems.length) return { shot: null, problems };
+  const cardAt = card ? round(clamp(card.at === undefined ? 0.4 : when(card.at, "the card"), 0, seconds)) : 0;
 
   const sky = Array.isArray(set.sky) ? set.sky : set.sky?.[time];
   const usesGesture = Object.entries(world.gestures).filter(([g]) => Object.values(stage).some((s) => s.do === g) || acting.some((a) => a.do === g));
@@ -750,6 +812,7 @@ export function compileShot(
     set: shot.set, set_file: world.code[`sets/${shot.set}`]?.file, light: set.light ?? "sky", ...(sky ? { sky: sky.map(linear) } : {}),
     gestures: Object.fromEntries(usesGesture.map(([g, how]) => [g, { hand: how.hand, elbow: how.elbow, curl: how.curl ?? 0.3, point: how.point ?? false, twist: how.twist ?? 0, ...(how.beat ? { beat: how.beat } : {}) }])),
     ...(set.events ? { events: Object.fromEntries(Object.keys(set.events).map((e) => [e, events.get(e) ?? null])) } : {}),
+    ...(styleOf(world) === "clay" ? {} : { style: styleOf(world) }), ...(effects.length ? { effects } : {}),
     time, fps: FPS, frames, seconds, width: opts.width, height: opts.height,
     middle: [aim[0], aim[1]], places: set.places, cast,
     props: [...things.values()].map((th) => ({ ...th, ...(world.code[`things/${th.kind}`] ? { file: world.code[`things/${th.kind}`]!.file } : {}), track: th.track.sort((a, b) => a.t - b.t) })),
@@ -761,7 +824,7 @@ export function compileShot(
     // Clouds and smoke start somewhere different in each shot, but the same every time it is drawn.
     clock: parseInt(createHash("sha1").update(shot.id).digest("hex").slice(0, 4), 16) % 40,
   };
-  return { shot: { id: shot.id, seconds, data, print: fingerprint(episode, shot, opts), lines: spoken, sounds }, problems: [] };
+  return { shot: { id: shot.id, seconds, data, print: fingerprint(episode, shot, opts), lines: spoken, sounds, ...(card ? { card: { text: card.text.trim(), ...(card.small ? { small: card.small.trim() } : {}), at: cardAt, hold: round(Math.min(card.hold ?? 3, seconds - cardAt)) } } : {}) }, problems: [] };
 }
 
 /**
@@ -769,7 +832,7 @@ export function compileShot(
  * an update to Filmwright would then redraw, for hours, a story nobody changed.
  */
 function fingerprint(episode: Episode, shot: Shot, opts: Parameters<typeof compileShot>[2]): string {
-  const { title: _t, scene: _s, sounds: _n, ...seen } = shot;
+  const { title: _t, scene: _s, sounds: _n, card: _c, ...seen } = shot;
   const { world } = opts;
   const people = castOf(world, episode);
   const here = Object.keys(shot.stage).sort();
@@ -780,7 +843,7 @@ function fingerprint(episode: Episode, shot: Shot, opts: Parameters<typeof compi
   const drawn = [`sets/${shot.set}`, ...here.map((n) => `cast/${n}`), ...kinds.map((k) => `things/${k}`)].map((k) => world.code[k]?.mark ?? "");
   const gestures = Object.entries(world.gestures).filter(([g]) => done.includes(g));
   const said = (shot.lines ?? []).map((l) => opts.voices.get(String(l.id)));
-  return createHash("sha1").update(JSON.stringify([seen, cast, set, drawn, gestures, said, opts.width, opts.height, opts.captions])).digest("hex").slice(0, 16);
+  return createHash("sha1").update(JSON.stringify([seen, cast, set, drawn, gestures, said, opts.width, opts.height, opts.captions, ...(styleOf(world) === "clay" ? [] : [styleOf(world)])])).digest("hex").slice(0, 16);
 }
 
 /** Compile the whole list, or say everything that is wrong with it. */
@@ -794,12 +857,12 @@ export function compileEpisode(raw: unknown, opts: Parameters<typeof compileShot
   for (const [n, part] of Object.entries(e.cast ?? {})) {
     if (Object.hasOwn(opts.world.cast, n)) {
       if (part?.kind && part.kind !== opts.world.cast[n]!.kind) problems.push(`cast "${n}" is a ${opts.world.cast[n]!.kind} in this world. Only the \`look\` can change for an episode.`);
-      readLook(n, castOf(opts.world, e)[n]!, (p) => problems.push(p));
+      readLook(n, castOf(opts.world, e)[n]!, (p) => problems.push(p), styleOf(opts.world));
       continue;
     }
     if (!/^[a-z][a-z0-9_]*$/.test(n)) problems.push(`cast "${n}": use a short name in small letters, like "suri".`);
     if (part?.kind !== "person" && part?.kind !== "goat") problems.push(`cast "${n}": \`kind\` is ${JSON.stringify(part?.kind)}. There are "person" and "goat".`);
-    else readLook(n, part as Part, (p) => problems.push(p));
+    else readLook(n, part as Part, (p) => problems.push(p), styleOf(opts.world));
   }
   const shots: Compiled[] = [];
   const ids = new Set<string>();

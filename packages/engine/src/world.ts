@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATA_DIR } from "./config";
 import { STUDIED, readStudied, type Studied } from "./creature";
-import { MOODS, PERSON_DO, THINGS, TIMES, linear, readLook, type World } from "./episode";
+import { MOODS, PERSON_DO, THINGS, TIMES, WORLD_STYLES, linear, readLook, styleOf, type World, type WorldStyle } from "./episode";
+import { editSeries, forgetLooks, lastingLooks, readSeries, type EpisodeMemory } from "./series";
 import { VILLAGE_WORLD, type Job, type Planned, type StoryWorld } from "./types";
 
 /**
@@ -71,6 +72,7 @@ export function readWorld(dir: string): { world: World | null; problems: string[
   const problems: string[] = [];
   const say = (p: string) => void problems.push(p);
   if (!isObject(raw)) return { world: null, problems: ["`world/world.json` must be an object with `name`, `cast` and `sets`."] };
+  if (raw.style !== undefined && !WORLD_STYLES.includes(raw.style)) say(`\`style\` is ${JSON.stringify(raw.style)}. A world is drawn as ${WORLD_STYLES.map((s) => `"${s}"`).join(" or ")}.`);
   if (typeof raw.name !== "string" || !raw.name.trim() || raw.name.length > 60) say("`name` is missing, or longer than 60 letters: what this world is called.");
   const code: World["code"] = {};
   for (const kind of KINDS) {
@@ -100,7 +102,7 @@ export function readWorld(dir: string): { world: World | null; problems: string[
 
   for (const [n, part] of Object.entries(world.cast)) {
     if (part.kind !== "person" && part.kind !== "goat") say(`cast "${n}": \`kind\` is ${JSON.stringify(part.kind)}. There are "person", which can be any creature on two legs, and "goat".`);
-    else readLook(n, part, say);
+    else readLook(n, part, say, styleOf(world));
     if (part.kind === "goat" && code[`cast/${n}`]) say(`cast "${n}": a goat has colours but no code of its own. Remove \`world/cast/${n}.py\`.`);
   }
   for (const n of Object.keys(world.things)) if (THINGS.includes(n)) say(`thing "${n}" is ready-made. Use it, or give yours another name.`);
@@ -167,7 +169,7 @@ function readPlanned(raw: unknown, say: (p: string) => void): Planned[] {
 }
 
 const MAIN: Record<string, string> = { sets: "build(time)", cast: "dress(p)", things: "make(e, colour)" };
-const MAY_IMPORT = ["math", "random", "bpy", "bmesh", "mathutils", "clay", "village", "room", "props", "person"];
+const MAY_IMPORT = ["math", "random", "bpy", "bmesh", "mathutils", "clay", "village", "room", "props", "person", "figure"];
 
 /** A design is drawn again for years, on its own and in any order, so it depends on nothing else. */
 function codeProblems(file: string, kind: string, body: string): string[] {
@@ -194,7 +196,7 @@ export function designs(world: World): Design[] {
   return KINDS.flatMap((kind) =>
     Object.entries(world[kind]).map(([name, entry]) => {
       const { about: _a, voice: _v, ...seen } = entry as Record<string, unknown>;
-      const print = mark([kind, seen, world.code[`${kind}/${name}`]?.mark ?? ""]);
+      const print = mark([kind, seen, world.code[`${kind}/${name}`]?.mark ?? "", ...(styleOf(world) === "clay" ? [] : [styleOf(world)])]);
       return { kind, name, key: `${kind}/${name}`, print, sheet: path.join(SHEETS, `${kind}-${name}-${print}.png`) };
     }),
   );
@@ -220,6 +222,13 @@ export function worldOfProject(slug: string): StoryWorld | null {
 const all = (): Meta[] =>
   (fs.existsSync(LIBRARY) ? fs.readdirSync(LIBRARY) : []).map(readMeta).filter((m): m is Meta => m !== null).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
+/** How a saved world is drawn, or null when there is none by that id. */
+export function worldStyle(id: string): WorldStyle | null {
+  const dir = libraryOf(id);
+  const world = dir && readWorld(dir).world;
+  return world ? styleOf(world) : null;
+}
+
 /** A world to choose for a story, or null when there is none by that id. */
 export function getWorld(id: string): StoryWorld | null {
   if (id === VILLAGE_WORLD.id) return VILLAGE_WORLD;
@@ -228,6 +237,9 @@ export function getWorld(id: string): StoryWorld | null {
 }
 
 export type SavedWorld = StoryWorld & {
+  style: WorldStyle;
+  /** What has happened in it so far, oldest first, and what might happen next. */
+  story: { premise: string; episodes: Pick<EpisodeMemory, "slug" | "number" | "title" | "summary">[]; next: string[] };
   about: string;
   ready: boolean;
   episodes: number;
@@ -254,7 +266,9 @@ function describe(id: string, name: string, dir: string, episodes: number, updat
       picture: pictures.find((f) => path.parse(f).name === path.parse(d.sheet).name) ?? null,
     }));
   const studied = [...new Map(Object.values(readStudied(dir)).flat().map((c) => [c.url, c])).values()];
-  return { id, name, studied, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast").map((c) => ({ ...c, person: world.cast[c.name]!.kind === "person" })), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures), planned: world.planned ?? [] };
+  const { premise, episodes: past, next } = readSeries(dir);
+  const story = { premise, next, episodes: past.map(({ slug, number, title, summary }) => ({ slug, number, title, summary })) };
+  return { id, name, style: styleOf(world), story, studied, about: world.about ?? "", ready: id === VILLAGE_WORLD.id, episodes, updatedAt, cast: shown("cast").map((c) => ({ ...c, person: world.cast[c.name]!.kind === "person" })), sets: shown("sets"), things: Object.keys(world.things), gestures: Object.keys(world.gestures), planned: world.planned ?? [] };
 }
 
 /** Every world a story can be set in: the person's own, newest first, then the ready-made one. */
@@ -298,6 +312,9 @@ export function dropPlanned(id: string, key: string): boolean {
   return true;
 }
 
+/** Correct what an episode is remembered for, or leave it out of the story. The video stays as it is. */
+export const editEpisode = (id: string, slug: string, change: { summary?: string; remove?: boolean }): boolean => readMeta(id) !== null && editSeries(home(id), slug, change);
+
 /** Videos made in it keep their own copy. */
 export function deleteWorld(id: string): boolean {
   if (!readMeta(id)) return false;
@@ -311,7 +328,7 @@ export function deleteWorld(id: string): boolean {
 export const isPlain = (world: World, d: Design): boolean => d.kind === "sets" && world.sets[d.name]?.plain === true;
 
 /** Start a world that only needs its characters. */
-export function placeStudio(dir: string): void {
+export function placeStudio(dir: string, style: WorldStyle = "clay"): void {
   const to = path.join(dir, WORLD_DIR);
   if (fs.existsSync(path.join(to, "world.json"))) return;
   const code = fs.readFileSync(path.join(KIT, "studio.py"), "utf8");
@@ -322,7 +339,7 @@ export function placeStudio(dir: string): void {
   };
   fs.mkdirSync(path.join(to, "sets"), { recursive: true });
   fs.writeFileSync(path.join(to, "sets", "studio.py"), code);
-  const world = { name: "", about: "", cast: {}, sets: { studio }, things: {}, gestures: {} };
+  const world = { name: "", about: "", ...(style === "clay" ? {} : { style }), cast: {}, sets: { studio }, things: {}, gestures: {} };
   save(path.join(to, "world.json"), world);
   const given = designs({ ...world, code: { "sets/studio": { file: "", mark: mark(code) } } } as World).map((d) => `${d.key} ${d.print}`);
   save(path.join(dir, LINK), { id: "new", given } satisfies Link);
@@ -340,12 +357,29 @@ export function placeWorld(dir: string, spec: Pick<Job["spec"], "world">): void 
   }
   // Somebody has looked at these already, so they need not be drawn again.
   if (fs.existsSync(path.join(from, "pictures"))) fs.cpSync(path.join(from, "pictures"), path.join(dir, SHEETS), { recursive: true });
+  if (id !== VILLAGE_WORLD.id) carryLooks(from, to, path.basename(path.resolve(dir)));
   const world = readWorld(to).world!;
   save(path.join(dir, LINK), {
     id,
     given: designs(world).map((d) => `${d.key} ${d.print}`),
     was: { name: world.name, about: world.about, entries: Object.fromEntries(designs(world).map((d) => [d.key, entryMark(world, d)])) },
   } satisfies Link);
+}
+
+/** A haircut two episodes ago is still a haircut: the copy starts with it. The library keeps how they first looked. */
+function carryLooks(from: string, to: string, slug: string): void {
+  const kept = readSeries(from);
+  const own = kept.episodes.find((e) => e.slug === slug);
+  const looks = lastingLooks({ ...kept, episodes: kept.episodes.filter((e) => e.slug !== slug && (!own || e.number < own.number)) });
+  const file = path.join(to, "world.json");
+  const world = json<World>(file);
+  const who = Object.keys(looks).filter((n) => world?.cast[n]);
+  if (!world || !who.length) return;
+  const was = JSON.stringify(world);
+  for (const n of who) world.cast[n] = { ...world.cast[n]!, look: { ...world.cast[n]!.look, ...looks[n] } as World["cast"][string]["look"] };
+  save(file, world);
+  // An option that no longer exists must not stop every episode after it.
+  if (!readWorld(to).world) save(file, JSON.parse(was));
 }
 
 type Link = {
@@ -392,8 +426,12 @@ export function changedDesigns(dir: string): { set: Design[]; gone: string[]; na
  *
  * With `edit`, changing the world is what the person asked for: whatever is
  * different is saved, whoever made it, and it does not count as an episode.
+ *
+ * With `always`, a story in the ready-made world gets a world of its own even
+ * when it designed nothing: what happened in it has to be kept somewhere. It is
+ * called `name` then, because "the village" is what they all would be called.
  */
-export function saveWorld(dir: string, { edit = false } = {}): StoryWorld | null {
+export function saveWorld(dir: string, { edit = false, always = false, name: called = "" } = {}): StoryWorld | null {
   const from = path.join(dir, WORLD_DIR);
   const { world } = readWorld(from);
   if (!world) return null;
@@ -402,18 +440,21 @@ export function saveWorld(dir: string, { edit = false } = {}): StoryWorld | null
   const mine = ownDesigns(dir, world);
   const base = was && was.id !== VILLAGE_WORLD.id ? readMeta(was.id) : null;
   const changes = edit && base ? changedDesigns(dir) : null;
-  if (!edit && !base && was?.id === VILLAGE_WORLD.id && !mine.length) return VILLAGE_WORLD;
+  if (!edit && !always && !base && was?.id === VILLAGE_WORLD.id && !mine.length) return VILLAGE_WORLD;
   const now = new Date().toISOString();
   const id = base?.id ?? randomUUID();
+  const own = was?.id === VILLAGE_WORLD.id && called.trim() ? called.trim().slice(0, 60) : world.name.trim();
   const names = new Set(all().filter((m) => m.id !== id).map((m) => m.name).concat(VILLAGE_WORLD.name));
   const naming = !base || changes?.named;
-  let name = naming ? world.name.trim() : base.name;
-  for (let n = 2; naming && names.has(name); n++) name = `${world.name.trim()} ${n}`;
+  let name = naming ? own : base.name;
+  for (let n = 2; naming && names.has(name); n++) name = `${own} ${n}`;
   const meta: Meta = base ? { ...base, name } : { id, name, createdAt: now, updatedAt: now, by: {}, episodes: [] };
   const to = home(id);
-  const kept = json<World>(path.join(to, "world.json")) ?? ({ name, about: world.about, cast: {}, sets: {}, things: {}, gestures: {} } as unknown as World);
+  const kept = json<World>(path.join(to, "world.json")) ?? ({ name, about: world.about, ...(styleOf(world) === "clay" ? {} : { style: styleOf(world) }), cast: {}, sets: {}, things: {}, gestures: {} } as unknown as World);
   if (changes) kept.about = world.about;
   if (edit) kept.planned = world.planned;
+  // What the person has now asked for wins over a haircut from an earlier episode.
+  if (changes) forgetLooks(to, changes.set.filter((d) => d.kind === "cast").map((d) => d.name));
   for (const d of changes?.set ?? designs(world)) {
     const owner = meta.by[d.key];
     if (!edit && owner !== undefined && owner !== slug) continue;

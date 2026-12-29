@@ -5,10 +5,9 @@ import { DATA_DIR } from "./config";
 import { characterFor } from "./expressions";
 import { SpecError, parseSpec } from "./create";
 import { LogoError, PROJECT_LOGO, cornerRule, logoFile, saveLogo } from "./logo";
-import { isStory } from "./story3d";
 import { attachedClips } from "./uploads";
-import { getWorld, worldOfProject } from "./world";
-import { NEW_WORLD, type Aspect, type Job, type Kit, type KitSnapshot, type Pronunciation, type VideoSpec } from "./types";
+import { getWorld, worldOfProject, worldStyle } from "./world";
+import { STORY_STYLE, isStory, NEW_WORLD, type Aspect, type Job, type Kit, type KitSnapshot, type Pronunciation, type VideoSpec } from "./types";
 
 /**
  * Brand kits: what is true of every video for one brand.
@@ -176,10 +175,13 @@ export async function attachContext(
     // The next episode is set where the last one was, unless they chose otherwise.
     const world = asked === null ? (out.follows && worldOfProject(out.follows.slug)) || NEW_WORLD : asked === NEW_WORLD.id ? NEW_WORLD : getWorld(asked);
     if (!world) throw new SpecError("That story world no longer exists.");
-    out.world = world;
+    const other = world.id !== NEW_WORLD.id && worldStyle(world.id) !== STORY_STYLE[out.workflow];
+    // The world of the video it follows is only a guess; one they chose is not.
+    if (other && asked !== null) throw new SpecError(`${world.name} is drawn ${worldStyle(world.id) === "anime" ? "as anime. Choose “Anime episode”" : "in clay. Choose “3D story”"}, or another world.`);
+    out.world = other ? NEW_WORLD : world;
   }
   // Drawn stories have a cast of their own.
-  if (b.character && !["story-3d", "character-story"].includes(out.workflow)) out.character = characterFor(b.character);
+  if (b.character && !isStory(out) && out.workflow !== "character-story") out.character = characterFor(b.character);
   const clips = await attachedClips(b.clips);
   if (clips.length) out.clips = clips;
   return out;

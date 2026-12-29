@@ -73,7 +73,7 @@ export {
 export { roughFile } from "./story3d";
 export { demoTakes, signedInHosts } from "./demo";
 export { createVoiceChange, voicesOf } from "./voice-change";
-export { deleteWorld, dropPlanned, getWorld, listWorlds, plannedIn, renameWorld, worldOfProject, worldPicture, type SavedWorld } from "./world";
+export { deleteWorld, dropPlanned, editEpisode, getWorld, listWorlds, plannedIn, renameWorld, worldOfProject, worldPicture, type SavedWorld } from "./world";
 export { createExpressions, createWorldBuild } from "./worldbuild";
 export { packPicture, packZip, savedPack, type SavedPack } from "./expressions";
 export { blenderInstalled } from "./blender";

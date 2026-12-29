@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ReviewOutcome } from "./interact";
-import type { Job, Workflow } from "./types";
+import { isDrawn, type Job, type Workflow } from "./types";
 
 /**
  * The look check: two frames, built and shown before the rest are.
@@ -18,7 +18,7 @@ const MIN_FRAMES = 5;
 const FOOTAGE: Workflow[] = ["footage-edit", "talking-head", "testimonial"];
 
 export const hasLookCheck = (job: Job): boolean =>
-  Boolean(job.interactive ?? job.spec.interactive) && !FOOTAGE.includes(job.spec.workflow) && job.spec.workflow !== "story-3d";
+  Boolean(job.interactive ?? job.spec.interactive) && !FOOTAGE.includes(job.spec.workflow) && !isDrawn(job.spec);
 
 type State = {
   /** The frames that were approved, by id. */

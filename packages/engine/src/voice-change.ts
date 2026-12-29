@@ -9,7 +9,7 @@ import { SpecError, createRenderJob } from "./create";
 import { childEnv } from "./env";
 import { projectPath } from "./store";
 import { VOICES, voiceLanguage } from "./providers";
-import { isStory } from "./story3d";
+import { isDrawn } from "./story3d";
 import type { CaptionWord } from "./captions";
 import type { Job, VoiceChange } from "./types";
 
@@ -69,7 +69,7 @@ export function voiceLines(projectDir: string): VoiceLine[] {
 /** The voices a finished video uses, most lines first, or why they cannot be changed. */
 export async function voicesOf(job: Job): Promise<{ voices: { id: string; lines: number }[]; why?: string }> {
   try {
-    if (isStory(job.spec) || job.spec.workflow === "character-story") {
+    if (isDrawn(job.spec) || job.spec.workflow === "character-story") {
       throw new SpecError("The characters' mouths were drawn to these voices. Ask for a new voice in a note instead.");
     }
     if (job.spec.language.slice(0, 2) !== "en") throw new SpecError("Only English voices can be changed here for now.");

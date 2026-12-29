@@ -29,7 +29,7 @@ import { blenderInstalled } from "./blender";
 import { WORLD_DIR, addedDesigns, getWorld, saveWorld } from "./world";
 import { placeCharacter } from "./expressions";
 import { buildWorldPrompt, drawLooks, drawPacks, isWorldBuild, lastWorldAnswer, peopleOf, scaffoldWorld, worldPlan, worldStages } from "./worldbuild";
-import { NO_BLENDER, finishEstimate, hasNewDesigns, isStory, placeStory } from "./story3d";
+import { NO_BLENDER, finishEstimate, hasNewDesigns, isDrawn, placePast, placeStory } from "./story3d";
 import {
   describeExisting,
   detectStages,
@@ -691,7 +691,7 @@ export function createStageDriver(opts: {
     if (contract.stage === "render") {
       const notes = [designNotes(projectDir), judgeNotes(projectDir)].filter(Boolean).join(" ");
       if (notes) text += `\n\nThe platform noticed (not blocking): ${notes}`;
-      if (isStory(job.spec)) text += `\n\n${finishEstimate(projectDir, job.spec)}`;
+      if (isDrawn(job.spec)) text += `\n\n${finishEstimate(projectDir, job.spec)}`;
     }
     const outcome = (contract.look && parkedLookAnswer(job, projectDir)) || await runReviewGate({
       jobId: job.id,
@@ -965,7 +965,7 @@ export async function runJob(job: Job): Promise<void> {
       abort.abort();
     });
 
-    const missing = missingTools() ?? (isStory(job.spec) && !blenderInstalled() ? NO_BLENDER : null);
+    const missing = missingTools() ?? (isDrawn(job.spec) && !blenderInstalled() ? NO_BLENDER : null);
     if (missing) {
       // A resumed run or a revision still has its work on disk, so it must stay
       // continuable once FFmpeg is there; only a fresh run has nothing to keep.
@@ -1073,6 +1073,7 @@ export async function runJob(job: Job): Promise<void> {
     placeCharacterKit(projectDir, job.spec);
     placeCharacter(projectDir, job.spec);
     placeStory(projectDir, job.spec);
+    if (!building) placePast(projectDir, job.spec);
     writeDemoPolicy(projectDir, job.spec);
     await closeEditorForRun(projectDir, log);
     // A revision is told about every hand edit in its prompt, so none is left

@@ -15,9 +15,10 @@ import { api } from "@/lib/api";
 import { words } from "@/lib/format";
 import { Expressions } from "./expressions";
 import { addLink } from "./next-up";
+import { StorySoFar } from "./story-so-far";
 
 /** The characters and places of 3D stories, kept from one episode to the next. */
-export function WorldsView({ initial, packs, builds, hasBlender }: { initial: SavedWorld[]; /** By world and character. */ packs: Record<string, SavedPack | null>; builds: Job[]; hasBlender: boolean }) {
+export function WorldsView({ initial, packs, builds, videos, hasBlender }: { initial: SavedWorld[]; /** By world and character. */ packs: Record<string, SavedPack | null>; builds: Job[]; /** The page of each episode's video, by its project. */ videos: Record<string, string>; hasBlender: boolean }) {
   const toast = useToast();
   const [worlds, setWorlds] = React.useState(initial);
   const [removing, setRemoving] = React.useState<SavedWorld | null>(null);
@@ -60,8 +61,8 @@ export function WorldsView({ initial, packs, builds, hasBlender }: { initial: Sa
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-[13px] leading-relaxed text-muted">
-          The characters and places of your 3D stories. Build them here by themselves, or let a new story make its own:
-          those are saved once you approve its shots, so the next episode has the same ones. A character’s expressions can be used in every type of video.
+          The characters and places of your 3D stories and anime. Build them here by themselves, or let a new story make its own:
+          those are saved once you approve its shots, with what happens in it, so the next episode goes on from there. A character’s expressions can be used in every type of video.
         </p>
         {hasBlender && (
           <div className="flex flex-wrap gap-2">
@@ -109,11 +110,12 @@ export function WorldsView({ initial, packs, builds, hasBlender }: { initial: Sa
               <CardTitle>{world.name}</CardTitle>
             )}
             <p className="mt-0.5 text-[12px] text-subtle">
-              {world.ready ? "Ready-made" : !world.episodes ? "No videos yet" : `${world.episodes} ${world.episodes === 1 ? "video" : "videos"}`}
+              {world.style === "anime" ? "Anime · " : ""}{world.ready ? "Ready-made" : !world.episodes ? "No videos yet" : `${world.episodes} ${world.episodes === 1 ? "video" : "videos"}`}
             </p>
           </CardHeader>
           <CardContent className="space-y-4 pt-0">
             {world.about && <p className="max-w-2xl text-[13px] leading-relaxed text-muted">{world.about}</p>}
+            <StorySoFar worldId={world.id} story={world.story} videos={videos} onChange={(story) => setWorlds((all) => all.map((w) => (w.id === world.id ? { ...w, story } : w)))} />
             {([["Characters", "cast", world.cast], ["Places", "sets", world.sets]] as const).filter(([, , list]) => list.length > 0 || (hasBlender && !world.ready)).map(([title, kind, list]) => (
               <section key={title}>
                 <h3 className="mb-2 text-[12px] font-medium text-subtle">{title}</h3>
@@ -197,10 +199,10 @@ export function WorldsView({ initial, packs, builds, hasBlender }: { initial: Sa
             )}
             {hasBlender && (
               <div className="flex flex-wrap gap-2">
-                <Button asChild size="sm" variant="secondary">
+                <Button asChild size="sm" variant={world.story.episodes.length ? "primary" : "secondary"}>
                   <Link href={`/new?world=${world.id}`}>
                     <Clapperboard />
-                    New story here
+                    {world.story.episodes.length ? `Make episode ${world.story.episodes.at(-1)!.number + 1}` : "New story here"}
                   </Link>
                 </Button>
                 <Button asChild size="sm" variant="ghost">
@@ -214,7 +216,7 @@ export function WorldsView({ initial, packs, builds, hasBlender }: { initial: Sa
           </CardContent>
         </Card>
       ))}
-      {!hasBlender && <p className="text-[12.5px] text-subtle">3D stories need Blender. Run: npm run setup -- --only blender</p>}
+      {!hasBlender && <p className="text-[12.5px] text-subtle">3D stories and anime need Blender. Run: npm run setup -- --only blender</p>}
 
       <Dialog open={zoom !== null} onOpenChange={(open) => !open && setZoom(null)}>
         <DialogContent title={zoom?.name ?? ""} className="max-w-5xl">

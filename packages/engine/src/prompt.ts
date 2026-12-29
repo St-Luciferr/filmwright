@@ -3,7 +3,7 @@ import { demoSection } from "./demo";
 import { blenderSection } from "./blender";
 import { kitSection } from "./kits";
 import { lengthLine } from "./length";
-import { EPISODE, STORY_GUIDE, STORY_TOOL, isStory } from "./story3d";
+import { ANIME_GUIDE, EPISODE, FILM_GUIDE, STORY_GUIDE, STORY_TOOL, isDrawn, isFilm } from "./story3d";
 import { WORLD_GUIDE } from "./world";
 import { workflowGuide } from "./skills";
 import { characterSection } from "./expressions";
@@ -196,8 +196,8 @@ instead. They run from the project directory, write straight into
 \`assets/\`, seed themselves from the intent so a re-run is reproducible, and
 record Creative Commons attribution automatically.
 
-${(isStory(spec) ? (["voice", "music"] as const) : MEDIA_KINDS).map(recipe).join("\n")}
-${(isStory(spec) ? [] : [demoSection(spec), blenderSection(spec)]).filter(Boolean).join("\n")}
+${(isDrawn(spec) ? (["voice", "music"] as const) : MEDIA_KINDS).map(recipe).join("\n")}
+${(isDrawn(spec) ? [] : [demoSection(spec), blenderSection(spec)]).filter(Boolean).join("\n")}
 ### sfx — Kenney (CC0)
 
 ${ROOT_HELPER} sfx --intent "<what it sounds like: whoosh, ding, click, impact, error>" --out assets/sfx/name.wav
@@ -251,7 +251,21 @@ the music, moves the characters, and draws the shots. Never edit the files it wr
 would be overwritten. Do not run Blender yourself: \`${STORY_TOOL} world\` draws your designs. Do the work yourself, with no sub-agents.
 
 \`${STORY_TOOL} check\` says what is wrong with the shot list, and \`${STORY_TOOL} stills\`
-draws a picture of every shot that changed. Look at the pictures: a list that passes can still look wrong.`;
+draws a picture of every shot that changed. Look at the pictures: a list that passes can still look wrong.
+If there is a \`series/\` folder, \`series/so-far.json\` is what happened in the earlier episodes, and it is true.`;
+
+/** The same, for a 3D film (ADR-0038). */
+const FILM_RULES = `The film is \`film.json\`, which says what is in each shot and when, and Blender code that builds each one:
+\`film/shots/<id>.py\`, with what several shots share in \`film/parts/\`. The platform writes \`STORYBOARD.md\`, \`index.html\`,
+the captions and the frames, places the voices and the music, and draws the shots. Never edit the files it writes: your
+changes would be overwritten. Do not run Blender yourself, and do the work yourself, with no sub-agents.
+
+\`${STORY_TOOL} check\` says what is wrong, and \`${STORY_TOOL} stills\` draws a picture of every shot that changed.
+Look at the pictures: code that runs can still look wrong.`;
+
+const drawnGuide = (spec: Pick<VideoSpec, "workflow">): string => (isFilm(spec) ? `\`${FILM_GUIDE}\`` : spec.workflow === "anime-story" ? `\`${STORY_GUIDE}\` and \`${ANIME_GUIDE}\`` : `\`${STORY_GUIDE}\``);
+const drawnRules = (spec: Pick<VideoSpec, "workflow">): string => (isFilm(spec) ? FILM_RULES : STORY_RULES);
+const drawnName = (spec: Pick<VideoSpec, "workflow">): string => (isFilm(spec) ? "a **3D film**" : spec.workflow === "anime-story" ? "an **anime episode**" : "a **3D story**");
 
 /** The instruction that drives the unattended authoring session. */
 export function buildAgentPrompt(
@@ -304,9 +318,9 @@ ${revision.notes}
 ${brand ? `\n${brand}\n` : ""}
 ## How to do it
 
-${isStory(spec) ? `This is a 3D story. Read \`${STORY_GUIDE}\` first.
+${isDrawn(spec) ? `This is ${drawnName(spec)}. Read ${drawnGuide(spec)} first.
 
-${STORY_RULES}
+${drawnRules(spec)}
 
 A shot you do not change is not drawn again; a full-quality shot takes many minutes, so change only what the notes ask for.
 
@@ -337,7 +351,7 @@ When every note is addressed, reply with one line per note saying what you
 changed.`;
   }
 
-  const told = isStory(spec);
+  const told = isDrawn(spec);
   const opening = interactive
     ? "You are producing a finished video end to end, consulting the person who commissioned it at the points below."
     : "You are producing a finished video end to end, unattended.";
@@ -366,7 +380,7 @@ checked that the stage's artifact is really there and really valid.
 
 1. ${
     told
-      ? `Read \`${STORY_GUIDE}\` first, not the HyperFrames skills: this video is a **3D story**. ${workflowGuide(spec.workflow)}`
+      ? `Read ${drawnGuide(spec)} first, not the HyperFrames skills: this video is ${drawnName(spec)}. ${workflowGuide(spec.workflow)}`
       : `Read the \`/hyperframes\` skill first — it is the mandatory entry point and
    routes to the owning workflow. \`BRIEF.md\` names the workflow to use:
    **${spec.workflow}**. ${workflowGuide(spec.workflow)}`
@@ -389,7 +403,7 @@ You do not run \`npm run check\` or \`npm run render\` yourself — the platform
 runs both, and hands you anything check reports, grouped by file, so you can fix
 it. The run is finished when the platform says so.
 
-${told ? STORY_RULES : `You are the **orchestrator**, not the frame author. At the frames stage the
+${told ? drawnRules(spec) : `You are the **orchestrator**, not the frame author. At the frames stage the
 platform builds one packet per frame and you dispatch one \`frame-worker\`
 sub-agent per frame, in parallel — the instruction for that stage spells it
 out. A check finding inside a frame file goes back to a fresh worker for that
@@ -421,7 +435,7 @@ assumption wastes far more than a question does.
   an answer to \`ask_user\` or an edit to the brief does not move the target.
 
 You do **not** need to ask for the fixed sign-off points. The platform opens
-those gates itself — after the script, ${told ? "after the design of new characters and places, " : ""}after the storyboard,${told ? "" : " after the\nfirst two frames of a longer video,"} and before the render — using your end-of-stage summary as what it puts in front of them. If
+those gates itself — after the script, ${told && !isFilm(spec) ? "after the design of new characters and places, " : ""}after the storyboard,${told ? "" : " after the\nfirst two frames of a longer video,"} and before the render — using your end-of-stage summary as what it puts in front of them. If
 they ask for changes, you will be told, and the run stays on that stage until
 they are happy.
 

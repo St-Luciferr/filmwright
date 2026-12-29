@@ -5,6 +5,7 @@ import {
   WORKFLOW_INFO,
   canGoAuto,
   formatLength,
+  isStory,
   titleOf,
   voiceLabel,
   type Job,
@@ -293,7 +294,7 @@ export function JobLive({
               {framesDone && (
                 <MenuItem onSelect={() => router.push(`/new?from=${job.id}&follow=1`)}>
                   <Link2 />
-                  Make a follow-up…
+                  {isStory(job.spec) ? "Make the next episode…" : "Make a follow-up…"}
                 </MenuItem>
               )}
               {finished && job.videoPath && framesDone && (

@@ -67,7 +67,7 @@ function RoughFilm({ jobId }: { jobId: string }) {
         <track default kind="captions" label="Captions" src={`/api/jobs/${jobId}/publish?file=vtt`} />
       </video>
       <p className="text-[12px] text-subtle">
-        Check that the mouths follow the voices and that the sound is right. The pictures get sharper in the finished video.
+        Check the order, the timing and the sound, and that mouths follow the voices. The pictures get sharper in the finished video.
       </p>
     </div>
   );

@@ -23,6 +23,8 @@ export const WORKFLOWS = [
   "talking-head",
   "character-story",
   "story-3d",
+  "anime-story",
+  "film-3d",
   "motion-graphics",
   "music-to-video",
   "slideshow",
@@ -58,6 +60,8 @@ export const WORKFLOW_INFO: Record<Workflow, WorkflowInfo> = {
   "music-to-video": { label: "Music / beat-synced", group: "Design and story", about: "A track sets the pace and the cuts." },
   "character-story": { label: "Character story", group: "Design and story", about: "A drawn character or mascot acts out a short story." },
   "story-3d": { label: "3D story", group: "Design and story", about: "Clay-like characters act and speak in a 3D world, designed for your story or kept from an earlier one. Drawn on this computer: about two hours for each finished minute." },
+  "anime-story": { label: "Anime episode", group: "Design and story", about: "Original anime characters act and speak in a drawn-looking 3D world. The characters, places and what has happened carry over to the next episode. Drawn on this computer: about two hours for each finished minute." },
+  "film-3d": { label: "3D film", group: "Design and story", about: "Real-looking 3D shots, lit and filmed like a commercial or a documentary: a product, a machine, how something works, a place. Drawn on this computer: about ten hours for each finished minute, so keep it short." },
   slideshow: { label: "Slideshow / deck", group: "Design and story", about: "A sequence of slides to present." },
   "general-video": { label: "General video", group: "Anything else", about: "Anything the others do not describe, at any length." },
 };
@@ -86,6 +90,18 @@ export const titleOf = (job: { title?: string; slug: string }): string => {
   const words = job.slug.replace(/-/g, " ").trim();
   return words ? words[0]!.toUpperCase() + words.slice(1) : job.slug;
 };
+
+/** How a story world is drawn (ADR-0037). */
+export const WORLD_STYLES = ["clay", "anime"] as const;
+export type WorldStyle = (typeof WORLD_STYLES)[number];
+
+/** The videos whose characters live in a story world, and how each is drawn. */
+export const STORY_STYLE: Partial<Record<Workflow, WorldStyle>> = { "story-3d": "clay", "anime-story": "anime" };
+export const isStory = (spec: { workflow: Workflow }): boolean => STORY_STYLE[spec.workflow] !== undefined;
+/** Shots built one by one as real-looking scenes (ADR-0038). */
+export const isFilm = (spec: { workflow: Workflow }): boolean => spec.workflow === "film-3d";
+/** Drawn shot by shot with Blender, from a list the AI writes. */
+export const isDrawn = (spec: { workflow: Workflow }): boolean => isStory(spec) || isFilm(spec);
 
 /** What the user asked for. Everything the pipeline needs to start. */
 export type VideoSpec = {
